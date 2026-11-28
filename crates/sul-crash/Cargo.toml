@@ -1,0 +1,24 @@
+[package]
+name = "sul-crash"
+description = "Crash handling for Soups Unified Launcher: the panic hook, confined minidump paths and rotation, the per-process panic modes, and share-safe diagnostic bundles"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+# `logging::redact_text`: the one place that knows what a Discord webhook address looks like. The share-safe rules call it
+# rather than copy it (P6, decision 0013).
+sul-core.workspace = true
+# `FailureMode`: the one definition of the recovery letters (D-152); the ledger test checks the letter column against it.
+sul-ipc-types = { path = "../sul-ipc-types" }
+serde.workspace = true
+serde_json.workspace = true
+# The digest that ties a bundle's approval to the exact bytes the person was shown.
+sha2.workspace = true
+hex.workspace = true
+
+[dev-dependencies]
+tempfile = "3"

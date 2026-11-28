@@ -3575,6 +3575,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "sul-crash"
+version = "0.1.0"
+dependencies = [
+ "hex",
+ "serde",
+ "serde_json",
+ "sha2",
+ "sul-core",
+ "sul-ipc-types",
+ "tempfile",
+]
+
+[[package]]
 name = "sul-ipc-types"
 version = "0.1.0"
 dependencies = [
