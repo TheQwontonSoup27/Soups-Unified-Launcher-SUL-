@@ -1,6 +1,6 @@
 # 0017 — `sul-compat`: the compatibility validator (R0 layer 3, cut 5)
 
-Status: **built and verified in the Linux container on 2026-12-01 on branch `rebuild/r0-bootstrap`; Windows CI result in section 5; not merged into `main`.** The owner's "go" (2026-11-28 16:53, 2026-11-29 22:18, 2026-12-01 02:03 and 15:35, Toronto time) started this cut under D-156 question 4 ("continue the R0 order … stop and report after each").
+Status: **built and verified in the Linux container on 2026-12-01 on branch `rebuild/r0-bootstrap`; Windows CI green for commit `4b52c1c` (run 46791137263, section 5); not merged into `main`.** The owner's "go" (2026-11-28 16:53, 2026-11-29 22:18, 2026-12-01 02:03 and 15:35, Toronto time) started this cut under D-156 question 4 ("continue the R0 order … stop and report after each").
 
 In plain words: this crate reads a SUL `config.toml` and says which settings cannot go together, with a code and a reason for each, and what the configuration would be after the safe automatic fixes (a feature that cannot run next to another is switched off, and the finding says so). It never guesses: a rule that needs a fact the file cannot hold (which games are installed, which gates passed on this machine, how much video memory is in use) is reported as **skipped**, not passed. It never repeats a value from the file, because a configuration holds secrets.
 
@@ -79,7 +79,7 @@ Also not decided, but recorded: the validator renders log lines (`Report::log_li
 - **Deliberate-bug checks: 111 of 111 caught on the crate**, 8 of 9 on the `xtask` gate. 111 changes to the rules (each threshold, comparison, outcome, code, effect, skip condition and table entry) were applied one at a time; the first pass caught 105. Two mutants were badly aimed after `rustfmt` and were re-aimed; four were real gaps in the tests (an effect left unchecked, an unchecked key, two boundary values) and were closed with new tests. The ninth `xtask` change is in the loop that prints the notes, which a unit test cannot see; it was checked by running the gate by hand.
 - A specification check at the end found one inconsistency of mine (B-62 versus M1, item (d)); it was fixed and tested before this record was written.
 - **Not run:** Miri and Kani (not installed); anything on Windows before CI; `sul-tauri` and the UI checks (not touched); `cargo test -p sul-vault-core --features=failure-injection` from `CLAUDE.md` (layer 4; the crate does not exist yet).
-- **GitHub Windows CI:** recorded in `docs/SESSION_STATE.md` once the run has finished.
+- **GitHub Windows CI:** **success, run 46791137263** (commit `4b52c1c`; all four jobs: `core`, `ui`, `r0-substrate`, `tauri-shell`). Read from the `r0-substrate` job's log (fetched through the API): `sul-compat` ran **all 91 of its tests** on Windows (26 unit, 64 integration, 1 doc; none of them is `cfg(unix)`), `xtask` ran all 102, `unsafe-code` listed the nine crates, and the `config-toml` gate printed that the repository has no `config.toml`. Nothing in this crate touches the file system, so the Windows run adds little beyond line endings and the `toml` parser on that platform.
 
 ## 6. What this does not do, and the open points for the owner
 
