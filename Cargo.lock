@@ -3565,6 +3565,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "sul-compat"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sul-ipc-types",
+ "toml 0.8.23",
+]
+
+[[package]]
 name = "sul-core"
 version = "0.1.0"
 dependencies = [
@@ -5381,6 +5391,7 @@ dependencies = [
  "miette",
  "serde",
  "serde_json",
+ "sul-compat",
  "sul-ipc-types",
  "thiserror 2.0.21",
  "toml 0.8.23",

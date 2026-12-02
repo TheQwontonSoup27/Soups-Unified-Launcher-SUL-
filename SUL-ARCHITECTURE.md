@@ -134,7 +134,7 @@ enable\_music\_optimizations = true
 
 enable\_broadcast\_optimizations = true
 
-Each module's \[performance.module\_name] block participates in the same compatibility matrix (§10) and gate ledger (SUL-LEDGER/gates.md). Deep optimizations have \[performance.deep.\*] toggles in Ch. 10 §10.5. The music player has \[performance.music] in Ch. 5 §5.5. The broadcast engine has \[performance.broadcast] in Ch. 6 §6.6. The emulator has \[performance.emulation] in Ch. 3. The audio governor has its decisions in Ch. 4 §4.10.
+Each module's \[performance.module\_name] block participates in the same compatibility matrix (§5.1) and gate ledger (SUL-LEDGER/gates.md). Deep optimizations have \[performance.deep.\*] toggles in Ch. 10 §10.5. The music player has \[performance.music] in Ch. 5 §5.5. The broadcast engine has \[performance.broadcast] in Ch. 6 §6.6. The emulator has \[performance.emulation] in Ch. 3. The audio governor has its decisions in Ch. 4 §4.10.
 
 2\.6 Process architecture
 
@@ -848,7 +848,7 @@ The release that produced the running binary is recorded in %APPDATA%/SUL/releas
 
 Every Tier 1 event listed in releases.md must be classified as Tier 1-core (R0) or as belonging to a specific release class. A Tier 1 event whose class is not defined is E\_CFG at build time.
 
-When cargo xtask config-check runs, the compat validator walks the §10 matrix against the enabled feature set for the installed release (drawn from releases.md \[release.R&lt;n&gt;].components) and emits a coverage metric — the fraction of the toggle space actually tested by the release's reference configuration. A coverage metric below the release's declared minimum is a warning, not an error. The coverage metric is written to \[compat] log and surfaced in Diagnostics.
+When cargo xtask config-check runs, the compat validator walks the §5.1 matrix against the enabled feature set for the installed release (drawn from releases.md \[release.R&lt;n&gt;].components) and emits a coverage metric — the fraction of the toggle space actually tested by the release's reference configuration. A coverage metric below the release's declared minimum is a warning, not an error. The coverage metric is written to \[compat] log and surfaced in Diagnostics.
 
 #35 — Layered VRAM ceiling (general posture). At every launch, after resolving the enabled feature set and the current game state, the config validator compares the total SUL VRAM footprint against the layered ceiling (Brief §7.5). Above the idle ceiling with no game running: E_CFG. Above 2 GB with a game running and combat AI off: warning, not error. Above 3 GB with a game running and combat AI on: E_CFG. Deep / broadcast 4K / FG with a game running: requires the user to accept a Tier 1 confirmation (the launch proceeds only after the modal). The ceiling is a cap, not a target — the validator reports "headroom" but never consumes it. The "minimize, don't trade" rule is enforced by the individual feature gates (A.54, A.96, A.97, A.99, A.100); this validator rule enforces only the aggregate ceiling.
 

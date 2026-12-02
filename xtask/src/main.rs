@@ -8,6 +8,7 @@
 
 mod boundaries;
 mod common;
+mod compat;
 mod electron;
 mod ipc;
 mod network;
@@ -18,7 +19,7 @@ mod workspace;
 
 use clap::{Parser, Subcommand};
 use common::run_all;
-use miette::{Context, IntoDiagnostic, Result};
+use miette::Result;
 use std::path::{Path, PathBuf};
 
 #[derive(Parser)]
@@ -30,7 +31,7 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Validate the workspace Cargo.toml (Edition 2024, MSRV 1.85) and config.toml syntax (Ch. 1 §4; the compatibility rules are sul-compat)
+    /// Validate the workspace Cargo.toml (Edition 2024, MSRV 1.85) and run the compatibility validator (sul-compat, Ch. 1 §4.2 and §5) on config.toml when there is one
     ConfigCheck {
         #[arg(long, default_value = "config.toml")]
         config: PathBuf,
@@ -69,28 +70,6 @@ enum Command {
     },
 }
 
-/// The shipped `config.toml`, if there is one. The repository has none yet, and the output says so.
-fn config_toml(config: &Path) -> Result<()> {
-    if !config.exists() {
-        println!(
-            "[xtask] config-toml: {} not found, so no shipped-config rule was checked (the Ch. 1 §4 compatibility rules are the sul-compat crate, R0 layer 3)",
-            config.display()
-        );
-        return Ok(());
-    }
-    let raw = std::fs::read_to_string(config)
-        .into_diagnostic()
-        .with_context(|| format!("failed to read {}", config.display()))?;
-    toml::from_str::<toml::Value>(&raw)
-        .into_diagnostic()
-        .with_context(|| format!("invalid TOML syntax in {}", config.display()))?;
-    println!(
-        "[xtask] config-toml: {} is valid TOML. NOT checked: the Ch. 1 §4 compatibility rules (sul-compat, R0 layer 3)",
-        config.display()
-    );
-    Ok(())
-}
-
 fn say_what_ac_regression_covers() {
     println!(
         "[xtask] ac-regression: implemented guards: workspace manifest, network surfaces (Ch. 16 §16.15.14), crate boundaries (HTTP client, direct wasapi and process-memory rules are written; the crate-boundaries line below says which are armed), Electron exclusion, Tauri capability audit, WebView runtime audit (Tauri and updater floors), and, not a ledger guard, #![forbid(unsafe_code)] on the substrate crates listed in xtask/src/unsafe_code.rs (D-153, D-154, D-157)"
@@ -106,7 +85,7 @@ fn main() -> Result<()> {
         Command::ConfigCheck { config } => {
             run_all(&[
                 ("workspace-manifest", &workspace::check),
-                ("config-toml", &|| config_toml(&config)),
+                ("config-toml", &|| compat::check(&config)),
             ])?;
             println!("[xtask] config-check: OK (for the checks listed above only)");
         }
@@ -151,7 +130,7 @@ fn main() -> Result<()> {
             say_what_ac_regression_covers();
             run_all(&[
                 ("workspace-manifest", &workspace::check),
-                ("config-toml", &|| config_toml(Path::new("config.toml"))),
+                ("config-toml", &|| compat::check(Path::new("config.toml"))),
                 ("network-surfaces", &network::check),
                 ("crate-boundaries", &boundaries::check),
                 ("unsafe-code", &unsafe_code::check),

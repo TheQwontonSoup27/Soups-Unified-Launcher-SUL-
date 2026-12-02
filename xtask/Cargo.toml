@@ -8,6 +8,8 @@ license.workspace = true
 [dependencies]
 # Read by `release-check` to compare `Tier1Event::ALL` with the list in SUL-BRIEF.md. xtask never ships, so this adds nothing to the app.
 sul-ipc-types = { path = "../crates/sul-ipc-types" }
+# The compatibility validator, run by `config-check` and `pipeline` on the shipped config.toml. It has no I/O and no network crate.
+sul-compat = { path = "../crates/sul-compat" }
 clap.workspace = true
 miette.workspace = true
 serde.workspace = true
