@@ -19,11 +19,11 @@ use crate::common::{ensure_repository_root, finish, read_text};
 use miette::Result;
 use std::path::Path;
 
-/// The crates that must keep `#![forbid(unsafe_code)]`: `(package, crate root)`. The nine substrate crates that have it today
+/// The crates that must keep `#![forbid(unsafe_code)]`: `(package, crate root)`. The ten substrate crates that have it today
 /// (`sul-watchdog` joined with D-157; its live-process probe and thread priority need Win32 calls, which will live in a separate
 /// crate rather than lift the attribute here. `sul-crash` joined with D-160 on the same terms: `MiniDumpWriteDump` and the
 /// unhandled-exception filter will live in `sul-crash-win`. `sul-compat` joined with D-161: it does no I/O at all, so there is
-/// nothing for it to need `unsafe` for).
+/// nothing for it to need `unsafe` for. `sul-toggle` joined with D-162 on the same terms: it reads no file and calls no system API; the one dependency that holds `unsafe` is `arc-swap`, which this check does not look inside).
 pub const FORBID_UNSAFE: &[(&str, &str)] = &[
     ("sul-ipc-types", "crates/sul-ipc-types/src/lib.rs"),
     ("sul-ring", "crates/sul-ring/src/lib.rs"),
@@ -34,6 +34,7 @@ pub const FORBID_UNSAFE: &[(&str, &str)] = &[
     ("sul-watchdog", "crates/sul-watchdog/src/lib.rs"),
     ("sul-crash", "crates/sul-crash/src/lib.rs"),
     ("sul-compat", "crates/sul-compat/src/lib.rs"),
+    ("sul-toggle", "crates/sul-toggle/src/lib.rs"),
 ];
 
 /// The inner attributes (`#![...]`) in the run of whitespace, comments and inner attributes at the top of a Rust file, each
@@ -283,7 +284,7 @@ mod tests {
     }
 
     #[test]
-    fn the_real_list_names_the_nine_substrate_crates() {
+    fn the_real_list_names_the_ten_substrate_crates() {
         let names: Vec<&str> = FORBID_UNSAFE.iter().map(|(package, _)| *package).collect();
         assert_eq!(
             names,
@@ -296,7 +297,8 @@ mod tests {
                 "sul-metrics",
                 "sul-watchdog",
                 "sul-crash",
-                "sul-compat"
+                "sul-compat",
+                "sul-toggle"
             ]
         );
         for (package, path) in FORBID_UNSAFE {

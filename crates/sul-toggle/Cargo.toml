@@ -1,0 +1,21 @@
+[package]
+name = "sul-toggle"
+description = "The feature and performance toggle registry for Soups Unified Launcher: what each toggle is (shipped, gated, opt-in), what a configuration turns on once gates, approvals, the release class and the compatibility validator have had their say, and a hot-reload handle that swaps the answer in one step"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+# `ReleaseClass`, the one definition of the ladder.
+sul-ipc-types = { path = "../sul-ipc-types" }
+# The validator this crate enforces: its report, its effective configuration and its `Config`/`Context` types.
+sul-compat = { path = "../sul-compat" }
+# `toml::Value`, which `sul_compat::Config` hands back.
+toml.workspace = true
+# Wait-free reads of the live toggle states and one atomic swap on reload (Ch. 13, "arc-swap ... for sul-toggle").
+arc-swap.workspace = true
+# The one lock: it only serialises reloads, readers never take it (Ch. 13, R.8: parking_lot for non-async locks).
+parking_lot.workspace = true

@@ -31,10 +31,13 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Validate the workspace Cargo.toml (Edition 2024, MSRV 1.85) and run the compatibility validator (sul-compat, Ch. 1 §4.2 and §5) on config.toml when there is one
+    /// Validate the workspace Cargo.toml (Edition 2024, MSRV 1.85) and run the compatibility validator (sul-compat, Ch. 1 §4.2 and §5) on config.toml when there is one, with the toggle registry (sul-toggle, Ch. 1 §2.4)
     ConfigCheck {
         #[arg(long, default_value = "config.toml")]
         config: PathBuf,
+        /// The release class the shipped config is checked as (R0 to R4): a toggle from a later release is a problem
+        #[arg(long, default_value = "R0")]
+        release: String,
     },
     /// Structural guards from SUL-LEDGER/guards.md (workspace manifest, network surfaces, crate boundaries, Electron, Tauri capabilities, WebView runtime) and forbid(unsafe_code) on the substrate crates (D-153)
     AcRegression,
@@ -82,10 +85,10 @@ fn say_what_ac_regression_covers() {
 fn main() -> Result<()> {
     let cli = Cli::parse();
     match cli.cmd {
-        Command::ConfigCheck { config } => {
+        Command::ConfigCheck { config, release } => {
             run_all(&[
                 ("workspace-manifest", &workspace::check),
-                ("config-toml", &|| compat::check(&config)),
+                ("config-toml", &|| compat::check(&config, &release)),
             ])?;
             println!("[xtask] config-check: OK (for the checks listed above only)");
         }
@@ -130,7 +133,9 @@ fn main() -> Result<()> {
             say_what_ac_regression_covers();
             run_all(&[
                 ("workspace-manifest", &workspace::check),
-                ("config-toml", &|| compat::check(Path::new("config.toml"))),
+                ("config-toml", &|| {
+                    compat::check(Path::new("config.toml"), &release)
+                }),
                 ("network-surfaces", &network::check),
                 ("crate-boundaries", &boundaries::check),
                 ("unsafe-code", &unsafe_code::check),

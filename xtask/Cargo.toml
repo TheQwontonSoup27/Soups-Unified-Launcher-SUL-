@@ -10,6 +10,7 @@ license.workspace = true
 sul-ipc-types = { path = "../crates/sul-ipc-types" }
 # The compatibility validator, run by `config-check` and `pipeline` on the shipped config.toml. It has no I/O and no network crate.
 sul-compat = { path = "../crates/sul-compat" }
+sul-toggle = { path = "../crates/sul-toggle" }
 clap.workspace = true
 miette.workspace = true
 serde.workspace = true

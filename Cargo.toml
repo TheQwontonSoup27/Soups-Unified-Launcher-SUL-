@@ -13,6 +13,7 @@ members = [
     "crates/sul-watchdog",
     "crates/sul-crash",
     "crates/sul-compat",
+    "crates/sul-toggle",
     "xtask",
     # Carried over from the V5.1 build and being merged into the layout above (docs/SESSION_STATE.md)
     "crates/sul-core",
@@ -109,6 +110,7 @@ sul-quarantine = { path = "crates/sul-quarantine" }
 sul-watchdog = { path = "crates/sul-watchdog" }
 sul-crash = { path = "crates/sul-crash" }
 sul-compat = { path = "crates/sul-compat" }
+sul-toggle = { path = "crates/sul-toggle" }
 sul-launcher = { path = "crates/sul-launcher" }
 sul-builds = { path = "crates/sul-builds" }
 sul-mod = { path = "crates/sul-mod" }
