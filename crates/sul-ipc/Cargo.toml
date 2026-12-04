@@ -1,0 +1,22 @@
+[package]
+name = "sul-ipc"
+description = "The shared-memory ring host for Soups Unified Launcher: the ring protocol over a memory region, the four streams and their sizes, health and re-creation of a dead channel, and the `sul-ipc dump` output. No operating-system calls: the region is a trait the Windows adapter implements"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+# The slot layout constants, `StreamName` and the `IpcMessage` schema: the one definition of the wire format.
+sul-ipc-types = { path = "../sul-ipc-types" }
+# `RingGeometry`, the checked ring size, so the in-process ring and this one refuse the same bad numbers.
+sul-ring = { path = "../sul-ring" }
+thiserror.workspace = true
+
+[dev-dependencies]
+# End-to-end tests: encode with `sul-wire`, push through this ring, read the frame in place and validate it. A
+# dev-dependency only: `sul-wire` does not depend on this crate, so there is no cycle.
+sul-wire = { path = "../sul-wire" }
+serde_json.workspace = true

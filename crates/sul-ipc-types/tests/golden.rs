@@ -19,8 +19,8 @@ use std::path::Path;
 use sul_ipc_types::{
     FailureMode, IpcMessage, MAX_MESSAGE_BYTES, RING_MAX_BYTES, RING_MAX_SLOTS, ReleaseClass,
     SLOT_ALIGN, SLOT_HEADER_BYTES, SLOT_LEN_OFFSET, SLOT_MAX_BYTES, SLOT_MIN_BYTES,
-    SLOT_SEQ_OFFSET, SLOT_STATE_OFFSET, SLOT_TIMESTAMP_OFFSET, TelemetryMsg, Tier1Event,
-    WireRingHeader,
+    SLOT_SEQ_OFFSET, SLOT_STATE_OFFSET, SLOT_TIMESTAMP_OFFSET, StreamName, TelemetryMsg,
+    Tier1Event, WireRingHeader,
 };
 
 const GOLDEN_FILE: &str = "tests/golden/ipc-v1.txt";
@@ -183,6 +183,16 @@ fn render() -> String {
         ("ReleaseClass::R4", ReleaseClass::R4),
     ] {
         writeln!(out, "{name} {}", hex(&bytes_of(&class))).unwrap();
+    }
+
+    // `StreamName` travels inside control and telemetry messages (Ch. 7 §2.5), so its discriminants are frozen too.
+    for (name, stream) in [
+        ("StreamName::Telemetry", StreamName::Telemetry),
+        ("StreamName::Tokens", StreamName::Tokens),
+        ("StreamName::Capture", StreamName::Capture),
+        ("StreamName::Control", StreamName::Control),
+    ] {
+        writeln!(out, "{name} {}", hex(&bytes_of(&stream))).unwrap();
     }
 
     // The identifiers are stored in tier1-approvals.json, so their text and their order are frozen.

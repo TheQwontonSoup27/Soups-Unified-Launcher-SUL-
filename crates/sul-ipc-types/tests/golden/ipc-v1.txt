@@ -38,6 +38,10 @@ ReleaseClass::R1 01
 ReleaseClass::R2 02
 ReleaseClass::R3 03
 ReleaseClass::R4 04
+StreamName::Telemetry 00
+StreamName::Tokens 01
+StreamName::Capture 02
+StreamName::Control 03
 
 [tier1-core-events]
 vault:disable_auth_factor

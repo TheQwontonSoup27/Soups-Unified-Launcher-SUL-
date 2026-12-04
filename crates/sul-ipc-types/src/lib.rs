@@ -78,6 +78,52 @@ impl SlotState {
     }
 }
 
+/// The four ring streams (Ch. 7 §2.3, "Ring topology"; the same enum as `StreamName` in §2.5). It is here, with the rest of
+/// the schema, because it travels inside a message (`ControlMsg::WireRemapRing { stream }`, `TelemetryMsg::WireRingMapped`);
+/// `sul-ipc` owns the rings themselves. The discriminants are part of the wire format and are frozen by the golden file.
+#[derive(Archive, Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[rkyv(compare(PartialEq), derive(Debug))]
+#[repr(u8)]
+pub enum StreamName {
+    /// High-frequency, small messages, `sul-ai` to `sul.exe`.
+    Telemetry = 0,
+    /// Token deltas during generation, `sul-ai` to the window through the `sul-wire` ring view.
+    Tokens = 1,
+    /// Screenshot frames, `sul-governor` to the overlay.
+    Capture = 2,
+    /// Low-frequency, latency-critical messages, `sul.exe` to `sul-ai` and back.
+    Control = 3,
+}
+
+impl StreamName {
+    pub const ALL: [StreamName; 4] = [Self::Telemetry, Self::Tokens, Self::Capture, Self::Control];
+
+    /// The name `sul-ipc dump --stream <name>` takes (Ch. 7 §2.4).
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Telemetry => "telemetry",
+            Self::Tokens => "tokens",
+            Self::Capture => "capture",
+            Self::Control => "control",
+        }
+    }
+
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|stream| stream.name() == name)
+    }
+
+    #[inline]
+    pub const fn from_u8(value: u8) -> Option<Self> {
+        match value {
+            0 => Some(Self::Telemetry),
+            1 => Some(Self::Tokens),
+            2 => Some(Self::Capture),
+            3 => Some(Self::Control),
+            _ => None,
+        }
+    }
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // Release classes, failure modes, Tier 1 events
 // ---------------------------------------------------------------------------------------------------------------------
@@ -399,6 +445,28 @@ mod tests {
         }
         assert_eq!(SlotState::from_u8(5), None);
         assert_eq!(SlotState::from_u8(255), None);
+    }
+
+    #[test]
+    fn stream_names_round_trip_and_are_unique() {
+        let names: HashSet<&str> = StreamName::ALL.iter().map(|s| s.name()).collect();
+        assert_eq!(names.len(), StreamName::ALL.len());
+        for (index, stream) in StreamName::ALL.into_iter().enumerate() {
+            assert_eq!(
+                stream as u8 as usize, index,
+                "discriminants are 0..=3 in order"
+            );
+            assert_eq!(StreamName::from_u8(stream as u8), Some(stream));
+            assert_eq!(StreamName::from_name(stream.name()), Some(stream));
+        }
+        assert_eq!(StreamName::from_u8(4), None);
+        assert_eq!(StreamName::from_u8(255), None);
+        assert_eq!(
+            StreamName::from_name("Telemetry"),
+            None,
+            "names are lower case, as `sul-ipc dump` takes them"
+        );
+        assert_eq!(StreamName::from_name(""), None);
     }
 
     #[test]
