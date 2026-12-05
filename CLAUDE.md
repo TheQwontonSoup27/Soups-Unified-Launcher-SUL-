@@ -2,12 +2,21 @@
 
 Read this file before writing or editing any code.
 
+## Direction since 2026-12-05 (read this first): SUL is written in Soup Code, our own language, with our own AI
+
+* **The product's language is Soup Code (D-164)**: an own language family built from the ground up, with one shared core and dialects tailored to each job (systems, tensor/AI, media/codecs, data formats, scripting), all compiled to one intermediate form so they work together. The owner named it and asked for every module and function to be coded in the form best for it. **The AI is our own too, trained from scratch (D-165)**, built for the smallest footprint and the fewest tokens, on free compute first (the owner has no money for compute; ask before any spending).
+* **The plan is being rewritten for this in stages (D-166; `docs/decisions/0020-soup-code-and-soup-models.md`, section 7).** Until the rewritten chapters land, `SUL-ARCHITECTURE.md` Ch. 01–17, the Brief and the ledger still say "Rust", "crate" and "cargo xtask" almost everywhere: that wording is **stage 0**, the bootstrap and the executable specification, and is being superseded chapter by chapter. Do not read it as the final language. New Ch. 18 (Soup Code) and Ch. 19 (Soup Models) are written first.
+* **The Rust build of R0 is FROZEN (the owner said no to "keep building in Rust and port later").** Do not write new product crates in Rust and do not start R0 layer 3's last item or layer 4 in Rust. The existing workspace (the substrate crates, `sul-core` and the launcher crates, `xtask`, 1,256 tests, the golden byte files, the Windows CI) stays as it is: it is stage 0, and its tests and golden files are what Soup Code versions will be checked against. The only new Rust ever written is the stage-0 Soup Code compiler, after its design (Ch. 18) is approved.
+* **Obsolete rejected options stay declined; structural and licence refusals stay; the other rejected and parked ideas are re-planned compatibly (D-167).**
+* **Cadence:** each stage of the rewrite ends with a report to the owner and waits for the owner's "go". Explain technical choices in plain words (the owner is new to coding), make the technical calls under the standing direction (best for security, performance and speed), record them and flag them for the owner to overrule.
+* The rest of this file describes **stage 0** and applies to the existing workspace.
+
 ## Autonomous Execution & Bootstrap (For Claude)
 
 * **Run all build, TOML, and verification commands yourself.** Never ask the user to run `cargo check`, `cargo test`, `cargo xtask`, or TOML/build checks manually.
 * **First-run bootstrap**:
   1. Reconstruct the nested repository layout from the 11 flat uploaded files using the **Flat Upload File Map** below (splitting `README-AND-BRIEF.md` and `SUL-LEDGER-AND-DECISIONS.md` by their `<!-- FILE_START/END -->` markers so all canonical paths resolve).
-  2. Immediately run `cargo check --workspace` and `cargo xtask release-check --release R0` on your own, resolve any crate/lockfile/toolchain issues, and then proceed through the R0 Build Order (`1` -> `6`) below—verifying each layer with `cargo check`, `cargo test`, and `cargo xtask` before advancing to the next.
+  2. Immediately run `cargo check --workspace` and `cargo xtask release-check --release R0` on your own, resolve any crate/lockfile/toolchain issues. **That confirms stage 0 only: the R0 Build Order below is frozen as Rust work (see Direction above), so do not proceed through it.** (Before the freeze it was: verify each layer with `cargo check`, `cargo test`, and `cargo xtask` before advancing to the next.)
 * **Continuous state tracking (`docs/SESSION_STATE.md`)**: Update `docs/SESSION_STATE.md` at the end of each build milestone (recording completed layers, active gate status, and next command) so context transfers cleanly across sessions.
 
 ## Flat Upload File Map (11 Files)
@@ -30,7 +39,7 @@ When uploaded flat to Claude Projects (11 files total), map them to their canoni
 
 1. `README-AND-BRIEF.md` (`README.md` + `SUL-BRIEF.md`) — repo map, identity, one-product rule, release ladder, invariants, hardware envelope.
 2. **Chapter-Scoped Reading Rule (Mandatory)**: `SUL-ARCHITECTURE.md` combines `Ch. 01`–`Ch. 17` into one file. **NEVER** load the entire `SUL-ARCHITECTURE.md` into context at once—use the **Chapter Index** at lines 1–25 to read **only** the exact line range for `Ch. 01 — Core Platform` and the specific subsystem chapter you are implementing.
-3. **Ledger & Decisions Scoped Reading Rule (Mandatory)**: `SUL-LEDGER-AND-DECISIONS.md` combines all 5 `SUL-LEDGER/*.md` files and `SUL-DECISIONS.md`. **NEVER** ingest it all at once—use its **Section Index** (lines 1–14) to read **only** the exact line range for the ledger (`gates`, `baselines`, `failures`, `guards`, `releases`) or `SUL-DECISIONS.md` (`D-001`–`D-163`, append-only).
+3. **Ledger & Decisions Scoped Reading Rule (Mandatory)**: `SUL-LEDGER-AND-DECISIONS.md` combines all 5 `SUL-LEDGER/*.md` files and `SUL-DECISIONS.md`. **NEVER** ingest it all at once—use its **Section Index** (lines 1–14) to read **only** the exact line range for the ledger (`gates`, `baselines`, `failures`, `guards`, `releases`) or `SUL-DECISIONS.md` (`D-001`–`D-167`, append-only).
 
 ## Non-Negotiable Invariants
 
@@ -40,9 +49,9 @@ When uploaded flat to Claude Projects (11 files total), map them to their canoni
 * **Structural refusals**: Never bypass or weaken `refusal:voice_clone_attempt`, kernel-AC FG/hook refusals, or `sul-trust` / `sul-vault-core` / `sul-auth-app` boundaries.
 * **Safety below the model (A.154)**: Destructive-action -> Thinking invariant and Verifier tool-call checks live in the Rust router/agent layer.
 
-## R0 Build Order (v0.1 "the launcher")
+## R0 Build Order (v0.1 "the launcher"): FROZEN as Rust work since 2026-12-05 (D-166)
 
-Build and verify in strict dependency order before moving to the next layer:
+This is the dependency order the Soup Code build will follow; layers 1 to 3 (to `sul-ipc`) exist in Rust as stage 0, and nothing further is started in Rust. When building, verify each layer in strict dependency order before moving to the next:
 
 1. `crates/sul-ipc-types` — single source of truth for `rkyv` IPC schemas, `sul-wire` ring layout, `Tier1Event`, `FailureMode`, and `ReleaseClass`.
 2. `xtask` — `cargo xtask config-check`, `ac-regression`, `electron-audit`, `bench-telemetry`, `release-check`.
