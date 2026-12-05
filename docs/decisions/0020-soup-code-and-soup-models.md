@@ -125,3 +125,20 @@ The owner asked for the entire architecture to be rewritten, and for every impro
 5. **The open-weight fallback** (section 5): keep until an own model passes the gates, or none.
 6. **Free-compute accounts** need the owner (phone verification and so on) and the TPU programme asks for public sharing of the work. Not needed yet.
 7. **Licence.** The repository's licence is still unset (SESSION_STATE); it now also covers a compiler.
+
+## 9. The owner's answers to section 8 (2026-12-05, 09:27; recorded as D-168)
+
+The owner approved the plan and gave these rules; Stage 1 treats them as the go.
+
+| Section 8 point | Answer | Effect |
+|---|---|---|
+| 1. Names | The language is Soup, files `.soup`, "or even just S" as the abbreviation, "whichever's more optimal for writing the code" | `.soup` files, `soup` tool, S in prose; `.s` is not used because it is the assembly extension (Claude's call, D-168) |
+| 2. The worst machine | not answered; the owner's aim is "minimal VRAM and RAM usage as well as CPU usage" | the proposed floor stays a proposal for Stage 2 |
+| 3. The UI | settled by the adopt-or-own rule below | keep the current UI unless an own one measurably wins; write compatibility |
+| 4. Own backends | settled by the same rule | own where it measurably wins, an existing backend where it does, decided by benchmark in Ch. 18 |
+| 5. The open-weight fallback | not answered | stays as recommended |
+| 6, 7 | not answered | not needed yet |
+
+New rules from the owner: **(a) adopt-or-own**: "don't write new code for things if current code can achieve better functionality, because then we can just write compatibility with our code to that functionality"; **(b) one banner only where it does not hinder**: "I'm okay with the code being written … not shared under one banner … You just need to let me know about that"; "each language has its place; don't modularize if it doesn't matter"; **(c) readable**: "I want that to be palatable … an index or a legend showing what does what" (so `SOUP-LEGEND.md`); **(d) priorities**: fastest, most performant, most optimal code, minimal VRAM, RAM and CPU, the most optimal AI; **(e) free compute that does not limit the model**: the own PC, Kaggle, Colab and similar are fine if their limits are not a limitation; a long time is fine; prefer the option that does not limit the type of model. The first compiler written in Rust is accepted.
+
+What this changes in the plan: the earns-its-keep gate for dialects (section 3.2) gets a twin, the **adopt-or-own gate** for every component; the shared intermediate form is a means, not a goal (any place it hinders is reported to the owner); the compiler may take an existing backend where that measures better; and Stage 1 delivers the legend with the design.
