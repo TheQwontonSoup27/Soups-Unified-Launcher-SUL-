@@ -105,11 +105,19 @@ impl HeapRegion {
         } else {
             value << shift
         };
-        // The failure ordering of a read-modify-write may not be stronger than its success ordering, and may not be
-        // `Release`: `Relaxed` is right for both here.
-        let _ = self
-            .word(offset)
-            .fetch_update(order, Ordering::Relaxed, |old| Some((old & !mask) | value));
+        // A compare-exchange loop, not `fetch_update`: newer toolchains deprecate that name (for `try_update`, which is
+        // newer than this workspace's minimum Rust version), and the loop is the same operation on every version. The
+        // failure ordering of a read-modify-write may not be stronger than its success ordering, and may not be `Release`:
+        // `Relaxed` is right for it here.
+        let word = self.word(offset);
+        let mut old = word.load(Ordering::Relaxed);
+        loop {
+            let new = (old & !mask) | value;
+            match word.compare_exchange_weak(old, new, order, Ordering::Relaxed) {
+                Ok(_) => break,
+                Err(seen) => old = seen,
+            }
+        }
     }
 }
 
@@ -335,5 +343,38 @@ mod tests {
             assert_eq!(region.load_u8(lane, Ordering::Acquire), 255, "lane {lane}");
         }
         assert_eq!(region.load_u32(4, Ordering::Relaxed), 0);
+    }
+
+    /// Four threads each own one byte of the same 8-byte word and count in it, reading it back before each step. A byte
+    /// store that is not one atomic read-modify-write (load the word, change a byte, store the word) writes a neighbour's
+    /// old value back over its newer one, and the owner then reads a count it did not write. The threads start together on
+    /// a barrier so they really do contend (the test above is short enough that its threads may never overlap).
+    #[test]
+    fn contended_byte_stores_never_write_a_neighbour_s_old_value_back() {
+        const STEPS: u32 = 200_000;
+        let region = Arc::new(HeapRegion::new(128));
+        let start = Arc::new(std::sync::Barrier::new(4));
+        let owners: Vec<_> = (0..4usize)
+            .map(|lane| {
+                let region = Arc::clone(&region);
+                let start = Arc::clone(&start);
+                std::thread::spawn(move || {
+                    start.wait();
+                    let mut count = 0u8;
+                    for step in 0..STEPS {
+                        assert_eq!(
+                            region.load_u8(lane, Ordering::Acquire),
+                            count,
+                            "lane {lane}, step {step}: a neighbour's store put an old value back"
+                        );
+                        count = count.wrapping_add(1);
+                        region.store_u8(lane, count, Ordering::Release);
+                    }
+                })
+            })
+            .collect();
+        for owner in owners {
+            owner.join().unwrap();
+        }
     }
 }
