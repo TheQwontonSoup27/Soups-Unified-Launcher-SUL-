@@ -4,6 +4,11 @@ SUL (Soup's Unified Launcher) — one product, one installer, one binary, one co
 
 
 
+Notice (2026-12-07): read this first
+
+This repository is public so that the owner can build in the open, but it has no licence: all rights are reserved by the owner. You are welcome to read it. Please do not copy, reuse, redistribute or build on any of it, and please do not open pull requests or push changes, unless the owner has agreed first. If you would like to add something, contact the owner first through their GitHub account (TheQwontonSoup27). The project is unfinished and is not a product yet: nothing here is expected to work, nothing is supported, and the owner takes no responsibility for anything made from it. A licence will be chosen once there is a complete working application (D-172).
+
+
 What this is
 
 This repository contains the specification for SUL, a local-first desktop platform that unifies a game launcher, an AI assistant, an emulation frontend, a music player, a broadcast engine, a vault, a frame-generation layer, and a sensing/security handoff bundle into one installer. The specification is split into four content artifacts (plus this README), each serving a different reader.
