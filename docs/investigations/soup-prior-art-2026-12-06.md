@@ -115,7 +115,7 @@ Method and limits (read before relying on any number here):
 
 ## 7. Not established (each is a "measure first" item, not an assumption)
 
-1. Kaggle's own limits (weekly GPU hours, session length, T4 x2 and TPU quotas, rules on unattended runs): the three Kaggle documentation pages returned no body; the only figure is a 2020 NVIDIA blog post (P100, 30 hours a week) and two comparison articles read earlier. **The owner can read them on kaggle.com while signed in.** Whether a Kaggle or Colab notebook may load a custom PTX kernel or run a custom binary: not found.
+1. Kaggle's own limits (weekly GPU hours, session length, T4 x2 and TPU quotas, rules on unattended runs): the three Kaggle documentation pages returned no body; the only figure is a 2020 NVIDIA blog post (P100, 30 hours a week) and two comparison articles read earlier. **Update 2026-12-07: four 2026 guides agree on about 30 GPU hours a week, two T4s, 12-hour sessions and a Saturday reset (second-hand, decision 0022 section 3); the official pages still cannot be read here, and a smoke-test script now measures the rest.** Whether a Kaggle or Colab notebook may load a custom PTX kernel or run a custom binary: not found.
 2. How fast llama.cpp, BitNet or any model runs on a 4 GB, two-core, Windows 10, hard-drive machine; how a model streamed from a hard drive behaves; any CPU decode speed for neural compression.
 3. Quality of 2-, 3- and 4-bit weights at under 1 billion parameters (the numbers read are for 7B and larger, and for a 2B model trained ternary).
 4. GPU-hours for a 100M to 1B model on an RTX 3060 Ti (no published table; one data point: about 16 H100-hours for nanochat's GPT-2-class model, by the summariser's arithmetic).

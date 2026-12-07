@@ -14485,7 +14485,7 @@ A budget covers Soup's own code, **not** Windows system calls or callbacks, whos
 
 **Linking and debug information (Open).** Stage 0 uses the platform linker on the build machines (Odin needs Microsoft's tools; Zig's own Windows linker is unfinished). Writing executables directly is a later gate. Debug information for crash dumps (`sul-crash` needs it) was not found in the research: a task for the first backend.
 
-**GPU (Measure first).** PTX text loaded through NVIDIA's driver API (documented: the driver compiles PTX at load) is the first GPU route; the toolkit's absence at run time is to be proven on a test machine. A smoke test (a hand-written PTX kernel run in a Kaggle notebook and a Colab notebook) is run **before** the training plan relies on Soup Tensor on free compute; whether those services permit it was not found. SPIR-V and DirectX shader output come later and are not relied on.
+**GPU (Measure first).** PTX text loaded through NVIDIA's driver API (documented: the driver compiles PTX at load) is the first GPU route; the toolkit's absence at run time is to be proven on a test machine. A smoke test (`docs/investigations/free-compute-smoke-test.py`: a hand-written PTX kernel run in a Kaggle notebook and a Colab notebook; written, not yet run on a real GPU) is run **before** the training plan relies on Soup Tensor on free compute; whether those services permit it was not found. SPIR-V and DirectX shader output come later and are not relied on.
 
 **Self-hosting.** When stage 0 compiles a Soup Systems version of the compiler, and the two produce identical SIR and identical objects on the whole test corpus, the Soup version becomes the compiler and Rust leaves the product. The Rust compiler stays in the repository as the **second, independent compiler** for the double-compile check (section 18.9).
 
@@ -14575,7 +14575,7 @@ schedule rms_norm {                   // how it runs, kept apart from what it co
 5. The GPU smoke test on free notebooks (18.8).
 6. The Script dialect: separate interpreter or native (18.3).
 7. The repository's licence, which also covers a compiler (SESSION_STATE).
-8. The owner's approval of this chapter, which releases the stage-0 compiler work (Stage 6 plans it).
+8. ~~The owner's approval of this chapter~~: **given 2026-12-06 ("approved as you see fit", D-171)**; it releases the stage-0 compiler work to the Stage 6 plan; nothing is started.
 
 ## 18.14 Cross-references
 
