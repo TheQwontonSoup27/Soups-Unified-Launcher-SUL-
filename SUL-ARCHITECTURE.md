@@ -4,23 +4,24 @@
 
 | Chapter | Start Line | End Line |
 |---|---:|---:|
-| Ch. 01 — Core Platform | 26 | 1404 |
-| Ch. 02 — Auth and Vault | 1405 | 2130 |
-| Ch. 03 — Game Library, Virtualization Core, and Mod Toolchain | 2131 | 2847 |
-| Ch. 04 — Audio Pipeline and Voice Stack | 2848 | 3809 |
-| Ch. 05 — Music Player | 3810 | 4427 |
-| Ch. 06 — Broadcast Engine | 4428 | 5269 |
-| Ch. 07 — Overlay Architecture | 5270 | 5663 |
-| Ch. 08 — Vision, Search, RAG, and Multi-Modal Assisted Control | 5664 | 6343 |
-| Ch. 09 — Frame Generation | 6344 | 6744 |
-| Ch. 10 — Local AI | 6745 | 8360 |
-| Ch. 11 — Data Pack Strategy and .sulpack Format | 8361 | 8907 |
-| Ch. 12 — Telemetry, Diagnostics, Crash, Save Shadowing | 8908 | 9396 |
-| Ch. 13 — Hardware-Tailored Integration and Advanced Optimization | 9397 | 9829 |
-| Ch. 14 — Autonomous Hive-Mind and Safety Protocol | 9830 | 10683 |
-| Ch. 15 — Sensing, Security, and Handoff Features | 10684 | 12098 |
-| Ch. 16 — Threat Model, Licensing, Anti-Cheat | 12099 | 12805 |
-| Ch. 17 — References | 12806 | 14372 |
+| Ch. 01 — Core Platform | 27 | 1405 |
+| Ch. 02 — Auth and Vault | 1406 | 2131 |
+| Ch. 03 — Game Library, Virtualization Core, and Mod Toolchain | 2132 | 2848 |
+| Ch. 04 — Audio Pipeline and Voice Stack | 2849 | 3810 |
+| Ch. 05 — Music Player | 3811 | 4428 |
+| Ch. 06 — Broadcast Engine | 4429 | 5270 |
+| Ch. 07 — Overlay Architecture | 5271 | 5664 |
+| Ch. 08 — Vision, Search, RAG, and Multi-Modal Assisted Control | 5665 | 6344 |
+| Ch. 09 — Frame Generation | 6345 | 6745 |
+| Ch. 10 — Local AI | 6746 | 8361 |
+| Ch. 11 — Data Pack Strategy and .sulpack Format | 8362 | 8908 |
+| Ch. 12 — Telemetry, Diagnostics, Crash, Save Shadowing | 8909 | 9401 |
+| Ch. 13 — Hardware-Tailored Integration and Advanced Optimization | 9402 | 9834 |
+| Ch. 14 — Autonomous Hive-Mind and Safety Protocol | 9835 | 10690 |
+| Ch. 15 — Sensing, Security, and Handoff Features | 10691 | 12105 |
+| Ch. 16 — Threat Model, Licensing, Anti-Cheat | 12106 | 12812 |
+| Ch. 17 — References | 12813 | 14380 |
+| Ch. 18 — Soup Code | 14381 | 14582 |
 
 
 SUL-ARCHITECTURE/Ch. 01 — Core Platform.md
@@ -14376,3 +14377,206 @@ R.32 Agent Engineering, Memory & Workflow Tooling
 - Freemocap / skellytracker — Multi-cam RTMPose ONNX 3D skeleton fallback (A.194).
 
 How to add a link: Identify category (R.1–R.32). Format: - owner/repo — Brief description. No duplicate links. Do not remove links — see the permanent preservation rule at the top of this chapter.
+
+SUL-ARCHITECTURE/Ch. 18 — Soup Code.md
+
+# Ch. 18 — Soup Code: SUL's own language family
+
+## 18.0 Status and how to read this chapter
+
+This chapter is a **design**. No Soup Code compiler exists yet; the Rust workspace (11 substrate crates, 1,256 tests, the golden byte files, the Windows CI) is **stage 0**: the bootstrap and the executable specification that every Soup Code version is checked against (D-164, D-166). Every item carries one of four labels:
+
+- **Decided**: the owner decided it (decision 0020 section 9, D-168).
+- **Claude's call**: made under the standing direction "best for security, performance and speed" and open for the owner to overrule (decision 0021, D-169).
+- **Measure first**: a gate with a named test; no number is promised and no choice is locked until it has run.
+- **Open**: not settled; listed in section 18.13.
+
+The reader's index and legend is `SOUP-LEGEND.md` (root of the repository); it is kept in step with this chapter. The evidence behind the choices is in `docs/investigations/soup-prior-art-2026-12-06.md` (read through a summarising fetch; every page is in `docs/references.md` section 11). The names are **Soup** (the language), `.soup` (source files), **S** (the abbreviation in prose), `soup` (the tool), `soupc` (the compiler), **SIR** (the intermediate form; a working name).
+
+## 18.1 Purpose and the owner's rules
+
+SUL, its AI and its tools are written in a language built for them, so that each part is coded in the form best for what it does. The owner's rules, which every section below follows:
+
+1. **Adopt or own (Decided, D-168).** Do not write new code for something when existing code gives better functionality; write a compatibility layer to it. Write own code where it is measurably better: speed, RAM, VRAM, CPU use, security, features, licence. The rule applies to every component, the compiler's backends and the UI.
+2. **One banner only where it does not hinder (Decided).** The dialects share the core and the intermediate form only where that costs nothing measurable. Where sharing hinders, a dialect or component stands apart behind a thin bridge and **the owner is told each time** (section 18.3). A dialect that does not matter is not made.
+3. **Priorities (Decided):** the fastest, most performant, most optimal code, with the least VRAM, RAM and CPU use while it runs.
+4. **Readable (Decided):** palatable to a first-time reader, with an index and legend (section 18.12).
+5. **No number before it is measured.** Every performance, size or saving figure in the plan is either measured or labelled as a claim.
+
+## 18.2 The family at a glance
+
+| Part | Job | Status | What decides it |
+|---|---|---|---|
+| **Soup Core** (shared) | Types, ownership, capabilities, memory layout, the intermediate form SIR and its verifier, the `soup` tool and its gates | Committed | It is what makes calls between dialects free; sections 18.4 to 18.7 |
+| **Soup Systems** | The general language: rings, vault, watchdog, launcher logic, installer, the compiler itself | Committed; the first dialect compiled | Default for anything that does not need a dialect |
+| **Soup Tensor** | Model graphs and kernels: low-bit and block-scaled types, fused steps, cache layouts, the algorithm kept apart from its schedule, a static memory planner | Committed (Soup Models needs it) | Earns its keep if it beats the same kernels written in Systems; the test is in section 18.3 |
+| **Soup Media** | Video and audio: bit-exact block transforms, motion search, entropy coding, frame-graph scheduling | **Candidate**; until it passes the gate, media code is Soup Systems with vector instructions | A measured win over Systems on SUL's own transforms |
+| **Soup Data** | Formats and wire layouts, the packs, the archive; generates readers and writers | **Candidate**; starts as `layout` declarations and a generator inside Systems, not a dialect | Becomes a dialect only if the generator cannot do the job; golden files stay byte-exact |
+| **Soup Script** | A small sandboxed, deterministic language for mods, automation and the programs the AI writes as tool calls | **Candidate and probably separate** (section 18.3) | Needs sandboxing and interpretation, not native compilation |
+| Shaders | GPU kernels | Part of Tensor's and Media's GPU backends, not a dialect | |
+| UI | The web UI today (WebView2, TypeScript) | **Decided by the adopt-or-own rule:** keep it unless an own UI measurably wins; write the compatibility (the IPC types) | |
+| Verification | Contracts and model checking | A feature of Systems (section 18.4 rule 8), not a dialect | |
+
+## 18.3 Where one banner may hinder (the owner is told each time)
+
+The research found **no report of a shared intermediate form hindering a domain language, and none of it helping**; the big measured wins in the languages read (Halide, Triton, Futhark, ISPC) come from what the compiler knows about the domain. These are therefore watch items, each with the test that decides it:
+
+| Place | Why one banner might hinder | Plan | Test that decides (Measure first) |
+|---|---|---|---|
+| GPU code | NVIDIA's PTX, Vulkan's SPIR-V and DirectX's shader formats are not CPU code; a CPU-shaped IR can block GPU scheduling | GPU backends are **separate backends** fed from Tensor's high-level operations; no separate language | Three SUL kernels written by hand in PTX against the Soup Tensor output: speed and memory |
+| Soup Script | A sandboxed deterministic interpreter has different needs from a native compiler | Probably its own small interpreter behind the core's types, with the capability rules enforced at run time; **told to the owner when decided** | Does a native-compiled Script give the same safety and start-up speed? |
+| The web UI | Written in TypeScript; no Soup UI exists | Stays outside the banner; a thin typed bridge (the IPC types) | Only if an own UI measurably wins in footprint |
+| Foreign code (zstd, llama.cpp, the backend library in stage 0) | Different languages by adoption | Called through a C-compatible interface; every foreign call needs a capability (section 18.5) | The bridge test in section 18.11 |
+| Bit-exact media and codec arithmetic | The core's integer and float rules must be able to express the exact arithmetic of a codec | Wrapping, saturating and checked operations are explicit in the core (rule 3 below) | The first transform ported must match its reference bit for bit |
+
+## 18.4 Soup Core: the rules every program obeys (Claude's call unless marked)
+
+1. **Ownership and borrowing.** Every value has one owner; a value that has been given away cannot be used; a value can be read by many at once or edited by one at a time, never both; the compiler checks all of it. This keeps the safety the 11 Rust crates have today. Reason: of the models read, only Rust-class ownership is finished and in production (Vale, Hylo and Carbon are not; Austral's linear types are tiny to check but verbose; SPARK's maturity was not established).
+2. **No null, no exceptions.** Absence is `Maybe<T>`; failure is `Result<T, E>`; both must be handled.
+3. **Integers are explicit.** `+`, `-` and `*` trap on overflow in every build; `wrapping_add`, `saturating_add` and the like are named functions, so a codec that needs wrap-around says so. (Open for tuning: a hot loop whose range the compiler proves safe pays nothing.)
+4. **Memory layout is explicit where it matters.** A `layout` type has an exact field order, size and alignment (rings, wire records and golden files); a plain `type` has none promised and the compiler may reorder it for size. The core defines layout for every type, **including dialect types** (the MLIR documentation lists "the data layout of dialect-specific types is undefined at MLIR level" as a cost; Soup does not repeat it).
+5. **Allocation is visible.** A function that can allocate memory says `allocates` in its signature; code under a budget (section 18.7) cannot call it.
+6. **Recursion is marked.** A function that can call itself, directly or not, says `recursive`; the bounded subset forbids it (the one stack-analysis tool read handles recursion only "in some cases", and a Zig proposal makes it explicit for the same reason).
+7. **Data races cannot be written.** Ownership rules out shared mutable state; shared state goes through the core's own atomic, ring and lock types, whose implementations live in `raw` modules (section 18.5) and are tested hardest.
+8. **Contracts from day one.** `require` (before), `ensure` (after) and `invariant` are checked in every test build; a contract marked `always` is kept in release builds. Proofs (a bounded model checker) are a later gate; Kani, Miri, Verus, Creusot and loom all target Rust and are lost for new code, which is a stated cost.
+9. **No kernel target.** There is no way to ask `soupc` for a kernel-mode build: "zero kernel-mode code" and the refusals of kernel drivers and kernel anti-cheat (D-167) become compile-time facts.
+10. **Safe by default.** Raw memory and foreign calls are capabilities (next section), not a language mode a careless line can switch on.
+
+## 18.5 Capabilities and the manifest (replace `forbid(unsafe_code)` and the AST guards)
+
+A package's manifest (a small TOML file, `soup.toml`: an existing format, adopted) lists the **capabilities** it may use. A module uses one only if the manifest grants it **and** the module declares `needs` for it, and the capability is passed down as a value that cannot be copied or forged (the linear-token idea of Austral; it suits the vault: a function that was not handed `Clock` cannot read the clock).
+
+| Capability | Meaning | Today's Rust equivalent |
+|---|---|---|
+| `clock` | read time | the `Clock` trait in `sul-ipc` and the time inputs of the watchdog and crash rules |
+| `file(path)` | read or write under a path | file access in `sul-quarantine`, `sul-crash` and `sul-watchdog` |
+| `net(surface)` | one declared network surface | the network gate and `sul-net` (Ch. 16 §16.15.14) |
+| `process` | start or stop processes | none in the eleven crates today (no crate starts a process); the Windows adapters will |
+| `raw_memory` | pointers and shared memory | the Windows adapters (not yet built; for example the shared-memory side of `sul-ipc`'s `Region` trait), which are the only code allowed `unsafe`; `forbid(unsafe_code)` on the eleven substrate crates |
+| `foreign(lib)` | call code in another language | `extern` blocks and the Windows API, in the adapters |
+| `gpu`, `audio`, `capture` | devices | later layers |
+
+`soup gate capabilities` prints every package that holds `raw_memory` or `foreign` and fails if the list differs from the golden list (it replaces the xtask `unsafe-code` gate). The structural refusals (`refusal:voice_clone_attempt`, kernel-anti-cheat hooks, the vault and watchdog boundaries) stay as compiler lints on SIR. **Open:** how much of the passing is inferred, because explicit tokens everywhere are verbose (Austral's own criticism). The first two ports (section 18.11) decide.
+
+## 18.6 SIR: the intermediate form, and what the compiler trusts
+
+- SIR is typed, single-assignment, and carries ownership moves and borrows, memory layouts, capability uses and budgets **as part of the program**, so a pass cannot lose them. It has a stable **text form** (diff-able, readable by people and by the AI) and a compact binary form.
+- Every pass is SIR in, SIR out, and **the verifier runs after every pass**; a failing verifier is a compiler bug reported as one. Each dialect adds its own operations and types, its own verifier and its own lowering to core operations (MLIR's documentation says each dialect must verify itself).
+- Objects are the platform's standard object format (COFF on Windows), produced by the backend library; Soup's own metadata (layouts, capabilities, budgets) rides in an added section. An own object format is not written (adopt-or-own).
+
+## 18.7 Budgets
+
+A function or module may declare `budget stack <= 4 KiB, heap = 0`. What is enforced and what is measured:
+
+| Budget | Enforced by the compiler | Measured by the gate |
+|---|---|---|
+| Stack depth | **Only in the bounded subset**: no recursion, no calls through function values the compiler cannot resolve, no calls into foreign code; then the worst case is computed from the call graph | Everything else: the test build records the high-water mark and the gate compares it with the golden table |
+| Heap | `heap = 0` is enforced: the function and everything it calls must not be `allocates` | Peak use of code that allocates |
+| Tensor memory | A static memory planner gives every tensor of known size a fixed offset in one buffer (the technique of TVM's unified static memory planning), so a model's working memory is a number printed at build time | Dynamically sized tensors |
+| Time | Never promised | Measured benchmarks against the baselines |
+
+A budget covers Soup's own code, **not** Windows system calls or callbacks, whose stack use cannot be bounded from here (inference). `soup gate budgets` fails a build when a measured value rises above its golden line. The existing "hardware envelope" in the Brief becomes the floor machine's budget table when Ch. 19 fixes the floor.
+
+## 18.8 The compiler, `soupc`
+
+**Stage 0 is written in Rust and is the only new Rust (Decided, D-168; it starts only after the owner approves this chapter).** The pipeline: read the text, resolve names, check types, check ownership, capabilities and budgets, lower to SIR, verify, optimise (SIR to SIR), generate code.
+
+**Backends (Measure first).** The evidence: Cranelift compiles faster than LLVM (about 10 times faster than optimised LLVM on one database workload, 5% to 15% in whole Rust builds), but one of its developers wrote that he does not expect "LLVM-quality code out of a JIT-speed compiler"; LLVM gives the best code, took at least 70% of Zig's build time in an old measurement, and a Hylo page warns that its major versions are not interchangeable; on one database workload a simple own emitter ran about 17% slower than optimised LLVM and compiled about 190 times faster; Zig needed years for an own x86-64 backend and Windows is still not its default. **Claude's lean:** Cranelift for stage 0 (a Rust library, Windows x86-64 supported, one dependency) behind the IR; a **bake-off** on five SUL kernels (ring push and pop, a BLAKE3 block, an 8-bit matrix-vector product, a block dequantise-and-dot, a video block transform) measures run-time speed, compile time and peak memory for Cranelift, LLVM and a hand-written emitter; the release backend is the one that measures best, recorded as its own decision; an own emitter is written only for the kernels where it wins.
+
+**Linking and debug information (Open).** Stage 0 uses the platform linker on the build machines (Odin needs Microsoft's tools; Zig's own Windows linker is unfinished). Writing executables directly is a later gate. Debug information for crash dumps (`sul-crash` needs it) was not found in the research: a task for the first backend.
+
+**GPU (Measure first).** PTX text loaded through NVIDIA's driver API (documented: the driver compiles PTX at load) is the first GPU route; the toolkit's absence at run time is to be proven on a test machine. A smoke test (a hand-written PTX kernel run in a Kaggle notebook and a Colab notebook) is run **before** the training plan relies on Soup Tensor on free compute; whether those services permit it was not found. SPIR-V and DirectX shader output come later and are not relied on.
+
+**Self-hosting.** When stage 0 compiles a Soup Systems version of the compiler, and the two produce identical SIR and identical objects on the whole test corpus, the Soup version becomes the compiler and Rust leaves the product. The Rust compiler stays in the repository as the **second, independent compiler** for the double-compile check (section 18.9).
+
+## 18.9 Trusting the compiler: the gates, in order of value for effort
+
+Every program, including the vault and the watchdog, inherits any compiler bug, so these are part of the design, not added later. All are `soup gate` commands recorded in the ledger (Stage 5).
+
+1. **Differential tests against stage 0 (`soup gate spec`).** Each Rust crate's tests become Soup tests; golden files must match byte for byte; the port is accepted only when all pass. This already exists: 1,256 tests and the golden files.
+2. **Reproducible builds.** The same source builds to the same bytes.
+3. **Double compile.** After self-hosting, the Soup compiler is built by the Rust compiler and by itself, and the results are compared (Wheeler's diverse double-compiling; it needs step 2).
+4. **A random-program generator** aimed at `soupc` (the YARPGen and Csmith method), run in CI.
+5. **The verifier after every pass** (section 18.6).
+6. **Proof for the two checkers that matter most** (ownership and budgets), later. A CompCert-style proof of the whole compiler is out of reach for this team and is not promised.
+
+## 18.10 Compatibility ledger for the language side (adopt-or-own)
+
+| Component | Choice | Why |
+|---|---|---|
+| Backend (stage 0) | **Adopt** Cranelift; bake-off decides release (section 18.8) | Evidence in section 18.8 |
+| Linker | **Adopt** the platform linker | Odin and Zig show the cost of leaving it |
+| Calls to other languages | **Adopt** the C-compatible interface; capability-gated | zstd, llama.cpp, the Windows API |
+| Windows API bindings | **Own** generator that reads the Windows metadata (ECMA-335) | windows-rs shows the metadata can generate bindings (inference that Soup can read it too) |
+| Manifest | **Adopt** TOML | No reason to invent a format |
+| Editor colouring | **Adopt** the tree-sitter tool, **own** grammar, later | Tree-sitter grammars have "a difficult learning curve" |
+| Language server | **Own**, small, later | Effort not found |
+| Package handling | **Own**, minimal: dependencies pinned by hash and path, no registry, no network at build time | Consistent with the network rule |
+| Test mirror | **Adopt** the Rust crates as the specification | They exist and are tested |
+| Formatter, linter, gates, ownership and budget checkers, memory planner | **Own** | They are the language |
+
+## 18.11 Migration from Rust (stage 0) to Soup
+
+Each crate follows the R0 build order (CLAUDE.md). For each: (1) its tests are restated as Soup tests with the golden files; (2) the Soup port must pass the same tests and the same deliberate-bug (mutation) checks; (3) while both exist, a Rust crate may be linked from Soup through the C-compatible interface **if the bridge test passes** (a Soup program calling a Rust static library with a capability-gated call; not yet shown); (4) a Rust crate is retired only when its port passes everything and the owner agrees. **The first two ports are `sul-ipc-types` (layouts and golden bytes) and `sul-ring` (atomics in a `raw` module)**; they also decide the open question in section 18.5. The xtask gates are ported to `soup gate` one at a time and run in CI until then. Stage 6 turns this into the dated build plan.
+
+## 18.12 Readability (a checked design goal)
+
+- **Rules.** Words over symbols where it costs nothing; one way to write each thing; **at most 40 keywords** (35 in the sketch below); the one formatter `soup fmt` fixes the style; every error says what went wrong, where, why and how to fix it, in plain words; **the legend is a gate**: `soup gate legend` fails if a keyword in the grammar is missing from `SOUP-LEGEND.md` or the legend lists one the grammar lacks.
+- **Parameter words.** `read` (look but do not change), `edit` (change it, and nobody else may look meanwhile) and `take` (the callee becomes the owner). They replace Rust's `&`, `&mut` and move, which a newcomer has to learn as symbols.
+- **A sketch, not a specification:** the syntax is fixed only by porting real code (section 18.11). The same example is explained line by line in `SOUP-LEGEND.md`.
+
+```soup
+module sul.ring                       // one file, one module
+
+layout Header {                       // `layout`: exact bytes, in this order
+    magic:    u32
+    version:  u16
+    capacity: u32
+    slot:     u32
+}
+
+choice RingError {                    // `choice`: exactly one of these
+    Full
+    Empty
+    Oversized { len: usize, max: usize }
+}
+
+fn push(edit ring: Ring, read payload: Slice<u8>) -> Result<Unit, RingError>
+    budget stack <= 256 bytes, heap = 0
+{
+    require ring.header.capacity.is_power_of_two()   // a promise, checked in tests
+    let max = ring.payload_max()
+    if payload.len() > max {
+        return fail(Oversized { len: payload.len(), max })
+    }
+    ring.write(payload)
+    return ok
+}
+
+dialect tensor                        // a different module: the AI dialect
+
+kernel rms_norm(read x: Tensor<f16, [rows, width]>, read gain: Tensor<f16, [width]>)
+    -> Tensor<f16, [rows, width]> {
+    // the maths: what is computed
+}
+
+schedule rms_norm {                   // how it runs, kept apart from what it computes
+    tile rows by 8
+    vectorize width
+}
+```
+
+## 18.13 Open points
+
+1. The syntax (section 18.12) and the three parameter words, until two real crates are ported.
+2. How much capability passing is inferred (18.5).
+3. The release backend (the bake-off), debug information, an own executable writer (18.8).
+4. Whether a Rust static library can be linked behind the capability-gated interface (18.11).
+5. The GPU smoke test on free notebooks (18.8).
+6. The Script dialect: separate interpreter or native (18.3).
+7. The repository's licence, which also covers a compiler (SESSION_STATE).
+8. The owner's approval of this chapter, which releases the stage-0 compiler work (Stage 6 plans it).
+
+## 18.14 Cross-references
+
+Decisions 0020 and 0021 (D-164 to D-170); `SOUP-LEGEND.md`; `docs/investigations/soup-prior-art-2026-12-06.md`; Ch. 16 §16.15 (the guards that become lints); Ch. 19 (Soup Models, Stage 2, to be written); Ch. 11 (the `.sulpack` format that becomes Soup Data layouts); `CLAUDE.md` (R0 build order, the freeze).
