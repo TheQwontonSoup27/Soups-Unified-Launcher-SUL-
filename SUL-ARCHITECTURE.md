@@ -4,24 +4,25 @@
 
 | Chapter | Start Line | End Line |
 |---|---:|---:|
-| Ch. 01 — Core Platform | 27 | 1405 |
-| Ch. 02 — Auth and Vault | 1406 | 2131 |
-| Ch. 03 — Game Library, Virtualization Core, and Mod Toolchain | 2132 | 2848 |
-| Ch. 04 — Audio Pipeline and Voice Stack | 2849 | 3810 |
-| Ch. 05 — Music Player | 3811 | 4428 |
-| Ch. 06 — Broadcast Engine | 4429 | 5270 |
-| Ch. 07 — Overlay Architecture | 5271 | 5664 |
-| Ch. 08 — Vision, Search, RAG, and Multi-Modal Assisted Control | 5665 | 6344 |
-| Ch. 09 — Frame Generation | 6345 | 6745 |
-| Ch. 10 — Local AI | 6746 | 8361 |
-| Ch. 11 — Data Pack Strategy and .sulpack Format | 8362 | 8908 |
-| Ch. 12 — Telemetry, Diagnostics, Crash, Save Shadowing | 8909 | 9401 |
-| Ch. 13 — Hardware-Tailored Integration and Advanced Optimization | 9402 | 9834 |
-| Ch. 14 — Autonomous Hive-Mind and Safety Protocol | 9835 | 10690 |
-| Ch. 15 — Sensing, Security, and Handoff Features | 10691 | 12105 |
-| Ch. 16 — Threat Model, Licensing, Anti-Cheat | 12106 | 12812 |
-| Ch. 17 — References | 12813 | 14380 |
-| Ch. 18 — Soup Code | 14381 | 14622 |
+| Ch. 01 — Core Platform | 28 | 1406 |
+| Ch. 02 — Auth and Vault | 1407 | 2132 |
+| Ch. 03 — Game Library, Virtualization Core, and Mod Toolchain | 2133 | 2849 |
+| Ch. 04 — Audio Pipeline and Voice Stack | 2850 | 3811 |
+| Ch. 05 — Music Player | 3812 | 4429 |
+| Ch. 06 — Broadcast Engine | 4430 | 5271 |
+| Ch. 07 — Overlay Architecture | 5272 | 5665 |
+| Ch. 08 — Vision, Search, RAG, and Multi-Modal Assisted Control | 5666 | 6345 |
+| Ch. 09 — Frame Generation | 6346 | 6746 |
+| Ch. 10 — Local AI | 6747 | 8362 |
+| Ch. 11 — Data Pack Strategy and .sulpack Format | 8363 | 8909 |
+| Ch. 12 — Telemetry, Diagnostics, Crash, Save Shadowing | 8910 | 9402 |
+| Ch. 13 — Hardware-Tailored Integration and Advanced Optimization | 9403 | 9835 |
+| Ch. 14 — Autonomous Hive-Mind and Safety Protocol | 9836 | 10691 |
+| Ch. 15 — Sensing, Security, and Handoff Features | 10692 | 12106 |
+| Ch. 16 — Threat Model, Licensing, Anti-Cheat | 12107 | 12813 |
+| Ch. 17 — References | 12814 | 14381 |
+| Ch. 18 — Soup Code | 14382 | 14624 |
+| Ch. 19 — Soup Models | 14625 | 14779 |
 
 
 SUL-ARCHITECTURE/Ch. 01 — Core Platform.md
@@ -14620,3 +14621,159 @@ Every dependency, reference and compared version gets a class on entry; the clas
 | No licence file | Read the idea | **No**: the author keeps all rights; write own code or ask the author |
 
 `soup gate licence` fails a release build when a linked or copied item is of a class whose last column is not "Yes" and the ledger row carries no recorded decision from the owner. Trials are not restricted. **Fair use is not a licence** and the ledger does not treat it as one; the owner's statement that SUL will never be sold is what lets the non-commercial class through. The classes of the 298 links of 2026-12-08 are in `docs/investigations/owner-links-2026-12-08.md`; what was declined before and now stands re-applied is in its section 4.
+
+SUL-ARCHITECTURE/Ch. 19 — Soup Models.md
+
+# Ch. 19 — Soup Models: SUL's own AI, built for the owner's machine
+
+## 19.0 Status and how to read this chapter
+
+This chapter is a **design** (Stage 2; D-176, decision 0025). **No model has been trained and nothing here was run on the owner's machine.** Each item carries one of the four labels of Ch. 18 section 18.0: **Decided** (the owner said it), **Claude's call** (made under "best for security, performance and speed", open to overrule), **Measure first** (a named test decides; no choice is locked) and **Open**. Every number is either from a cited page (second-hand, read through a summarising fetch; the pages are in `docs/references.md` sections 11 and 13) or **my arithmetic**, which is reproduced by `docs/investigations/soup-models-estimates-2026-12-09.py` and says what it assumes. A number from a data-centre model is never used as if it applied to this machine.
+
+## 19.1 Purpose and the owner's rules
+
+SUL's AI is its own, trained from scratch, and written in Soup Code (D-165). The owner's rules, which every section follows:
+
+1. **Build around the rig (Decided, D-172).** RTX 3060 Ti with 8 GB of video memory, Ryzen 5 5600X, 64 GB of RAM, a 500 GB NVMe drive. Lower machines are a later, measured fallback (section 19.12).
+2. **Priorities (Decided, D-168):** fastest, most performant, least video memory, RAM and CPU use, the most optimal AI.
+3. **Free compute first, long waits are fine (Decided, D-168).** The owner's PC first; Kaggle, Colab and similar next; nothing paid without asking.
+4. **Adopt or own (Decided, D-168).** An open model stays in the product wherever it is measurably better than an own one; an own model replaces it only when it wins a measured task.
+5. **Three-way trials (Decided, D-173; Ch. 18 section 18.15):** where it is unclear whether to write or adopt, build own, original and fastest side by side and decide at integration.
+6. **Do not force open source (Decided, 2026-12-08):** the licence ledger of Ch. 18 section 18.16 applies to every model, dataset and tool named below.
+
+## 19.2 The target: what the rig allows
+
+| Item | Figure | Source or label | What it means for the design |
+|---|---|---|---|
+| Video memory | 8 GB | Decided (the owner's rig) | The Brief's layered ceiling stands: idle at most 500 MB, a game running with the combat AI on at most 3 GB, Deep Coder and similar only by explicit exception (`SUL-BRIEF.md` section 7.5) |
+| Memory speed of the card | 448 GB/s for the standard card (14 Gbps on a 256-bit bus; my arithmetic); a GDDR6X variant is listed at 608 GB/s | TechPowerUp's page for the variant; **Measure first**: the smoke test reads the real figure | Decoding a model is limited by this speed: a model of B bytes cannot produce more than speed/B words a second |
+| Arithmetic speed | 16.2 TFLOPS in 32-bit (TechPowerUp); about 32 TFLOPS dense in 16-bit tensor maths with 32-bit accumulation (my arithmetic: 38 multiprocessors x 1,665 MHz x 512, **not measured**) | Mixed | Training speed. Ampere has bf16; it has **no 8-bit floating point** (that arrived with the next generation), so FP8 tricks in nanochat's fastest runs do not apply |
+| CPU | 6 cores, 12 threads | Decided | A game uses most of them; the AI's share is a measured budget, not a given |
+| RAM | 64 GB | Decided | Training data, checkpoints and a model that does not fit the card can live here; CPU decoding of small models is possible |
+| Drive | 500 GB NVMe | Decided | 10 billion training tokens are 20 GB (two bytes each, my arithmetic); datasets, checkpoints and several models fit. The 2 TB hard drive is unconfirmed |
+| Windows | version unconfirmed | Open | Training runs on Windows; the toolchain gaps (a fast compiler for the GPU kernels, for one) are measured, not assumed |
+
+**What actually binds (Claude's call).** Not model size: an own model of 100 to 450 million parameters is 70 to 280 MB at 4.89 bits a weight (my arithmetic), far under the 3 GB ceiling. What binds is **training time** (section 19.4), the **GPU shared with the game** (section 19.8) and the **cores the game also uses**.
+
+## 19.3 What Soup Models is for: own where measurably better, adopt where not (Claude's call)
+
+The stage-0 roster of Ch. 10 (Combat Full on a 2-billion-parameter vision-language model with ReTrace, Deep Coder on a 7-billion-parameter model, the ToolPRM cross-encoder) is made of open models. **It stays the baseline and the yardstick.** A from-scratch model of the size the rig can train will not match a 2B or a 7B model on general knowledge or on understanding pictures; saying otherwise would be false. The roles where an own model can plausibly win are the narrow, structured ones:
+
+| Role | Baseline | Own candidate | Why plausible | Verdict |
+|---|---|---|---|---|
+| Tool router and tool-call writer (structured output against the tool registry) | The Combat Full instruct model | A 100 to 250 M specialist | One 2025 study fine-tuned a 350 M model (OPT-350M) on 187,542 tool-use examples for one epoch and reported a 77.55% pass rate on ToolBench against 26.00% for ChatGPT with chain-of-thought and 30.18% for a 7B tool model (judged by ChatGPT; one study; a different task from SUL's) | **First own model; Measure first** against the baseline on SUL's own tool suite |
+| Step verifier (ToolPRM) | The planned cross-encoder, 60 to 180 MB | An own small encoder trained on the same job | Same size class; the plan already treats it as small | Measure first |
+| Archive coder (a predictor that makes the cold archive smaller) | zstd with trained dictionaries | The own small model as the predictor | Neural compressors beat xz on text in the survey (ts_zip, NNCP) but no CPU decode speed was found | **A measured gate on the rig first**; zstd stays until it passes (Ch. 11) |
+| Embedding and reranking for search (Ch. 8) | An open small encoder | An own encoder | Cheap to train | Later |
+| Combat advisor that reads game state as text | Combat Full | An own 250 M model | Unknown | Later, after the tool router shows what a small own model can do |
+| Reading pictures (vision-language) | InternVL3-2B with ReTrace | None | A small from-scratch vision model will not catch a trained 2B one | **Stays adopted** until a measurement says otherwise |
+| Deep Coder, OCR | K2-Horizon-7B, PP-OCRv5 | None | Same reason | **Stay adopted** |
+
+**Safety stays below the model (A.154).** The destructive-action check and the verifier's tool-call checks live in the router and agent code, not in weights; no model is trusted to refuse. The structural refusals (voice cloning, game hooking, kernel drivers) are code and are not trained in alone.
+
+## 19.4 The training budget: what the rig can train, by arithmetic (Measure first)
+
+The table is my arithmetic from `soup-models-estimates-2026-12-09.py`. **Assumptions:** the cost of training is 6 x parameters x tokens (it leaves out attention and the extra pass of gradient checkpointing, so real runs cost more, perhaps a third); the card does 6, 10 or 13 TFLOPS of useful work (20% to 40% of the estimated peak; the smoke test and a short run of the first trainer decide which). Candidates use grouped-query attention with a quarter as many key-value heads, a non-gated feed-forward four times the width, and a tied vocabulary table.
+
+| Size | Width x layers, vocabulary | Parameters | Tokens | Days at 6 / 10 / 13 TFLOPS |
+|---|---|---:|---:|---|
+| XS | 512 x 12, 16,384 | 41 M | 2.1 B (50 per parameter) | 1.0 / 0.6 / 0.5 |
+| S | 768 x 16, 24,576 | 118 M | 5.9 B (50 per parameter) | 8.1 / 4.8 / 3.7 |
+| S, long | 768 x 16 | 118 M | 11.8 B (100 per parameter) | 16.1 / 9.7 / 7.4 |
+| M | 1,024 x 20, 32,768 | 254 M | 5.1 B (20 per parameter) | 14.9 / 8.9 / 6.9 |
+| M, long | 1,024 x 20 | 254 M | 12.7 B (50 per parameter) | 37.3 / 22.4 / 17.2 |
+| L | 1,280 x 24, 32,768 | 455 M | 9.1 B (20 per parameter) | 47.9 / 28.7 / 22.1 |
+
+**Cross-check (one source).** A model card reports a 124 M model trained on 10 billion tokens in 20 hours on one RTX 4090 limited to 350 W, and scores HellaSwag 32.64, ARC-challenge 24.49, MMLU 26.06 (a very weak general model, which is what to expect at that size and token count). Scaling by the cards' tensor speeds (my rough ratio of five) puts the same run near four days on the 3060 Ti, faster than the middle column's figure for the 118 M model, so the table is not optimistic.
+
+**What fits in 8 GB while training (my arithmetic, before activations):** 16 bytes a parameter with 32-bit master weights and Adam is 1.9 GB for S, 4.1 GB for M and 7.3 GB for L; the Muon optimiser used by nanochat keeps one buffer instead of two (12 bytes, 3.1 GB for M); bf16 weights with an 8-bit optimiser would be about 1.5 GB for M. **So XS, S and M train on the rig; L needs the memory-saving settings or a Kaggle session (two T4 cards of 16 GB; about 30 GPU hours a week; second-hand, decision 0022 section 3; the T4 has no bf16).**
+
+**Claude's call.** The first own model is the tool router at **S or M size**: days to two weeks on the rig, which the owner said is fine. XS is the first smoke run of every new recipe (under a day). L is not planned until M has shown what the recipe can do.
+
+**Teachers on the rig.** A 7B open model at 4-bit (about 4.4 GB) can be run on the card to write synthetic training data for the narrow tasks; the decoding ceiling is 448 GB/s over 4.4 GB, about 100 words a second for one stream (my arithmetic; a ceiling, not a speed). With batching, a guessed 300 words a second makes 26 million tokens a day, so 100 million tokens take about four days: **a guess to be measured**. Large teachers (Kimi K3, GLM, MiniMax, DeepSeek V4) cannot run here and no money is available for hosted ones, so they are not used unless a free hosted tier whose terms allow it is found and read. The licence of every teacher is recorded in the ledger before its output is used; Qwen's and DeepSeek's are the leading permissive candidates, and Gemma's terms pass to anything derived from its outputs (`docs/investigations/owner-links-2026-12-08.md` section 4).
+
+## 19.5 The architecture: candidates, with a verdict for each (Claude's call; each is settled by a trial)
+
+All come from the survey (`docs/investigations/soup-prior-art-2026-12-06.md` sections 3 and 4) and are tested small first (XS runs in under a day).
+
+| Choice | Candidate | Why | How it is settled |
+|---|---|---|---|
+| One dial | Depth sets width, heads and learning rates (nanochat's design) | Cuts tuning to one number; fits the owner's wish for a simple recipe | Adopt the idea |
+| Attention mix | Three of four layers see only the last 512 tokens; every fourth is global with no position code | Cuts the memory that grows with the text (below); fixed per-layer bound fits the budgets of Ch. 18 | Trial at XS against all-global |
+| Feed-forward | Non-gated, squared ReLU | Two matrices instead of three | A/B run at XS |
+| Attention details | Grouped-query (a quarter of the key-value heads), normalise queries and keys | Smaller memory, steadier training | Adopt |
+| Vocabulary | Own, 16,384 to 32,768 words, tied to the output layer | The table is 13% to 20% of the model from M down to XS (my arithmetic); Gemma 270M spends 63% on a 256 k vocabulary | Measure tokens per fact against table RAM (section 19.6) |
+| Several words per step | Medusa-style heads trained with the model | One model, no second draft model; the plan already names Medusa | Trial: the original Medusa code is version B |
+| Weights | Stored in blocks with scales; trained at 16 bits, then 4-bit (GGUF); native ternary training as a trial | BitNet trained ternary from scratch at 2 B; ParetoQ reports ternary, 2-bit and 3-bit comparable (the sizes were not recorded); **nothing is known at 100 to 450 M** | Measure quality loss of Q4 and of ternary at S and M |
+| Mixture of experts | Not used | It saves compute, not memory (D-031) | Measured experiment only, later |
+| Convolution plus few attention layers (LFM2 style) | Candidate for a CPU-only profile | The claim is a chart only | Later trial |
+| Bytes instead of words (BLT, MambaByte) | Later experiment | No tokens-per-byte figure found | Later |
+
+**Memory that grows with the text (my arithmetic, 16-bit keys and values).** S: 12,288 bytes a token if every layer is global; the 3:1 mix keeps about 17 MB at 4,096 tokens instead of 50 MB. M: 84 MB against 29 MB. These are tiny beside a 3 GB ceiling; the mix matters for long contexts and for the CPU path, not for fit.
+
+## 19.6 Tokenizer and data (Claude's call; trials marked)
+
+- **Own tokenizer, trained on SUL's own text** (D-170). Trial: A own Soup byte-pair trainer, B nanochat's tokenizer code as written, C an alternate fast library (the Hugging Face tokenizers, Apache-2.0). Judged by tokens per byte on SUL's text, speed, and table size.
+- **Data, in this order:** (1) the SmolLM-corpus (Cosmopedia v2, deduplicated FineWeb-Edu, Python-Edu), (2) a slice of FineWeb-Edu or DCLM if more is wanted, (3) SUL's own domain text (game documentation and patch notes, only where the licence allows; the daily packet of Ch. 11) and synthetic tool-use traces (section 19.4). Filtering and deduplication with datatrove (adopt, Apache-2.0). FineWeb-Edu and the SmolLM-corpus carry the ODC-By licence, whose attribution is kept in the ledger.
+- **No test sets in training.** One 2025 small model put benchmark training splits into its mid-training; SUL's task suites are written first, kept apart, and checked for overlap before every run.
+- **No personal data.** Nothing from the owner's files, the vault, chats or game saves is ever training data; the daily packet carries only public pages.
+
+## 19.7 Training recipe and where it runs
+
+1. **Stages (Claude's call):** broad pre-training; a second stage on the cleaner and domain-heavy part of the mix; short mid-training on structured formats (tool calls, the registry's schemas); supervised fine-tuning on tool use; optional preference tuning; then quantisation-aware training if the trial says so. Each stage writes a checkpoint and a golden output.
+2. **Optimiser:** Muon for the weight matrices and AdamW for the rest (nanochat and modded-nanogpt; **mimic, measure at XS**).
+3. **Resumable by design.** A free session ends: checkpoints every 15 minutes, a seeded data order that can restart at a shard and offset, and a run that checks the loss curve against the last good one. This is what makes Kaggle's 12-hour sessions usable (second-hand figure).
+4. **Where it runs, in order:** the owner's PC (XS to M; one command, `soup gate model`, once the gate exists), then Kaggle and Colab for L or for parallel recipe tests, each one measured first by the smoke test. A cloud notebook is never assumed to allow custom GPU code until the smoke test says so.
+5. **Trial T1, the trainer (the first use of Ch. 18 section 18.15):** A an own trainer in Soup Code (GPU kernels loaded through the driver, as the smoke test already does for one kernel), B nanochat as written (PyTorch, MIT), C nanochat-rs or own CUDA kernels (the README says MIT or Apache-2.0; no licence file, so the authors are asked first). Same data, same model, same number of steps; judged on tokens a second, memory, final loss, size and effort. **Until Soup compiles, B is the stage-0 trainer.**
+6. **Trial T2, own against an open starting point, for the tool router:** A from scratch; B an open small model as it is (Qwen3-0.6B, Apache-2.0, fine-tuned); C that open model pruned and distilled to S size (informational: it is not from scratch, and the owner decides whether the result may carry the name). The result is evidence for the owner's "train from scratch is the game" (D-165) and not an override of it.
+
+## 19.8 Inference and living beside a game
+
+- **Format and runtime (adopt by compatibility, trial T3).** GGUF is the file format (D-170). Runtime: A an own Soup kernel set, B llama.cpp as written (MIT), C a ternary or low-bit kernel library (bitnet.cpp, T-MAC), judged on tokens a second, first-word latency, video memory, CPU use and the game's frame times beside it.
+- **The numbers.** Own S and M models are 70 to 160 MB at 4.89 bits (my arithmetic) and decode far faster than the open 2B model: the memory-speed ceilings are about 6,200 and 2,900 words a second against 320 for a 1.4 GB model (ceilings, not speeds; small models are likely limited by launching many small GPU jobs, so a **CPU-only profile may win** and leave the GPU to the game: Measure first).
+- **Prefix cache (mimic now).** The system prompt and tool list repeat; keep their cached state, on disk if needed, and skip re-reading them.
+- **Memory-mapped weights and the single-file idea** are in the file layout; hard-drive behaviour is unmeasured.
+- **Sharing the card with a game.** How much a small AI job slows a game's frames when both use the GPU is unknown. Measure with the smoke-test method: the card idle, then with a game, then with the AI running; the AI uses a low-priority queue or the CPU if the frame times suffer. **No claim before that measurement.**
+- **Budget table (Claude's call, to be filled by measurement):** each role gets a row of video memory, RAM, cores and a latency, checked at launch by the compatibility validator (A.117) against the layered ceiling; an own model that does not fit its row does not load.
+
+## 19.9 Evaluation and gates (Measure first)
+
+1. **A task suite per role, written before training:** tool-call exact match and valid structure; verifier accuracy; archive bits per byte; retrieval recall. Held apart from all training data.
+2. **Baseline first:** each suite is run on the stage-0 open model of that role; an own model must beat it on the suite and on the rig's budget row to replace it (adopt or own).
+3. **Golden outputs:** at temperature zero each released quantisation reproduces its recorded outputs byte for byte on the rig (`soup gate model`, with Ch. 18's reproducible builds).
+4. **Overlap check** between every training shard and every suite before a run.
+5. **The rig's numbers only.** A figure from another machine is labelled and never used to pass a gate.
+
+## 19.10 Licences of models, data and tools
+
+Every model, dataset and tool named here is classed in the licence ledger (Ch. 18 section 18.16) before it is used. SUL's own weights get no licence until the owner chooses one (D-172); anything derived from a non-commercial or Gemma-terms model carries those terms, and the owner is told at the time. The structural refusals and the privacy rules of section 19.6 stand.
+
+## 19.11 The first trials, in order
+
+| Trial | Versions | First measurement |
+|---|---|---|
+| T0 | The smoke test on the owner's card, idle and beside a game | Real memory speed, free video memory, a 10-minute run of nanochat at XS |
+| T1 | Trainer: own Soup, nanochat, nanochat-rs or own kernels | Tokens a second and loss at XS on the rig |
+| T2 | Tool router: from scratch, open model as is, pruned and distilled | Pass rate on SUL's tool suite |
+| T3 | Runtime: own, llama.cpp, low-bit kernels | Speed, memory and frame-time impact |
+| T4 | Attention mix, squared ReLU, vocabulary size | XS runs |
+| T5 | Q4 against native ternary | Quality loss at S |
+
+## 19.12 The lower machines (Claude's call, later)
+
+Tiers 2 to 4 of decision 0022 are not designed now. The own models are small enough that a weak CPU may run them (their weight files are tens to hundreds of megabytes); the 2B vision model and the 7B coder are what need the rig. Each step down gets its own measured budget table when the owner asks.
+
+## 19.13 Open points
+
+1. The smoke test's result on the owner's card (memory speed, free video memory, which variant of the 3060 Ti).
+2. The effective training speed (6, 10 or 13 TFLOPS in the table) and whether PyTorch's fast paths work on Windows.
+3. Quality of 4-bit and ternary weights at 100 to 450 M parameters.
+4. Whether the owner counts a pruned and distilled model as "from scratch" (trial T2, version C).
+5. The licence terms of every teacher and dataset, read when each is needed.
+6. The 2 TB drive, the Windows version, the lower-tier reading (decision 0023).
+7. The licence of SUL's own weights (D-172).
+8. The owner's approval of this chapter and the go for Stage 3.
+
+## 19.14 Cross-references
+
+Decisions 0020, 0021, 0024 and 0025 (D-164 to D-170, D-173 to D-176); Ch. 18 sections 18.15 and 18.16; `docs/investigations/soup-prior-art-2026-12-06.md`; `docs/investigations/owner-links-2026-12-08.md`; `docs/investigations/soup-models-estimates-2026-12-09.py`; `docs/investigations/free-compute-smoke-test.py`; Ch. 10 (the stage-0 roster); Ch. 11 (the daily packet and archive); Ch. 13 (hardware-tailored choices); `SUL-BRIEF.md` section 7.5 (the layered VRAM ceiling).

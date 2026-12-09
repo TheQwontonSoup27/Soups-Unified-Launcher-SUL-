@@ -653,6 +653,19 @@ The owner sent 298 links in two batches on 2026-12-08 and said to add every one,
 | https://github.com/babylonjs | Account page of Babylon.js, a 3D engine for the browser; low | Not read (an account page) | Verdict: Reference. |
 | https://github.com/scenario-labs/blender-plugin | Experimental. Bring Scenario image, video, 3D, PBR material, audio and 360 environment ... | README opening and licence file read raw from GitHub, 2026-12-08 | Licence: GPL (strong copyleft). Plug-in for a hosted service; no use. Verdict: No use found. |
 
+## 13. Pages read for Stage 2, Ch. 19 Soup Models (decision 0025)
+
+Read on 2026-12-09 through the fetch tool (a short answer written by a small summarising model, not the page itself), except the nanochat README, which was read as raw text. The model-card figures are second-hand.
+
+| Address | What it is | Status | What it says, and what SUL may do with it |
+|---|---|---|---|
+| https://raw.githubusercontent.com/karpathy/nanochat/master/README.md | The nanochat README as raw text | Read | Runs on one GPU by omitting the multi-GPU launcher and takes about eight times longer; lower the per-device batch size when under 80 GB of video memory; one "depth" setting fixes the other sizes; the leaderboard's fastest runs use FP8 (not available on the owner's card); a CPU script exists for tiny runs. Informs trial T1 (Ch. 19 section 19.7). |
+| https://techpowerup.com/gpu-specs/geforce-rtx-3060-ti-gddr6x.c3935 | TechPowerUp's page for the GDDR6X variant of the RTX 3060 Ti | Read (summary) | 8 GB, 256-bit, 608.3 GB/s, 16.20 TFLOPS in 32-bit and in 16-bit, 4,864 shading units, 152 tensor cores, boost 1,665 MHz, 225 W. This is the **GDDR6X variant**; the standard card's 448 GB/s is my arithmetic (14 Gbps on 256 bits). The smoke test reads the owner's real figure. |
+| https://arxiv.org/html/2512.15943v1 | A paper on small language models for tool calling | Read (summary) | One 350-million-parameter model (OPT-350M) fine-tuned on 187,542 examples for one epoch scored 77.55% on ToolBench against 30.18% for a 7B tool model and 26.00% for ChatGPT with chain-of-thought (judged by ChatGPT; one study). Evidence that a narrow small model can do tool calling; not a promise for SUL's tools. |
+| https://huggingface.co/rhysjones/gpt2-124M-edu-fineweb-10B | A model card for a 124-million-parameter model | Read (summary, stored copy) | Trained on 10 billion FineWeb-Edu tokens on one RTX 4090 limited to 350 W in 20 hours; HellaSwag 32.64, ARC-challenge 24.49, MMLU 26.06. One anecdote used only as a cross-check of the training-time table. |
+| https://arxiv.org/html/2504.19277v1 | A paper on small language models for function calling | Listed, not read | Named by a search; not opened. |
+| https://arxiv.org/pdf/2511.22138v1 | A paper on small language models for agent tasks on edge devices | Listed, not read | Named by a search; not opened. |
+
 ## How to add a link
 
 Put it in the section it belongs to with its status. If it was not opened, say so. The test in `crates/sul-core/tests/references.rs` reads the Markdown

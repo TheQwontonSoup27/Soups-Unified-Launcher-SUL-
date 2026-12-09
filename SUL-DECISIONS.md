@@ -1871,3 +1871,10 @@ The append-only rule applies to this file. Any future correction is a new D-NNNN
 - **Decision**: all 298 links are in `docs/references.md` section 12 with a licence class and a verdict; 190 have some use, 24 are listed but **not applied** (tools that profile named people and attack tools, not a licence matter), 84 have no use found (advertisements, unrelated projects). The files were read as text only; nothing was cloned, built or run. Composio was used for discovery; nothing paid was run. **The Copilot-written updated handoff could not be found** (the repository's `HANDOFF.md` is the old 2026-11-20 version, read now; no newer one is on any branch); the owner is asked where it is.
 - **Not decided here**: the handoff's contents; whether to read the 64 unopened pages.
 - **Rationale**: the owner asked for every link to be added and used where possible; a plain statement of what was and was not read keeps the list honest.
+
+### D-176 — Stage 2: Ch. 19 Soup Models, designed for the owner's rig (2026-12-09)
+- **Status**: written, awaiting the owner's report-and-go (decision 0025). The calls are Claude's, open to overrule.
+- **Scope**: Ch. 19; the roles, sizes, training budget, architecture candidates, tokenizer and data, recipe, inference beside a game, evaluation gates and the first trials.
+- **Decision**: open models stay the baseline and yardstick; an own model replaces one only by winning a task suite within the rig's budget row; the first own model is the tool router at 118 to 254 M parameters; vision, Deep Coder and OCR stay adopted; the binding limits are training time, the GPU shared with a game and shared cores; the first trials are the trainer, the router, the runtime, the attention mix and 4-bit against ternary; FP8 and large teachers are not available here.
+- **Not decided here**: every measured item (decision 0025 section 3); the approval of the chapter; Stage 3.
+- **Rationale**: the owner said to build around the rig and to adopt or own by measurement; the arithmetic shows what the rig can train, and an honest roster keeps the AI's claims within what is measured.
