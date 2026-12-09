@@ -21,7 +21,7 @@
 | Ch. 15 — Sensing, Security, and Handoff Features | 10691 | 12105 |
 | Ch. 16 — Threat Model, Licensing, Anti-Cheat | 12106 | 12812 |
 | Ch. 17 — References | 12813 | 14380 |
-| Ch. 18 — Soup Code | 14381 | 14582 |
+| Ch. 18 — Soup Code | 14381 | 14622 |
 
 
 SUL-ARCHITECTURE/Ch. 01 — Core Platform.md
@@ -14576,7 +14576,47 @@ schedule rms_norm {                   // how it runs, kept apart from what it co
 6. The Script dialect: separate interpreter or native (18.3).
 7. The repository's licence, which also covers a compiler (SESSION_STATE).
 8. ~~The owner's approval of this chapter~~: **given 2026-12-06 ("approved as you see fit", D-171)**; it releases the stage-0 compiler work to the Stage 6 plan; nothing is started.
+9. The trial harness and the licence gate (sections 18.15 and 18.16) exist as design only; the harness is built with the first trial (the trainer, Stage 2 or 6).
 
 ## 18.14 Cross-references
 
-Decisions 0020 and 0021 (D-164 to D-170); `SOUP-LEGEND.md`; `docs/investigations/soup-prior-art-2026-12-06.md`; Ch. 16 §16.15 (the guards that become lints); Ch. 19 (Soup Models, Stage 2, to be written); Ch. 11 (the `.sulpack` format that becomes Soup Data layouts); `CLAUDE.md` (R0 build order, the freeze).
+Decisions 0020, 0021 and 0024 (D-164 to D-170, D-173 to D-175); `SOUP-LEGEND.md`; `docs/investigations/soup-prior-art-2026-12-06.md`; Ch. 16 §16.15 (the guards that become lints); Ch. 19 (Soup Models, Stage 2, to be written); Ch. 11 (the `.sulpack` format that becomes Soup Data layouts); `CLAUDE.md` (R0 build order, the freeze).
+
+## 18.15 Three-way trials: when it is unclear whether to write or to adopt (D-173)
+
+The owner's rule (2026-12-08): when it is not clear whether new code or existing code will be better, **build up to three versions at once, test them side by side, and decide one by one when it is time to compile the whole application.**
+
+**The three versions.**
+* **A, own:** written in Soup Code, in the dialect that suits the job.
+* **B, original:** the existing code in the language it was made in, reached through the C-compatible interface (section 18.10), a thin wrapper, or a separate process.
+* **C, alternate:** whatever language looks fastest for this job (Rust, C or C++ with vector instructions, a GPU kernel). Which one counts as "fastest" is a judgement made and written down before measuring.
+Fewer than three is fine when fewer exist (no original to adopt; no credible alternate). The three are a means, not a quota.
+
+**When to run one.** Only when the choice matters to the owner's priorities (fastest, most performant, least video memory, RAM and CPU, best AI) and the answer is not already clear. Not for settled adoptions (zstd, GGUF through llama.cpp), not for glue, and not for a version B that its licence class bars from the shipped product (section 18.16: then A and C run, and B is only a measuring stick).
+
+**How.** Each trial lives in `trials/<module>/` with `a-soup/`, `b-original/` and `c-fastest/` beside one shared test and measuring harness and a `RESULT.md`. All versions get the same inputs, the same tests and, where a stage-0 crate exists, the same golden files. **A version that fails a test is out whatever its speed.** A first rough cut of each is built first; only the version that is going to win is polished.
+
+**What is measured, on the owner's rig (RTX 3060 Ti 8 GB, Ryzen 5 5600X, 64 GB RAM, NVMe):** speed (median and worst case), memory (RAM and video memory, peak), CPU use, program size, build time, security (capabilities needed, unsafe code, known problems), licence class, and the effort to keep it up. Ties go to the simplest. Numbers on other machines do not count.
+
+**The decision.** Made module by module **at integration time** (when the module is joined into the whole application), not when the trial ends. It is recorded as one ledger row: module, versions, numbers, winner, reason, date. The other versions stay in history; the owner can overrule.
+
+**The Rust freeze (D-166) and the one-banner rule.** The freeze forbids new product crates in Rust. A trial version in Rust, C or C++ is not a product crate. If one wins, it enters the product through the compatibility layer (section 18.10) as a library behind the capability-gated interface; that is a place where one banner may hinder (section 18.3), so **the owner is told each time.**
+
+**Cost.** Free compute only; GPU trials run on the owner's PC with a one-command script like the smoke test; GPU-free parts run in CI. The command is `soup gate trial <module>` (design only; Stage 6 builds it). **First trial:** the Soup Models trainer (A own, B nanochat as written, C nanochat-rs or own kernels).
+
+## 18.16 The licence ledger (D-174)
+
+Every dependency, reference and compared version gets a class on entry; the class says what may be done with it. The owner said (2026-12-08) not to force open-source code, that the application will never be sold, and to re-apply what was refused on licence grounds; the ledger is how that stays safe.
+
+| Class | In a trial | In the shipped product |
+|---|---|---|
+| Permissive (MIT, Apache-2.0, BSD, Zlib) | Yes | Yes, with the notice |
+| Weak copyleft (LGPL, MPL) | Yes | As a separate, unmodified library; changes to those files are shared |
+| Strong copyleft (GPL, AGPL) | Yes, as a separate program or scratch build | **Only by the owner's recorded choice of a compatible licence**: the licence applies when a copy goes to anyone |
+| Non-commercial | Yes | Yes while SUL is never sold (the owner's statement of 2026-12-08); kept marked and outside the repository; whatever is derived from it (such as trained weights) is non-commercial for good |
+| Source-available (Elastic, SSPL, FSL) | Tool use | No, unless the terms are read and allow it |
+| Custom terms (a model licence, say) | Yes, after the terms are recorded | After the terms are recorded |
+| Content licence (Creative Commons) | Read | Do not copy |
+| No licence file | Read the idea | **No**: the author keeps all rights; write own code or ask the author |
+
+`soup gate licence` fails a release build when a linked or copied item is of a class whose last column is not "Yes" and the ledger row carries no recorded decision from the owner. Trials are not restricted. **Fair use is not a licence** and the ledger does not treat it as one; the owner's statement that SUL will never be sold is what lets the non-commercial class through. The classes of the 298 links of 2026-12-08 are in `docs/investigations/owner-links-2026-12-08.md`; what was declined before and now stands re-applied is in its section 4.
