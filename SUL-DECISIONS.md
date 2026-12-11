@@ -1917,3 +1917,14 @@ The append-only rule applies to this file. Any future correction is a new D-NNNN
 - **Re-planned in the same document (D-167):** D-035, D-031, D-033 and D-024, each with a gate; D-021, D-022, D-023 and D-136 stay parked.
 - **Not decided here**: the owner's confirmation of item 5; proposal 34's layer 3, its user-visible screen and who may sign; the no-new-crate fuzz step; the go for Stage 4.
 - **Rationale**: item 5 follows from the owner's own scope; leaving an offensive module in a plan he has said is defence-only would contradict it.
+
+### D-181 — The owner accepts dropping security features if effectiveness is kept and security improves; the defence-only replacement map (2026-12-11)
+
+- **Status**: decided (the owner's direction, 10:13 on 2026-12-11) with a proposal for his review. `docs/investigations/security-without-offence-replacement-map-2026-12-11.md`.
+- **The owner's words, in substance**: he is fine with dropping the security features he had planned; he does not want to lose functionality, wants the application to be as effective as it was, and wants security improved; if a feature has to go, that is fine.
+- **Reading and rule**: a replacement is kept only if it works on SUL itself, the owner's own machine, files and projects, and needs no exploit code and no malware sample (D-179 holds).
+- **Proposed replacements** (all Not investigated or Proposed, nothing built): Code Doctor (offline review of the user's own code, with patch proposals each needing explicit acceptance) for A.141 and the patch half of A.151; Password Health in the vault for A.142's hashcat; an exposure check of the owner's own listening ports and a declared-network view of SUL's own connections for nuclei and mitmproxy; a sandbox for untrusted mod scripts and sidecars for A.163; a network posture check for A.184; read-only mod triage for A.150; A.193 kept as is; Defence Ledger playbooks for the response half of A.151. Improvements S1 to S6 (secrets scan as an `xtask` gate, prompt-injection hardening of the web-lookup AI, dependency hygiene, the Defence Ledger).
+- **Flag**: the A.150 and A.176 gates use known-malicious files as test data, which D-179 rules out. Proposed: rewrite both around harmless markers of our own invention; real-threat detection quality stays Not investigated. The rows are not edited before Stage 4.
+- **Loss accepted in the map**: recovering a forgotten password from a hash, probing other hosts or networks, and reading other programs' traffic.
+- **Not decided here**: the owner's answers to the five questions in section 6 of the map (is this the meant scope; Ghidra read-only triage or built-in only; the two gate rewrites; the plain-text injection test pages; which meaning of "keyword security").
+- **Rationale**: it keeps the goal of every dropped feature that can be kept on the owner's own side of the line, and says plainly where it cannot.
