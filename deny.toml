@@ -1,0 +1,47 @@
+# Dependency audit for SUL (Ch. 16 section 16.20; decisions 0027 to 0029). Run: cargo deny check
+# This file checks SUL's own dependency tree. It contains no attack tooling.
+
+[graph]
+# SUL ships on Windows only (owner decision 2026-10-22).
+targets = ["x86_64-pc-windows-msvc"]
+
+[advisories]
+# Known vulnerabilities, unmaintained and unsound crates, from the public RustSec database.
+unmaintained = "workspace"
+yanked = "deny"
+ignore = []
+
+[licenses]
+# Licence ledger (Ch. 18 section 18.16): permissive licences only. Strong copyleft (GPL, AGPL) never
+# goes into the shipped product without the owner's recorded choice, so it is not on this list.
+confidence-threshold = 0.93
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Unicode-3.0",
+    "Zlib",
+    "CC0-1.0",   # public-domain dedication (notify)
+    "BSL-1.0",   # Boost licence, permissive (xxhash-rust)
+    # "MPL-2.0", # OWNER DECISION PENDING: weak (file-level) copyleft. Five crates, all pulled in by Tauri
+    #            # (cssparser, cssparser-macros, selectors, dtoa-short through `dom_query`; option-ext through `dirs`).
+    #            # Left off on purpose, so the check keeps showing it until the owner decides.
+]
+# None of SUL's own crates is marked `publish = false`, so this checker treats them as publishable: a wildcard version in
+# four of them (sul-metrics, sul-ring, sul-trust, sul-wire) is reported (see [bans]). One line per manifest fixes it; not done,
+# because the Rust workspace is frozen and the change is the owner's to approve.
+[licenses.private]
+ignore = true
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+allow-wildcard-paths = true   # our own workspace crates depend on each other by path
+# Network crates are guarded separately by `cargo xtask ac-regression` (network-surfaces).
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
