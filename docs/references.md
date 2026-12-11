@@ -352,6 +352,8 @@ The owner sent 298 links in two batches on 2026-12-08 and said to add every one,
 
 **How these rows were made.** For each GitHub project the README's opening lines and the licence file were read straight from GitHub (as text, by a script; no repository was cloned, built or run). Ten pages outside GitHub were opened through the fetch tool (two returned only page metadata; a short answer written by a small summarising model, not the page itself). GitHub account, organisation and topic pages, advertisements and a few project sites were **not** opened; each row says so. "What it is" is the project's own opening words, not a finding about whether it works. The licence word on a row is the class from the licence ledger in decision 0024 (permissive, weak copyleft, strong copyleft, non-commercial, content licence, source-available, custom, no licence file) and says what SUL may do with the code, not whether the code is any good. This is a reading of licence text, not legal advice.
 
+**Update 2026-12-10 (D-179, decision 0028).** The owner dropped red-team, penetration-testing, Wi-Fi-attack and person-finding tools from the plan entirely. Every row whose verdict reads "Reviewed, not applied" for that reason is therefore **declined by the owner's choice**: it stays listed because he asked for every link to be kept, and nothing is built, wired or adapted from it. If a link would break a provider's terms, it is documented here and nothing is done with it.
+
 | Address | What it is | Status | What it says, and what SUL may do with it |
 |---|---|---|---|
 | https://slow-roads-io.github.io/ | A browser driving game; no use | Not read | Verdict: No use found. |
