@@ -155,10 +155,9 @@ fn dedupe(mut games: Vec<InstalledGame>) -> Vec<InstalledGame> {
             if let Some(winner) = kept
                 .iter_mut()
                 .find(|w| path_key(&w.install_dir) == dir_key)
+                && winner.publisher.is_none()
             {
-                if winner.publisher.is_none() {
-                    winner.publisher = game.publisher;
-                }
+                winner.publisher = game.publisher;
             }
             continue;
         }
@@ -237,10 +236,10 @@ where
 
         // Every source failed and nothing was found: surface the error instead of
         // reporting a misleading empty library.
-        if found.is_empty() {
-            if let Some(error) = first_error {
-                return Err(error);
-            }
+        if found.is_empty()
+            && let Some(error) = first_error
+        {
+            return Err(error);
         }
 
         let mut games = dedupe(found);

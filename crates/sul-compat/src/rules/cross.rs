@@ -220,14 +220,14 @@ fn single_combat_chain(run: &mut Run<'_>) {
 /// "<", its sentence says "larger", and Gate A says ">": equal is rejected.
 fn larger_context(run: &mut Run<'_>, rule: &'static str, bigger: &Key, smaller: &Key, name: &str) {
     run.ran();
-    if let (Some(big), Some(small)) = (run.cfg.number(bigger), run.cfg.number(smaller)) {
-        if big <= small {
-            run.cfg_error(
-                rule,
-                &[bigger.path, smaller.path],
-                format!("the {name} context must be larger than the one it extends"),
-            );
-        }
+    if let (Some(big), Some(small)) = (run.cfg.number(bigger), run.cfg.number(smaller))
+        && big <= small
+    {
+        run.cfg_error(
+            rule,
+            &[bigger.path, smaller.path],
+            format!("the {name} context must be larger than the one it extends"),
+        );
     }
 }
 

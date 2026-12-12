@@ -124,10 +124,10 @@ fn candidate(key: &RawKey) -> Option<Candidate> {
     {
         return None;
     }
-    if let Some(release_type) = key.string("ReleaseType") {
-        if NOISE_RELEASE_TYPES.contains(&release_type.to_ascii_lowercase().as_str()) {
-            return None;
-        }
+    if let Some(release_type) = key.string("ReleaseType")
+        && NOISE_RELEASE_TYPES.contains(&release_type.to_ascii_lowercase().as_str())
+    {
+        return None;
     }
 
     Some(Candidate {

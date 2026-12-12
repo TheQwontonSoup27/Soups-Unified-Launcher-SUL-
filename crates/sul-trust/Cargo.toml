@@ -5,6 +5,7 @@ version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+publish.workspace = true
 
 [dependencies]
 # The error type, safe paths and file operations the trust checks use (D-154: this crate sits directly above `sul-core`).

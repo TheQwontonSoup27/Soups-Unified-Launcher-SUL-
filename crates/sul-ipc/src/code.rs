@@ -141,10 +141,11 @@ mod tests {
     fn every_ipc_code_in_the_ledger_is_known_here() {
         let mut seen = std::collections::BTreeSet::new();
         for line in ledger().lines() {
-            if let Some(first) = line.split('\t').next() {
-                if first.starts_with("E_IPC_") && line.contains('\t') {
-                    seen.insert(first.to_owned());
-                }
+            if let Some(first) = line.split('\t').next()
+                && first.starts_with("E_IPC_")
+                && line.contains('\t')
+            {
+                seen.insert(first.to_owned());
             }
         }
         assert!(!seen.is_empty());

@@ -9588,7 +9588,7 @@ Applies the verified runtime, security, and build-validation items from the mast
 - **Windows Control Flow Guard (`-C control-flow-guard`)**: Replaces Linux/nightly `-Z sanitizer=cfi` with native MSVC Control Flow Guard in `.cargo/config.toml` alongside FatLTO and `cargo-pgo` (`Ch. 13 §2.15`).
 - **Completion I/O (`compio` Windows IOCP)**: Drops the Linux-only `io-uring` feature from workspace `Cargo.toml` so `compio` targets Windows IOCP cleanly.
 - **Ampere Attention & Real SUL Subsystems Preserved**: On RTX 3060 Ti (Ampere SM 8.6), CUDA attention uses **FlashAttention-2** (gating FlashAttention-3 strictly to Hopper SM 9.0+ per `Dao-AILab/flash-attention`). Combat Full remains the single `Q4_K_S` checkpoint (`Ch. 10 §2.1`, ~1.05 GB weights / ~1.30–1.35 GB with ReTrace — not BitNet b1.58), `.sulpack` remains SUL's signed data-pack format (`Ch. 11` — not CoW game-asset mod overrides or `.susc`/Cranelift JIT), `sul-vault-core` remains XChaCha20-Poly1305 + TPM + DPAPI (`Ch. 02` — not VBS enclaves), and Tier 1 remains the 21 OS-level approval modal events (`releases.md`).
-- **`xtask` R0 Build Order Validator Rules**: `xtask` enforces Rust Edition 2024 / MSRV 1.85, zero-`electron` / zero-`io-uring` manifest guards, crate layer boundaries (`sul-ipc-types`, `sul-wire`, `sul-ring`), feature-flag orthogonality, and release asset/schema parity (`§13.5.7`, `CLAUDE.md`).
+- **`xtask` R0 Build Order Validator Rules**: `xtask` enforces Rust Edition 2024 / MSRV 1.88 (raised from 1.85 on 2026-12-12, D-183), a stable toolchain with no AVX-512 or native-CPU build flags, zero-`electron` / zero-`io-uring` manifest guards, crate layer boundaries (`sul-ipc-types`, `sul-wire`, `sul-ring`), feature-flag orthogonality, and release asset/schema parity (`§13.5.7`, `CLAUDE.md`).
 
 §13.5.8 Whole-Chart Module & Feature Performance Optimization Sweep (D-148)
 
@@ -14633,6 +14633,8 @@ Every dependency, reference and compared version gets a class on entry; the clas
 | No licence file | Read the idea | **No**: the author keeps all rights; write own code or ask the author |
 
 `soup gate licence` fails a release build when a linked or copied item is of a class whose last column is not "Yes" and the ledger row carries no recorded decision from the owner. Trials are not restricted. **Fair use is not a licence** and the ledger does not treat it as one; the owner's statement that SUL will never be sold is what lets the non-commercial class through. The classes of the 298 links of 2026-12-08 are in `docs/investigations/owner-links-2026-12-08.md`; what was declined before and now stands re-applied is in its section 4.
+
+**Recorded rows for the Rust workspace (stage 0 and the live build; `deny.toml` carries them, `cargo deny --workspace check` enforces them).** *MPL-2.0 (weak copyleft), allowed by the owner on 2026-12-12 (D-183) for exactly five crates, by name:* `cssparser` 0.36.0, `cssparser-macros` 0.6.1, `selectors` 0.36.1, `dtoa-short` 0.3.5 (all four reached through Tauri's `dom_query`) and `option-ext` 0.2.0 (through `dirs`). Rule that goes with the row: their files are never edited in this repository; if that is ever needed, the changed files are published under MPL-2.0, and the licence notices ship with the app. Any other MPL-2.0 crate in the tree is reported until the owner records it. This is the "separate, unmodified library" row of the table above.
 
 SUL-ARCHITECTURE/Ch. 19 — Soup Models.md
 

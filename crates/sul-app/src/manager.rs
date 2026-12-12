@@ -509,10 +509,10 @@ fn g_slots(g: &Inner) -> Vec<ActiveSlot> {
     let mut seen = BTreeSet::new();
     let mut out = Vec::new();
     for b in g.builds.builds() {
-        if seen.insert((b.game_id.clone(), b.slot.clone())) {
-            if let Some(a) = g.builds.active(&b.game_id, &b.slot) {
-                out.push(a.clone());
-            }
+        if seen.insert((b.game_id.clone(), b.slot.clone()))
+            && let Some(a) = g.builds.active(&b.game_id, &b.slot)
+        {
+            out.push(a.clone());
         }
     }
     out

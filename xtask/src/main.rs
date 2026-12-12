@@ -31,7 +31,7 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Validate the workspace Cargo.toml (Edition 2024, MSRV 1.85) and run the compatibility validator (sul-compat, Ch. 1 §4.2 and §5) on config.toml when there is one, with the toggle registry (sul-toggle, Ch. 1 §2.4)
+    /// Validate the workspace Cargo.toml (Edition 2024, MSRV 1.88), the build-flags guard (stable toolchain, no AVX-512 or native-CPU flags) and run the compatibility validator (sul-compat, Ch. 1 §4.2 and §5) on config.toml when there is one, with the toggle registry (sul-toggle, Ch. 1 §2.4)
     ConfigCheck {
         #[arg(long, default_value = "config.toml")]
         config: PathBuf,

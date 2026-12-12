@@ -37,8 +37,8 @@ pub const FRAME_ALIGN: usize = align_of::<Archived<IpcMessage>>();
 /// Alignment of the buffers `encode_ipc` and `decode_ipc_copy` allocate (`rkyv`'s default `AlignedVec`).
 const ALIGNED_VEC_ALIGN: usize = 16;
 
-const _: () = assert!(ALIGNED_VEC_ALIGN % FRAME_ALIGN == 0);
-const _: () = assert!(sul_ipc_types::SLOT_ALIGN % FRAME_ALIGN == 0);
+const _: () = assert!(ALIGNED_VEC_ALIGN.is_multiple_of(FRAME_ALIGN));
+const _: () = assert!(sul_ipc_types::SLOT_ALIGN.is_multiple_of(FRAME_ALIGN));
 
 #[derive(Debug, Error)]
 pub enum WireError {

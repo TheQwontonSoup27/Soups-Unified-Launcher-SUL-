@@ -66,7 +66,7 @@ impl RingGeometry {
             return Err(RingError::BadGeometry("capacity is above the slot limit"));
         }
         let slot = slot_bytes as usize;
-        if slot % SLOT_ALIGN != 0 {
+        if !slot.is_multiple_of(SLOT_ALIGN) {
             return Err(RingError::BadGeometry(
                 "slot size must be a multiple of 64 bytes",
             ));
@@ -454,7 +454,7 @@ mod tests {
         let max = ring.payload_capacity();
         let (mut pushes, mut pops, mut blocked, mut oversized) = (0u32, 0u32, 0u32, 0u32);
         for _ in 0..50_000 {
-            if rng.next() % 2 == 0 {
+            if rng.next().is_multiple_of(2) {
                 let len = (rng.next() % (max as u64 + 6)) as usize; // some of these are too big
                 let payload: Vec<u8> = (0..len).map(|_| rng.next() as u8).collect();
                 match ring.try_push(&payload) {

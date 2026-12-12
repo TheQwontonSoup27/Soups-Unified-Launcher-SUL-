@@ -1,4 +1,4 @@
-# Dependency audit for SUL (Ch. 16 section 16.20; decisions 0027 to 0029). Run: cargo deny check
+# Dependency audit for SUL (Ch. 16 section 16.20; decisions 0027 to 0029, D-183). Run: cargo deny --workspace check
 # This file checks SUL's own dependency tree. It contains no attack tooling.
 
 [graph]
@@ -9,7 +9,10 @@ targets = ["x86_64-pc-windows-msvc"]
 # Known vulnerabilities, unmaintained and unsound crates, from the public RustSec database.
 unmaintained = "workspace"
 yanked = "deny"
-ignore = []
+# One accepted advisory, with the reason and the guard that keeps the reason true (D-183). Nothing else is ignored.
+ignore = [
+    { id = "RUSTSEC-2026-0620", reason = "curve25519-dalek 4.1.3, AVX-512 backend only. In 4.0.0 to 4.1.3 that backend needs a nightly compiler and a CPU with avx512ifma and avx512vl; SUL builds on stable Rust for x86-64-v3 (AVX2), so the affected code is never compiled in. No fixed 4.x release exists. Kept true by `cargo xtask config-check` (build-flags guard: stable toolchain, no avx512, no target-cpu=native, no curve25519_dalek_backend flag)." },
+]
 
 [licenses]
 # Licence ledger (Ch. 18 section 18.16): permissive licences only. Strong copyleft (GPL, AGPL) never
@@ -26,13 +29,20 @@ allow = [
     "Zlib",
     "CC0-1.0",   # public-domain dedication (notify)
     "BSL-1.0",   # Boost licence, permissive (xxhash-rust)
-    # "MPL-2.0", # OWNER DECISION PENDING: weak (file-level) copyleft. Five crates, all pulled in by Tauri
-    #            # (cssparser, cssparser-macros, selectors, dtoa-short through `dom_query`; option-ext through `dirs`).
-    #            # Left off on purpose, so the check keeps showing it until the owner decides.
 ]
-# None of SUL's own crates is marked `publish = false`, so this checker treats them as publishable: a wildcard version in
-# four of them (sul-metrics, sul-ring, sul-trust, sul-wire) is reported (see [bans]). One line per manifest fixes it; not done,
-# because the Rust workspace is frozen and the change is the owner's to approve.
+# MPL-2.0 is weak (file-level) copyleft. The owner decided on 2026-12-12 (D-183): allow it for these five crates only, by name,
+# so a new MPL-2.0 crate in the tree is still reported. All five come in through Tauri (cssparser, cssparser-macros, selectors and
+# dtoa-short through `dom_query`; option-ext through `dirs`). Rule that goes with it: never edit their files in this repository;
+# if that is ever needed, the changed files must be published under MPL-2.0 and the licence notices shipped with the app.
+exceptions = [
+    { allow = ["MPL-2.0"], crate = "cssparser" },
+    { allow = ["MPL-2.0"], crate = "cssparser-macros" },
+    { allow = ["MPL-2.0"], crate = "selectors" },
+    { allow = ["MPL-2.0"], crate = "dtoa-short" },
+    { allow = ["MPL-2.0"], crate = "option-ext" },
+]
+# SUL's own crates are marked `publish = false` (inherited from `[workspace.package]`), so the checker treats their path
+# dependencies as private and the wildcard rule below does not fire on them (D-183).
 [licenses.private]
 ignore = true
 

@@ -543,12 +543,12 @@ fn prepare(
             ancestor = a.parent();
         }
         let existing = std::fs::symlink_metadata(&target_path).ok();
-        if let Some(m) = &existing {
-            if !m.is_file() {
-                blocked_by = Some(format!(
-                    "{path} is a folder or a link in the build, not a file"
-                ));
-            }
+        if let Some(m) = &existing
+            && !m.is_file()
+        {
+            blocked_by = Some(format!(
+                "{path} is a folder or a link in the build, not a file"
+            ));
         }
         if let Some(msg) = blocked_by {
             store_problem(msg);
@@ -581,17 +581,16 @@ fn prepare(
         sources.push(winner.source.clone());
         before.push(in_manifest.cloned());
     }
-    if let Location::Managed { root_id, .. } = &rec.location {
-        if let Err(Error::InsufficientSpace { needed, free, .. }) =
+    if let Location::Managed { root_id, .. } = &rec.location
+        && let Err(Error::InsufficientSpace { needed, free, .. }) =
             ctx.roots
                 .ensure_space(ctx.disk, root_id, total, COPY_MARGIN_BYTES)
-        {
-            problems.push(Problem::error(
+    {
+        problems.push(Problem::error(
                 ProblemKind::NotEnoughSpace,
                 None,
                 format!("not enough free space: {needed} bytes needed including a safety margin, {free} free"),
             ));
-        }
     }
     // Sort by path so the preview and the ledger are in a fixed order.
     let mut order: Vec<usize> = (0..files.len()).collect();
@@ -1210,12 +1209,12 @@ pub fn undo_purge(
             "something changed in this build after that purge; it can no longer be undone".into(),
         ));
     }
-    if let Some(d) = &state.deployment {
-        if d.id != rec.deployment.id {
-            return Err(Error::Invalid(
-                "another profile is deployed now; purge it before undoing an older purge".into(),
-            ));
-        }
+    if let Some(d) = &state.deployment
+        && d.id != rec.deployment.id
+    {
+        return Err(Error::Invalid(
+            "another profile is deployed now; purge it before undoing an older purge".into(),
+        ));
     }
     let base = base_dir(&t, &rec.deployment.id);
     let removed_from = removed_dir(&t, &rec.id);

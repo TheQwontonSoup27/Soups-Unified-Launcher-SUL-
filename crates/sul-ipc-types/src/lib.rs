@@ -47,10 +47,10 @@ pub const SLOT_MIN_BYTES: usize = SLOT_HEADER_BYTES + SLOT_ALIGN;
 pub const RING_MAX_SLOTS: u32 = 1 << 20;
 pub const RING_MAX_BYTES: usize = 256 * 1024 * 1024;
 
-// `%` and not `usize::is_multiple_of`: the workspace MSRV is 1.85 and that method is newer.
-const _: () = assert!(SLOT_MAX_BYTES % SLOT_ALIGN == 0);
-const _: () = assert!(SLOT_MIN_BYTES % SLOT_ALIGN == 0);
-const _: () = assert!(SLOT_HEADER_BYTES % SLOT_ALIGN == 0);
+// `usize::is_multiple_of` since the workspace MSRV became 1.88 (2026-12-12); these were `%` checks while it was 1.85.
+const _: () = assert!(SLOT_MAX_BYTES.is_multiple_of(SLOT_ALIGN));
+const _: () = assert!(SLOT_MIN_BYTES.is_multiple_of(SLOT_ALIGN));
+const _: () = assert!(SLOT_HEADER_BYTES.is_multiple_of(SLOT_ALIGN));
 const _: () = assert!(SLOT_LEN_OFFSET + 4 <= SLOT_HEADER_BYTES);
 
 /// State byte of a slot (Ch. 7 §2.3). A producer that dies in `Writing` leaves a slot the consumer must not trust.

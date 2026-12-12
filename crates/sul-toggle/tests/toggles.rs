@@ -953,22 +953,22 @@ fn ledger_releases() -> std::collections::BTreeMap<String, String> {
     let mut open: Option<String> = None;
     for line in repo("SUL-LEDGER/gates.md").lines() {
         let line = line.trim();
-        if let Some(rest) = line.strip_prefix("A.") {
-            if let Some((number, _)) = rest.split_once(" · ") {
-                if !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit()) {
-                    open = Some(format!("A.{number}"));
-                    continue;
-                }
-            }
+        if let Some(rest) = line.strip_prefix("A.")
+            && let Some((number, _)) = rest.split_once(" · ")
+            && !number.is_empty()
+            && number.bytes().all(|b| b.is_ascii_digit())
+        {
+            open = Some(format!("A.{number}"));
+            continue;
         }
-        if line.starts_with("Bucket:") {
-            if let (Some(gate), Some(release)) = (open.take(), line.split("Release: ").nth(1)) {
-                let release: String = release
-                    .chars()
-                    .take_while(|c| c.is_ascii_alphanumeric())
-                    .collect();
-                map.entry(gate).or_insert(release);
-            }
+        if line.starts_with("Bucket:")
+            && let (Some(gate), Some(release)) = (open.take(), line.split("Release: ").nth(1))
+        {
+            let release: String = release
+                .chars()
+                .take_while(|c| c.is_ascii_alphanumeric())
+                .collect();
+            map.entry(gate).or_insert(release);
         }
     }
     map

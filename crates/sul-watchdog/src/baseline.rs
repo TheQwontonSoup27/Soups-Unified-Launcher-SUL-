@@ -312,14 +312,14 @@ impl Baseline {
                     entry.path
                 )));
             }
-            // (No let-chain here: they need Rust 1.88 and the workspace's MSRV is 1.85.)
-            if let Some(code) = &entry.artifact_code {
-                if !valid_artifact_code(code) {
-                    return Err(Error::Invalid(format!(
-                        "baseline entry {:?} has an artifact code that is not an E_ code: {code:?}",
-                        entry.path
-                    )));
-                }
+            // (A let-chain: allowed since the workspace's MSRV became 1.88 on 2026-12-12; it was a nested `if` while it was 1.85.)
+            if let Some(code) = &entry.artifact_code
+                && !valid_artifact_code(code)
+            {
+                return Err(Error::Invalid(format!(
+                    "baseline entry {:?} has an artifact code that is not an E_ code: {code:?}",
+                    entry.path
+                )));
             }
             let this = key(&entry.path);
             if previous.as_ref().is_some_and(|p| *p >= this) {

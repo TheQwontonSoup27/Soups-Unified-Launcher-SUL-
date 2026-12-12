@@ -48,7 +48,7 @@ pub struct Attached {
 }
 
 fn check_region<R: Region>(region: &R, spec: &Spec) -> Result<(), IpcError> {
-    if region.alignment() % BLOCK != 0 {
+    if !region.alignment().is_multiple_of(BLOCK) {
         return Err(IpcError::BadSection("region is not aligned to 128 bytes"));
     }
     if region.len() < spec.section_bytes() {
@@ -125,7 +125,7 @@ pub fn recreate<R: Region>(region: &R, spec: &Spec) -> Result<u64, IpcError> {
 
 /// Reads and checks a ring's header: live, magic, version, stream, geometry, and a region big enough. Nothing is written.
 pub fn attach_info<R: Region>(region: &R) -> Result<Attached, IpcError> {
-    if region.alignment() % BLOCK != 0 {
+    if !region.alignment().is_multiple_of(BLOCK) {
         return Err(IpcError::BadSection("region is not aligned to 128 bytes"));
     }
     if region.len() < HEADER_BYTES {

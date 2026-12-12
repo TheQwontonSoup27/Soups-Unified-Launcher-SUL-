@@ -29,7 +29,9 @@ members = [
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.85"
+# 1.88 since 2026-12-12 (D-183): the fixed versions of `time` (RUSTSEC-2026-0009) and `plist`/`quick-xml` (RUSTSEC-2026-0194, -0195)
+# need Rust 1.88. The toolchain is `stable` (rust-toolchain.toml), so nothing about how the app is built changes.
+rust-version = "1.88"
 # `license` is the new design's declaration. The old build left it unset until the owner chose; no LICENSE files are
 # in the repository yet (awaiting the owner's confirmation and the copyright holder's name).
 license = "MIT OR Apache-2.0"

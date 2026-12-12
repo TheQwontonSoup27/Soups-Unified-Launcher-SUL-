@@ -168,10 +168,10 @@ impl Identity {
             }
         }
         for key in ["USERPROFILE", "HOME"] {
-            if let Ok(v) = std::env::var(key) {
-                if let Some(last) = v.rsplit(['\\', '/']).find(|s| !s.is_empty()) {
-                    identity.user_names.push(last.to_owned());
-                }
+            if let Ok(v) = std::env::var(key)
+                && let Some(last) = v.rsplit(['\\', '/']).find(|s| !s.is_empty())
+            {
+                identity.user_names.push(last.to_owned());
             }
         }
         for key in ["COMPUTERNAME", "HOSTNAME"] {
@@ -496,10 +496,11 @@ fn looks_like_token(run: &str) -> bool {
         ("hf_", 30, alnum),
         ("AIza", 35, urlsafe),
     ] {
-        if let Some(rest) = run.strip_prefix(prefix) {
-            if rest.len() >= min_rest && rest.bytes().all(pred) {
-                return true;
-            }
+        if let Some(rest) = run.strip_prefix(prefix)
+            && rest.len() >= min_rest
+            && rest.bytes().all(pred)
+        {
+            return true;
         }
     }
     // AWS access key ids.

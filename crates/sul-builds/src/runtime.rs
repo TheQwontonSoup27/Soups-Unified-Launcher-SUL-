@@ -448,14 +448,14 @@ impl RuntimeManager {
     }
 
     pub fn state_of(&self, game_id: &str) -> LaunchState {
-        if let Some(a) = self.active.get(game_id) {
-            if let Outcome::Running { pid } = a.record.outcome {
-                return LaunchState::Running {
-                    pid,
-                    build_id: a.record.build_id.clone(),
-                    since_unix: a.record.started_unix,
-                };
-            }
+        if let Some(a) = self.active.get(game_id)
+            && let Outcome::Running { pid } = a.record.outcome
+        {
+            return LaunchState::Running {
+                pid,
+                build_id: a.record.build_id.clone(),
+                since_unix: a.record.started_unix,
+            };
         }
         match self.history.iter().rev().find(|r| r.game_id == game_id) {
             None => LaunchState::NotRunning,

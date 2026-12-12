@@ -130,3 +130,24 @@ jobs:
           $text = [System.Text.Encoding]::ASCII.GetString([System.IO.File]::ReadAllBytes($exe))
           if (-not $text.Contains('Microsoft.Windows.Common-Controls')) { Write-Host "::error::$exe has no Common Controls manifest"; exit 1 }
           Write-Host "$exe carries the Common Controls v6 manifest"
+
+  # The dependency audit of SUL's own tree (Ch. 16 section 16.20; deny.toml; D-183). REPORT-ONLY for now: `continue-on-error`
+  # keeps a new advisory in the public RustSec database, which can appear any day, from turning the whole run red. The step still
+  # fails and names its findings in an annotation. Make it blocking (remove `continue-on-error`) once the owner has seen it
+  # green on a few runs. It checks SUL's own dependencies; it contains no attack tooling.
+  dependency-audit:
+    runs-on: windows-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny@0.22.3
+      - name: cargo deny
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          cargo deny --workspace check 2>&1 | Tee-Object -FilePath deny.log
+          $code = $LASTEXITCODE
+          if ($code -ne 0) { ./.github/scripts/surface-failure.ps1 deny.log; exit $code }

@@ -176,10 +176,11 @@ mod tests {
             .replace('\\', "");
         let mut seen = std::collections::BTreeSet::new();
         for line in plain.lines() {
-            if let Some(first) = line.split('\t').next() {
-                if first.starts_with("E_WATCHDOG_") && line.contains('\t') {
-                    seen.insert(first.to_owned());
-                }
+            if let Some(first) = line.split('\t').next()
+                && first.starts_with("E_WATCHDOG_")
+                && line.contains('\t')
+            {
+                seen.insert(first.to_owned());
             }
         }
         assert!(!seen.is_empty());
