@@ -1,0 +1,18 @@
+# Card 10b: decision notes 0020 to 0030 (`docs/decisions/`)
+
+These notes give the longer reasoning behind the decisions in card 10a. Read one numbered `## ` section at a time (card 08).
+
+- `0020`: 0020 — Soup Code and Soup Models: SUL in its own language, with its own AI, from the ground up
+- `0021`: 0021 — Soup Code design (Stage 1) and what Amazon Ergo and open-source projects change
+- `0022`: 0022 — The owner's answers on Ch. 18 (2026-12-06): approval, the machine to design for, Kaggle's limits, the licence options
+- `0023`: 0023 — The owner's answers of 2026-12-07: the rig is the target, no licence for now with a contact notice, the go for Stage 2; and how GPU tests ca...
+- `0024`: 0024 — The owner's message of 2026-12-08: 298 links, the three-way trial rule, "do not force open source", and re-applying licence refusals
+- `0025`: 0025 — Stage 2: Soup Models (Ch. 19), designed for the owner's rig
+- `0026`: 0026 — The pentest/red-team tools held out of SUL (D-177); the opening of Stage 3's proposal sweep
+- `0027`: 0027 — The pentest/red-team hold renewed (D-178); Ch. 16 §16.20 written
+- `0028`: 0028 — The owner drops red-team, pentest and person-finding tooling from the plan (D-179)
+- `0029`: 0029 — The owner's answers of 2026-12-10; the offensive toolkit flagged and declined (D-180)
+- `0030`: Decision 0030: the owner's answers of 2026-12-12, the dependency fixes, how agents are audited, the text the AI reads, the own coding AI
+
+Full text: the files named. Older decisions: `grep -n "^### D-" SUL-DECISIONS.md` and the older `D-NNN ·` lines (card 08).
+Next card: 11.

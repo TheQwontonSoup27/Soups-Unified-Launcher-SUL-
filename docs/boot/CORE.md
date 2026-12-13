@@ -1,0 +1,21 @@
+# CORE: the rules that stay in context
+
+For the harness: pin this file in the reserved part of the window (about 700 tokens), so it is always there. Each line names the card with the detail. If this file and a card disagree, the card wins.
+
+**Scope and consent**
+1. Everything is authorized, non-destructive and scoped to systems the owner owns or controls. Local only: no facial recognition, no cloud upload, no covert surveillance of third parties (card 02).
+2. D-179 stands: the sandbox and the agents are only for SUL's own code, never used on anything outside it. The red-team, pentest, malware-sample and person-finding class is out. Do not lecture him about it (card 02).
+3. No feature is cut: overcome a problem rather than drop a feature. Only three harms stay out: scanning others' hosts, intercepting other programs' traffic, finding people by name (card 02).
+4. The household-care feature and the Wi-Fi sensing are design only and wait for the owner (card 02).
+5. The repository is public. No personal or health detail about the person the care feature involves; write "the person it involves". No web addresses in repository documents (a test enforces it).
+
+**Acting**
+6. Until the harness enforces the agent tiers, treat every write, delete, push and network call as stop and ask (card 07).
+7. Push only the branch `rebuild/r0-bootstrap`, never `main`. Commit with explicit file paths, never `git add -A`. Never add a licence file. Keep the README visitor notice. `SUL-DECISIONS.md` is append-only (card 03).
+8. Do nothing the owner did not ask for. Nothing is queued. Ask which option he wants, one short numbered question at a time (cards 03 and 05).
+9. Say exactly what was tested and what was not. A green local run is not a green CI run (cards 03 and 06).
+10. Read the log `docs/SESSION_STATE.md` first on every run; update it at the end of each milestone (card 03).
+11. He is new to coding: plain words, and flag your technical calls so he can overrule them (card 03).
+
+**Reading**
+12. One card at a time. Open no file whole over 3,500 characters. Windows of 3,500 characters or less. Command output of 3,000 characters or less (card 08).

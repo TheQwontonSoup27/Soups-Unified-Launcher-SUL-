@@ -6,7 +6,7 @@
 - Flint is a 40-billion-parameter coding model by RecursiveSI. It is a mixture of experts: 256 routed experts, top 6 per token plus one shared expert, so about 2.5 billion parameters work per token. Claimed context about 262,000 tokens. Licence Apache 2.0 per a third-party page: confirm on the model card, then class it in the licence ledger.
 - Abliterated GGUF builds by OrcaRouter (published 4 November 2026): `Mix-12G` (about 12 GB, 2.27 bits per expert weight on average, 88% top-1 match to the original, +20% perplexity) and `Mix-24G` (about 24 GB, 4.65 bits, 96.5% match, +1.1% perplexity). Refusals on harmful prompts fell from 86% to 10% with general knowledge scores barely moving, by their numbers. A different abliterated version by another publisher also exists: the owner must say which he means.
 - They need a very recent llama.cpp (the page says master with a named pull request); older Ollama and LM Studio builds will not load them.
-- The memory for the context window (the KV cache) is about 1.9 GB at 64,000 tokens, so a 32,000-token context is small.
+- The memory for the context window (the KV cache) is about 1.9 GB at 64,000 tokens, so a 32,000-token context is small, and only about 15,000 of it is for the conversation (the owner, 2026-12-13).
 
 **Fit on the rig (card 06).** The 8 GB card cannot hold either file. With 64 GB RAM the expert weights can sit in system RAM while the attention part and the cache use the card; llama.cpp has options for keeping expert weights on the CPU side (check its current help for the exact flags). Speed is not measured. Prefer `Mix-24G` unless speed forces the smaller one. Fine-tuning a model this size is not realistic on that card.
 

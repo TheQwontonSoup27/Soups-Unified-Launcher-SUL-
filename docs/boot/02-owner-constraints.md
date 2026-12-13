@@ -27,5 +27,5 @@ These come from the owner himself. Do not argue them again and do not weaken the
 - Run all build and check commands yourself; never ask the owner to run them.
 - Check for redundant files before committing. Commit with explicit file paths, never `git add -A`.
 
-Full text: `docs/decisions/0028-owner-drops-red-team-scope.md`, `0030-owner-answers-2026-12-12-fixes-agents-and-own-coding-ai.md`; `SUL-DECISIONS.md` D-168, D-172, D-173, D-174, D-179, D-181 to D-183 (card 10 has the line numbers).
+Full text: `docs/decisions/0028-owner-drops-red-team-scope.md`, `0030-owner-answers-2026-12-12-fixes-agents-and-own-coding-ai.md`; `SUL-DECISIONS.md` D-168, D-172, D-173, D-174, D-179, D-181 to D-183 (card 10a has the line numbers).
 Next card: 03.
