@@ -1,6 +1,6 @@
 # HANDOFF: the owner and the environment
 
-Written 2026-11-09 for a Claude with no memory of this project; trimmed 2026-11-20 (the owner asked for the stale parts to go and the owner and environment notes to stay). Where this file disagrees with the new spec, the new spec wins. Where it disagrees with the owner's latest message, the message wins. Anything marked "old plan" may be superseded: say so and ask rather than assuming. What has been done, and what comes next, is in `docs/SESSION_STATE.md`, not here.
+Written 2026-11-09 for a Claude with no memory of this project; trimmed 2026-11-20 (the owner asked for the stale parts to go and the owner and environment notes to stay). Where this file disagrees with the new spec, the new spec wins. Where it disagrees with the owner's latest message, the message wins. Anything marked "old plan" may be superseded: say so and ask rather than assuming. What has been done, and what comes next, is in `docs/SESSION_STATE.md`, not here. **Section 7 (2026-12-12) is the setup note for a different model taking over mid-project: read it after the log.**
 
 ## 0. Read order, and what to skip
 
@@ -74,3 +74,35 @@ Engineering rules are in `CLAUDE.md`. These came from the owner and are mostly r
 ## 6. Open owner decisions carried over from the old plan
 
 (a) The first real game adapter and its risk-kind decision, and connecting `trust::policy` to launch. (b) The SteamCMD/depot acquisition investigation (`docs/investigations/steamcmd-acquisition-2026-11-03.md`) and the old spec's items from 2.5 onward, not started. (c) Whether to add the dialog plugin so folders can be picked rather than typed. (d) Whether to grant the asset protocol so artwork can be shown. (Whether the new build reuses the old code is decided: merge, new design wins.)
+
+## 7. Setting up a new model (written 2026-12-12)
+
+For a different model taking over from the one that wrote the rest of this project's records. Nothing here replaces the log (`docs/SESSION_STATE.md`) or `CLAUDE.md`; it adds what a fresh model would otherwise have to rediscover.
+
+**Where things stand.**
+- Branch `rebuild/r0-bootstrap`. The last code commit is `1879c04` (the dependency fixes, D-182 and D-183, decision note 0030); its Windows CI run 49028245808 passed on all five jobs. `main` stays at `cc29fcb` by design.
+- Direction (D-182, D-183): Rust, Tauri and React/TypeScript are the live build. Soup Code stays, as version A of the three-version rule (D-173). The own compiler, operating system and own base AI wait in a separate "Infinite Phase". The Rust freeze (D-166) is lifted, but nothing new is started without the owner's go.
+- Two AIs, not one. J.A.R.V.I.S. is the former combat AI (OCR, many modules each with its own on/off switch, built from the ground up for performance). The coding AI is separate, its name is not chosen, it writes the patches, and the owner wants it to be SUL's own: weak at first, trained with the sandbox as the judge.
+- Quality gates now include `cargo deny --workspace check` (exit 0) and a build-flags guard in `cargo xtask config-check`. MSRV is 1.88.
+
+**The owner's standing constraints. Do not relitigate them.**
+- Everything is authorized, non-destructive and scoped to systems the owner owns. Local only: no facial recognition, no cloud upload, no covert surveillance of other people.
+- D-179 stands. The sandbox and the agents are for SUL's own code only. The red-team, pentest, malware-sample and person-finding class is out, by the owner's own choice. He is completely against the attack philosophy and does not want to be flagged about it again. Flag a link or feature only under his terms-of-service rule.
+- No feature is cut. He would rather overcome a problem than drop a feature, however much programming it takes. Only three harms stay out: scanning other people's hosts, intercepting other programs' traffic, and finding people by name.
+- The household-care feature and the Wi-Fi sensing are design only and wait for the owner. Care waits until there is a concrete design to show the person it involves, and specific consent is asked then. Sensing is for the owner and consenting people, on his own property. **This repository is public: record no personal or health detail about that person.**
+- Technical choices left to Claude: pick what is best for security and performance, record the call, and flag it so the owner can overrule it. Calls of this kind made on 2026-12-12: MSRV 1.88, the built-in static triage over Ghidra (Ghidra parked, not dropped), and the CI audit job report-only.
+
+**Working with the owner.** He is new to coding: explain in plain words, say what was and was not tested, and never claim a result that did not happen. He often sends the same long message twice after a pause; if the work is done, say so in a line and carry on. He answers numbered questions by number, so number yours. Ask before anything that cannot be undone. Commit and push only when asked; with the standing permission to push `rebuild/r0-bootstrap`, never `main`.
+
+**Where the other records are.**
+- The owner's Claude Doc "SUL defensive design notes" holds the design notes: password health, network posture, care monitoring, the SUL Guard agent, the sandbox, CI self-testing, a legal note on home monitoring, a preserved-versus-removed table, and the roadmap and AI plan. It ends with "Answered on 12 December" and "Still open". Ask the owner for its link: this repository holds no web addresses, and a test enforces that.
+- The owner's Claude memory file `/areas/sul-launcher.md` holds the facts he has stated, tagged as stated. Add to it; do not rewrite it.
+- Decisions: `SUL-DECISIONS.md` (append-only, D-001 to D-183) and `docs/decisions/`, newest `0030-owner-answers-2026-12-12-fixes-agents-and-own-coding-ai.md`.
+
+**Environment traps found 2026-12-11/12.**
+- The container cannot download the Windows Rust target, so `cfg(windows)` code cannot be compiled or linted here, nor can `sul-tauri`. Run everything else locally (`cargo fmt --all --check`, `cargo clippy --workspace --exclude sul-tauri --locked --all-targets -- -D warnings`, `cargo test --workspace --exclude sul-tauri --locked`, the `cargo xtask` gates), then read the Windows CI result.
+- `gh run list` and `gh run view` with `-R TheQwontonSoup27/soups-unified-launcher-sul-` work without a login because the repository is public, even when `gh auth status` reports a bad token. Fetching the repository's web pages through the web tools is rate-limited; the repository was cloned through the session's add-repo tool instead.
+- `cargo-deny` is not installed in the container; a prebuilt binary was downloaded for the audit. CI installs version 0.22.3 itself.
+- Raising the MSRV switches on new clippy lints (`manual_is_multiple_of`, `collapsible_if` as let-chains). `cargo clippy --fix` repairs them; run `cargo fmt --all` afterwards.
+- Claude Doc edits: whole-block replaces and deletes need both the block's hash and the revision; inserts and find-replaces do not. The doc takes suggestions, so reword the owner's own text as a suggestion; Claude's own paragraphs may be edited directly.
+- Standing from the earlier sections: `git status --short` and `ls` before every Write, commit with explicit paths, never `git add -A`, no licence file, keep the README visitor notice, docs carry no web addresses.
