@@ -66,8 +66,8 @@ fn markdown_files(dir: &Path, out: &mut Vec<PathBuf>) {
 /// The documents that are written by hand: the root documents and everything under `docs/`.
 fn documents() -> Vec<PathBuf> {
     let root = repo();
-    // The V5.1 build's PROJECT_SPEC.md, PROJECT_STATUS.md and ROADMAP.md are gone from the working tree (they live on the
-    // archive branch). The new spec files (SUL-*.md) carry their own reference chapter and are not scanned here.
+    // The V5.1 build's PROJECT_SPEC.md, PROJECT_STATUS.md and ROADMAP.md are gone from the working tree (they are in git
+    // history at commit 131ca0c). The new spec files (SUL-*.md) carry their own reference chapter and are not scanned here.
     let mut files: Vec<PathBuf> = ["README.md", "CLAUDE.md"]
         .iter()
         .map(|f| root.join(f))
