@@ -30,7 +30,7 @@ These follow the implemented UI: the 280px sidebar, 40px title bar, `.card`, `.b
 | Mods & Mod Builder         |                                                          |
 | Diagnostics & Performance  | <- hosts the Performance Overview (new)                  |
 | Social & Networking        |                                                          |
-| Capture & Clips            | <- clip library (Medal links), not engine config         |
+| Capture & Clips            | <- own clip library (D-188), not engine config           |
 | Remote Play                |                                                          |
 | News & Updates             |                                                          |
 | Emulation                  | <- registered emulators + status                         |

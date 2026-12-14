@@ -4701,7 +4701,7 @@ preview_resolution = "640x360"                # for preview_frame()
 
 [broadcast.encoder]
 backend = "auto"                              # "auto" | "nvenc" | "amf" | "qsv" | "mf" | "openh264"
-codec = "h264"                                # "h264" | "hevc" | "av1"
+codec = "h264"                                # "h264" | "hevc" | "av1" (av1 only where the GPU can encode it; not the RTX 3060 Ti)
 preset = "p5"                                 # backend-specific
 admission_control = true                      # the #1 optimization; never disable in production
 probe_duration_ms = 2000                      # throughput probe at engine start
