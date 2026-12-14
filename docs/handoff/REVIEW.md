@@ -1,6 +1,6 @@
 # REVIEW: Claude's ledger (only Claude edits this file; card 13b)
 
-- **Last reviewed commit:** (set in the commit right after the handoff commit)
+- **Last reviewed commit:** `8cd340a` (the handoff commit; baseline, 2026-12-13)
 - **Open FIX cards:** none.
 - **Latest review file:** none yet (`docs/handoff/reviews/`).
 
