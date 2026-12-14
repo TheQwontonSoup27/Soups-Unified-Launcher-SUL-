@@ -2,7 +2,7 @@
 
 **What SUL is.** Soup's Unified Launcher: one Windows program (`sul.exe`) that launches and manages games, mods and builds, with its own security, sandbox and AI parts. Built with Rust, Tauri 2 and React/TypeScript. The owner is GitHub user TheQwontonSoup27; the repository is public.
 
-**Branch.** `main` is the only branch (D-184, 2026-12-13): the owner had the older branches deleted and `main` moved up to the rebuild work. Work and pushes go to `main`. Where a record names a deleted branch (for example the old-build archive branch), read it as the commit listed in D-184; the old build's last commit is `131ca0c`.
+**Branch.** `main` is the one branch to use (D-184, D-185, 2026-12-13): it was moved up to the rebuild work. The 14 older branches still exist on GitHub until the owner deletes them (this session's network policy refuses to delete branches); every commit on them is in `main`'s history, so ignore them. Work and pushes go to `main`. Where a record names an old branch, read it as the commit listed in D-184; the old build's last commit is `131ca0c`.
 
 **Direction now (D-182, D-183; decision note 0030).**
 - Rust (core), Tauri and React/TypeScript are the live build. The Rust freeze of 2026-12-05 (D-166) is lifted.

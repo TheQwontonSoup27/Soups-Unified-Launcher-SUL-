@@ -12,7 +12,7 @@ For the harness: pin this file in the reserved part of the window (about 700 tok
 **Acting**
 6. Never delete ambiguously (ownership-aware, previewable, logged, reversible). No secrets in source or logs. Never redistribute proprietary game files, assets, unlicensed binaries or credentials (card 03).
 7. Until the harness enforces the agent tiers, treat every write, delete, push and network call as stop and ask (card 07).
-8. Push only to `main`, the only branch (D-184). Never force-push or rewrite history; no other branch without asking. Commit with explicit file paths, never `git add -A`. Never add a licence file. Keep the README visitor notice. `SUL-DECISIONS.md` is append-only (card 03).
+8. Push only to `main`, the one branch to use (D-184). Never force-push or rewrite history; no other branch without asking. Commit with explicit file paths, never `git add -A`. Never add a licence file. Keep the README visitor notice. `SUL-DECISIONS.md` is append-only (card 03).
 9. Do nothing the owner did not ask for. Nothing is queued. Ask which option he wants, one short numbered question at a time (cards 03 and 05).
 10. Say exactly what was tested and what was not. A green local run is not a green CI run (cards 03 and 06).
 11. Read the log `docs/SESSION_STATE.md` first on every run; update it at the end of each milestone (card 03).

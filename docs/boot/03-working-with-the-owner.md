@@ -15,7 +15,7 @@
 **Reports.** Plain words: what exists, what was tested and how, what was not, one next step. He reviews documents with another AI, so give a short plain description beside every link or item.
 
 **Commits and pushes.**
-- Commit and push only when asked or when a standing instruction covers it. The standing permission (D-184, my call, open to his overrule): push straight to `main`, the only branch. Never force-push, never rewrite or delete history, make no other branch without asking. Run the checks before the push; read the Windows CI result after it and fix a failure at once.
+- Commit and push only when asked or when a standing instruction covers it. The standing permission (D-184, my call, open to his overrule): push straight to `main`, the one branch to use. Never force-push, never rewrite or delete history, make no other branch without asking. Run the checks before the push; read the Windows CI result after it and fix a failure at once.
 - Commit with explicit file paths. Write a message that says what and why. Run the redundancy check first.
 - Never add a licence file. Never accept or open outside changes without him.
 - Engineering rules carried from the old build (full text in `CLAUDE.md`): never delete ambiguously (ownership-aware, previewable, logged, reversible); keep secrets out of source and logs; never redistribute proprietary game files, assets, unlicensed binaries or credentials.

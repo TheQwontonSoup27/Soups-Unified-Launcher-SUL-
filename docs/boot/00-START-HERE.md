@@ -19,16 +19,16 @@ First, the log front page `docs/SESSION_STATE.md` (5,000 characters or less; the
 
 | Card | What it holds | Chars |
 |---|---|---:|
-| [01](01-the-project.md) | What SUL is, the direction now, the two AIs, the invariants | 3,516 |
+| [01](01-the-project.md) | What SUL is, the direction now, the two AIs, the invariants | 3,632 |
 | [02](02-owner-constraints.md) | His standing constraints: scope, consent, no feature cut, what waits | 3,671 |
-| [03](03-working-with-the-owner.md) | How to talk to him, report, ask, commit, keep the log | 3,632 |
-| [04](04-state-now.md) | Branch, CI, tests, built versus design only, not verified | 3,435 |
+| [03](03-working-with-the-owner.md) | How to talk to him, report, ask, commit, keep the log | 3,638 |
+| [04](04-state-now.md) | Branch, CI, tests, built versus design only, not verified | 3,448 |
 | [05](05-open-items-and-next.md) | Open questions, the options to offer, the first check | 3,246 |
-| [06](06-rig-and-commands.md) | The rig, the check commands, CI, habits | 3,532 |
+| [06](06-rig-and-commands.md) | The rig, the check commands, CI, habits | 3,808 |
 | [07](07-agents-and-harness-rules.md) | Agent tiers, scope lock, audit, protecting the text the AI reads | 3,500 |
 | [08](08-how-to-read-big-files.md) | Commands for reading big files in small windows | 3,788 |
 | [09](09-repo-map.md) | Every important file with its size | 2,962 |
-| [10a](10a-recent-decisions.md) | D-160 to D-184 with line numbers | 3,884 |
+| [10a](10a-recent-decisions.md) | D-160 to D-185 with line numbers | 3,879 |
 | [10b](10b-decision-notes.md) | Decision notes 0020 to 0030 | 1,592 |
 | [11](11-the-local-model.md) | Flint: what is known, fit on the rig, what to measure | 3,866 |
 | [12](12-words-used-here.md) | One-line glossary | 3,519 |

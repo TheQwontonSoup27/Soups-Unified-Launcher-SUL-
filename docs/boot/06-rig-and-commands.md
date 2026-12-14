@@ -23,6 +23,7 @@
 - Deliberate-bug ("mutation") checks: break one production line, run the tests, record CAUGHT or MISSED, restore the file with `git checkout -- <file>`. A MISSED result means a test is added and the check repeated.
 - `gh run list` and `gh run view` with `-R TheQwontonSoup27/soups-unified-launcher-sul-` work without a login because the repository is public, even when `gh auth status` reports a bad token.
 - `cargo-deny` may not be installed. CI installs version 0.22.3 itself; locally, install it or skip the check and say so.
+- A shallow clone makes git refuse a push that is really a fast-forward: run `git fetch --unshallow origin` first, never force. The session's network policy refuses deleting remote branches and GitHub's ref-writing route (HTTP 403): report it, do not retry or work around it.
 - In UI tests, always `await` clicks.
 - Tauri capabilities are least-privilege. Adding any plugin or permission is the owner's decision.
 
