@@ -1,6 +1,6 @@
 # Card 10a: recent decisions, with line numbers
 
-`SUL-DECISIONS.md` is append-only, so these line numbers stay valid; new entries go at the end. To read one entry see card 08. Most important now: **D-179, D-181 to D-185**.
+`SUL-DECISIONS.md` is append-only, so these line numbers stay valid; new entries go at the end. To read one entry see card 08. Most important now: **D-179, D-181 to D-186**.
 
 ## D-160 and later (line in `SUL-DECISIONS.md`: title)
 
@@ -28,7 +28,7 @@
 - D-181 (line 1921): The owner accepts dropping security features if effectiveness is kept and security improves; the defence-only replacement map...
 - D-182 (line 1932): Rust, Tauri and React are the live build; Soup Code stays as version A of the three-version trial; the compiler, the operating...
 - D-183 (line 1941): The owner's answers of 2026-12-12: the dependency fixes applied, MPL-2.0 allowed for five crates, the D-181 questions answered...
-- D-184 and D-185 (lines 1953 and 1962): `main` is the one branch to use and obsolete files are removed; the 14 old branches wait for the owner to delete them (2026-12-13)
+- D-184 to D-186 (lines 1953, 1962, 1969): `main` is the one branch; the 14 old branches wait for the owner; Claude plans and reviews, two local models code, the repo is the handoff (2026-12-13)
 
 Full text: `SUL-DECISIONS.md`, one entry at a time (card 08). Older decisions: card 08.
 Next card: 10b.

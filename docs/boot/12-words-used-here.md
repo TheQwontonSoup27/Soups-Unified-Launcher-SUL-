@@ -24,5 +24,6 @@ One line each. Look a word up when you meet it; do not read this card whole unle
 - **Licence ledger (D-174)**: the rule for classing every dependency by licence. **Adopt-or-own (D-168)**: use existing code unless own code is measurably better.
 - **Abliterated**: a model whose refusal behaviour was removed by editing its weights. **Mixture of experts (MoE)**: a model that uses only a few of its many expert parts per token. **GGUF**: a file format for local models. **KV cache**: the memory a model uses for the conversation so far. **Quantization**: storing weights in fewer bits to save memory.
 - **Household-care feature**: a paused, consent-first monitoring design for a person who has agreed (card 02).
+- **Baton**: the one file (`docs/handoff/BATON.md`) that says who holds the repo and what is next. **Journal**: one note per session in `docs/handoff/sessions/`. **Task card**: a small, step-by-step job description in `docs/handoff/tasks/`. **Holder**: the model working now.
 
-Next card: back to card 00 for the list.
+Next card: 13a.

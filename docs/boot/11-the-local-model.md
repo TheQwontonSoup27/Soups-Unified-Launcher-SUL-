@@ -19,4 +19,4 @@
 **The own coding AI (the owner's wish).** It lives inside SUL's code, is weak at first, and is trained with the sandbox as the judge. His "infinite monkeys" image fits only with a reliable checker: random typing never reaches working code in any useful time, but a weak generator with a checker that says pass or fail does improve. The loop: the coding AI proposes a change; SUL's tests, the sandbox and the fuzzers run it and say pass or fail; what passes is kept as training data; repeat. What limits it is the amount of data (SUL's own code and tests are a small set) and free compute. So the first versions fine-tune a small open model, and a model trained from scratch is the long-term goal for the Infinite Phase (D-165, deferred by D-182). A patch is applied by the tier rules in card 07. One workable path: Flint is the generator, SUL's checks are the judge, and what passes becomes training data for a smaller own model. Design only.
 
 Full text: `docs/decisions/0030-...` section 6; `HANDOFF.md` section 7.
-Next card: 12.
+Next card: 11b.

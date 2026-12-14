@@ -11,6 +11,10 @@
 6. Is the new local Flint also the starting point for the own coding AI, or only the model that continues this project? (The owner said it takes over; he did not say more.)
 7. Repository licence: still none (all rights reserved). He decides when there is a complete working application.
 8. Older open items are in `docs/session-log/05-known-gaps-p1.md` onward and `06-proposals-p1.md`. Read them only if the owner asks.
+9. Do the two local coders work one at a time (my default, D-186) or can both run at once?
+10. May the local coders push to `main` themselves (my default: only if the harness allows it; until the tiers are enforced each push asks you), or do they only commit and you push?
+11. Which tasks go to Flint 1.1 and which to Inkling 2 Mini? (My default: you choose on each task card.)
+12. Which exact builds will you use (file name, quantization, SHA-256)? I recorded the names as you wrote them (card 11b).
 
 **Options on the table.**
 - (a) The plan rewrite, in the owner's order (D-180): Stage 4 (rewrite Ch. 1 to 17 one at a time), Stage 5 (Brief, README, ledger, `CLAUDE.md`), then the Stage 6 build plan. Each stage ends with a report and waits for his "go". Gates A.150 and A.176 are rewritten around harmless markers at Stage 4.

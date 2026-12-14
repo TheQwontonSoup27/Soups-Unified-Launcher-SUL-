@@ -2,7 +2,7 @@
 
 > The front page, kept short on purpose (5,000 characters at most): the model that reads it may have only about 15,000 tokens for the conversation. The history it used to hold is in `docs/session-log/`, word for word (index: `docs/session-log/README.md`). Start at `docs/boot/00-START-HERE.md`; the rules to keep pinned are in `docs/boot/CORE.md`.
 
-Last updated: 2026-12-13. Latest work: `main` made the branch to use and the obsolete files removed (D-184, D-185); before it (documents only): the start-up cards in `docs/boot/` and the split log for a small-context local Flint; then the limits tightened to a 15,000-token conversation share (cards 4,000 characters, windows 3,500, this page 5,000) and `docs/boot/CORE.md` added. Before it: the handoff to a harnessed local Flint, the public edition of the design notes, and the dependency fixes of D-183. The long chain of earlier "Last updated" entries is in `docs/session-log/01-direction-change-p3.md`.
+Last updated: 2026-12-13 (session 0001). Latest work: the multi-model handoff (D-186): Claude plans and reviews, Flint 1.1 and Inkling 2 Mini code when Claude's window is closed, and the repo is how they pass work on (`docs/handoff/`). Before it: `main` made the one branch and obsolete files removed (D-184, D-185); the start-up cards and the split log; the dependency fixes of D-183. The long chain of earlier "Last updated" entries is in `docs/session-log/01-direction-change-p3.md`.
 
 ## Where things stand (the full 2026-12-11/12 block is in `docs/session-log/10-update-2026-12-11-12.md`)
 
@@ -11,7 +11,7 @@ Last updated: 2026-12-13. Latest work: `main` made the branch to use and the obs
 - **Owner's answers of 2026-12-12 (D-183):** D-179 stands (agents and the sandbox are for SUL only); no feature cut; the household-care feature and the Wi-Fi sensing wait for him; agents act on instruction, with tiers, an audit view and limits (design only); the coding AI is separate from J.A.R.V.I.S. Details: cards 02 and 07.
 - **Privacy rule (public repository):** the household-care feature is recorded without any personal or health detail about the person it involves.
 - **Open:** how Soup Code versions are tested before an own compiler exists; the coding AI's name; J.A.R.V.I.S.'s starting weights; when the CI audit becomes blocking; the jurisdiction of the legal note (unanswered); older items in `docs/session-log/05-known-gaps-p*` and `06-proposals-p1`.
-- **Next:** nothing is queued. Ask which to take up, never choose: (a) Stages 4 and 5 and the Stage 6 build plan of the rewrite; (b) the next R0 layer in Rust; (c) the defensive designs in `docs/investigations/defensive-design-notes-2026-12-12.md`; (d) the sandbox-as-judge loop for the own coding AI. The owner said (2026-12-12 23:56) that a harnessed, abliterated local Flint takes over from the Claude that wrote this entry. **A new model: read `docs/boot/00-START-HERE.md`, one card at a time.**
+- **Next:** nothing is queued. Ask which to take up, never choose: (a) Stages 4 and 5 and the Stage 6 build plan of the rewrite; (b) the next R0 layer in Rust; (c) the defensive designs in `docs/investigations/defensive-design-notes-2026-12-12.md`; (d) the sandbox-as-judge loop for the own coding AI. The owner said (2026-12-12 23:56) that a harnessed, abliterated local Flint takes over from the Claude that wrote this entry. **A new model: read `docs/handoff/BATON.md` (who holds the repo, what is next), then `docs/boot/00-START-HERE.md`, one card at a time.**
 
 ## Where the rest of the old log went (word for word; nothing was cut)
 

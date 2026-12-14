@@ -1,6 +1,6 @@
 # Start here (small context: about 15,000 tokens for the conversation)
 
-You are taking over SUL (Soup's Unified Launcher). The window is about 32,000 tokens, but the owner says only about 15,000 are for the conversation; the rest holds the rules (`docs/boot/CORE.md`, pinned) and other information. So everything is written in small files to be read one at a time. Nothing was cut: every card says where the full text is.
+You are taking over SUL (Soup's Unified Launcher). The window is about 32,000 tokens, but only about 15,000 are for the conversation; the rest holds the rules (`docs/boot/CORE.md`, pinned) and other information. So everything is in small files, read one at a time. Nothing was cut: every card says where the full text is. Claude, Flint 1.1 and Inkling 2 Mini share this repo and hand work over through it (card 13a).
 
 ## Rules for reading and acting
 1. **One card at a time.** Read it, write at most five lines of notes into your harness memory, then drop the card.
@@ -12,32 +12,34 @@ You are taking over SUL (Soup's Unified Launcher). The window is about 32,000 to
 7. **Do nothing unasked.** Nothing is queued (card 05).
 
 ## Budget (a guess: characters divided by 3.5 is tokens; measure with your real tokenizer)
-Notes 1,000 tokens; the log front page 1,400 (read once, then notes); one card up to 1,200 (4,000 characters); one file window up to 1,000 (3,500); command output up to 1,000 (3,000). That leaves about 9,000 for thinking and answering. If it does not fit, tell the owner: the caps can be lowered.
+Notes 1,000 tokens; the baton and the log front page 2,000 (read once, then notes); one card up to 1,200 (4,000 characters); one file window up to 1,000 (3,500); command output up to 1,000 (3,000). That leaves about 8,000 for thinking and answering. If it does not fit, tell the owner: the caps can be lowered.
 
-## The cards, in order
-First, the log front page `docs/SESSION_STATE.md` (5,000 characters or less; the owner assigned it: check it first on every run, update it at the end of each milestone).
+## Read first, then the cards
+First `docs/handoff/BATON.md` (2,000 characters or less), then the log front page `docs/SESSION_STATE.md` (5,000 or less). Then:
 
 | Card | What it holds | Chars |
 |---|---|---:|
-| [01](01-the-project.md) | What SUL is, the direction now, the two AIs, the invariants | 3,632 |
-| [02](02-owner-constraints.md) | His standing constraints: scope, consent, no feature cut, what waits | 3,671 |
-| [03](03-working-with-the-owner.md) | How to talk to him, report, ask, commit, keep the log | 3,638 |
-| [04](04-state-now.md) | Branch, CI, tests, built versus design only, not verified | 3,448 |
-| [05](05-open-items-and-next.md) | Open questions, the options to offer, the first check | 3,246 |
-| [06](06-rig-and-commands.md) | The rig, the check commands, CI, habits | 3,808 |
-| [07](07-agents-and-harness-rules.md) | Agent tiers, scope lock, audit, protecting the text the AI reads | 3,500 |
-| [08](08-how-to-read-big-files.md) | Commands for reading big files in small windows | 3,788 |
+| [01](01-the-project.md) | What SUL is, direction, the two AIs, invariants | 3,632 |
+| [02](02-owner-constraints.md) | His standing constraints; what waits | 3,671 |
+| [03](03-working-with-the-owner.md) | Talking, reporting, asking, committing | 3,638 |
+| [04](04-state-now.md) | Branch, CI, tests, built versus design only | 3,448 |
+| [05](05-open-items-and-next.md) | Open questions, options, the first check | 3,747 |
+| [06](06-rig-and-commands.md) | The rig, check commands, CI, habits | 3,808 |
+| [07](07-agents-and-harness-rules.md) | Agent tiers, scope lock, protecting the text read | 3,500 |
+| [08](08-how-to-read-big-files.md) | Reading big files in small windows | 3,788 |
 | [09](09-repo-map.md) | Every important file with its size | 2,962 |
-| [10a](10a-recent-decisions.md) | D-160 to D-185 with line numbers | 3,879 |
+| [10a](10a-recent-decisions.md) | D-160 to D-186 with line numbers | 3,902 |
 | [10b](10b-decision-notes.md) | Decision notes 0020 to 0030 | 1,592 |
-| [11](11-the-local-model.md) | Flint: what is known, fit on the rig, what to measure | 3,866 |
-| [12](12-words-used-here.md) | One-line glossary | 3,519 |
+| [11](11-the-local-model.md) | Flint 1.0 research, fit on the rig | 3,867 |
+| [11b](11b-the-two-coders.md) | Flint 1.1 and Inkling 2 Mini facts | 2,392 |
+| [12](12-words-used-here.md) | One-line glossary | 3,770 |
+| [13a](13a-handoff-between-models.md) | The handoff between models: start, commit, stop | 3,193 |
+| [13b](13b-claude-planning-and-review.md) | Claude only: planning and review | 2,333 |
 
 After the cards: do the first check in card 05, report it in plain words, and ask the owner which option he wants.
 
 ## Keeping files small (your duty)
-- Front page 5,000 characters or less. When it grows past that, move its oldest block word for word into `docs/session-log/` (rule in its `README.md`).
-- Cards 4,000 characters or less. Split a card that must grow and add it to the table.
+- Front page 5,000 characters or less; cards 4,000; `CORE.md` 3,000; the baton 2,000. When the front page grows past its cap, move its oldest block word for word into `docs/session-log/` (rule in its `README.md`). Split a card that must grow.
 - Never shorten or delete a decision, rule or number to save space: move it word for word and leave a pointer.
 - `SUL-DECISIONS.md` is append-only.
 

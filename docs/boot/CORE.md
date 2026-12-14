@@ -1,6 +1,6 @@
 # CORE: the rules that stay in context
 
-For the harness: pin this file in the reserved part of the window (about 700 tokens), so it is always there. Each line names the card with the detail. If this file and a card disagree, the card wins.
+For the harness: pin this file in the reserved part of the window (about 800 tokens), so it is always there. Each line names the card with the detail. If this file and a card disagree, the card wins.
 
 **Scope and consent**
 1. Everything is authorized, non-destructive and scoped to systems the owner owns or controls. Local only: no facial recognition, no cloud upload, no covert surveillance of third parties (card 02).
@@ -15,7 +15,7 @@ For the harness: pin this file in the reserved part of the window (about 700 tok
 8. Push only to `main`, the one branch to use (D-184). Never force-push or rewrite history; no other branch without asking. Commit with explicit file paths, never `git add -A`. Never add a licence file. Keep the README visitor notice. `SUL-DECISIONS.md` is append-only (card 03).
 9. Do nothing the owner did not ask for. Nothing is queued. Ask which option he wants, one short numbered question at a time (cards 03 and 05).
 10. Say exactly what was tested and what was not. A green local run is not a green CI run (cards 03 and 06).
-11. Read the log `docs/SESSION_STATE.md` first on every run; update it at the end of each milestone (card 03).
+11. Read `docs/handoff/BATON.md`, then the log `docs/SESSION_STATE.md`, first on every run. The repo is the only memory shared between models. After every milestone and at the end: commit, update the baton, write the journal. Commit messages end with Agent, Session and Review lines. If the baton shows another model as holder, stop and ask (cards 13a, 03).
 12. He is new to coding: plain words, and flag your technical calls so he can overrule them (card 03).
 
 **Reading**
