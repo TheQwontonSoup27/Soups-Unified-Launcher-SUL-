@@ -12,7 +12,7 @@ Sizes are in characters on 2026-12-13 (tokens are roughly characters divided by 
 | `SOUP-LEGEND.md` | 11,626 | Reader's legend for Soup Code. Read one part when meeting a Soup term. |
 | `HANDOFF.md` | 23,064 | Old owner and environment notes plus section 7. Read one section (card 08). |
 | `SUL-ARCHITECTURE.md` | 1,121,833 | The whole plan. NEVER whole: Chapter Index at lines 1 to 26, then one section. |
-| `SUL-DECISIONS.md` | 213,594 | Append-only decision log. Find by line (card 10a), read one entry. |
+| `SUL-DECISIONS.md` | 217,121 | Append-only decision log. Find by line (card 10a), read one entry. |
 | `docs/SESSION_STATE.md` | 3,913 | Front page of the log (5,000 or less). Read whole once at the start. |
 | `docs/references.md` | 181,425 | Every link with a verdict. Search only. |
 | `docs/capability-matrix/README.md` | 31,593 | What is labelled how, with evidence. Search only. |
@@ -27,7 +27,7 @@ Sizes are in characters on 2026-12-13 (tokens are roughly characters divided by 
 
 - `docs/boot/` (these cards, each 4,000 characters or less, and `CORE.md` for the harness to pin), `docs/session-log/` (history, each file about 7,500 characters or less and read in windows, index in its `README.md`).
 - `docs/decisions/`: 31 decision notes `0001` to `0030` plus the ledger-style files; card 10b lists 0020 to 0030. Read one numbered section at a time.
-- `docs/investigations/`: research and designs (sizes below). `docs/legacy/`: the old build's records, not current. `docs/design-references/`: UI images.
+- `docs/investigations/`: research and designs (sizes below). `docs/design-references/`: UI images.
 - `crates/`: the Rust crates (card 01). `src-tauri/`: the Tauri shell. `ui/`: React. `xtask/`: check commands. `.github/`: CI. `deny.toml`: the dependency policy.
 
 ## `docs/investigations/` (search or read one section)

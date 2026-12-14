@@ -13,7 +13,7 @@
 - `cargo test -p sul-core --test references --locked` (no web addresses in documents)
 - In `ui/`: `npx tsc --noEmit -p .`, `npm test`, `npm run build`
 
-**CI (`.github/workflows/ci.yml`).** Five Windows jobs on every push: `r0-substrate`, `core`, `ui`, `tauri-shell`, and `dependency-audit` (report-only). A run takes about 16 minutes. Raw logs cannot be downloaded; a failing job writes its cause into annotations (`.github/scripts/surface-failure.ps1`). Useful: `gh run list --branch rebuild/r0-bootstrap` and `gh run view <id> --json jobs`.
+**CI (`.github/workflows/ci.yml`).** Five Windows jobs on every push: `r0-substrate`, `core`, `ui`, `tauri-shell`, and `dependency-audit` (report-only). A run takes about 16 minutes. Raw logs cannot be downloaded; a failing job writes its cause into annotations (`.github/scripts/surface-failure.ps1`). Useful: `gh run list --branch main` and `gh run view <id> --json jobs`.
 
 **Habits that avoid trouble.**
 - A local green is not a CI green. The Windows runner uses the newest `stable` Rust, which can turn a warning into an error. Read the CI result before saying a step is done.

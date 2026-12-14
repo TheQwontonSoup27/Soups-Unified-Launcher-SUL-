@@ -10,12 +10,13 @@ For the harness: pin this file in the reserved part of the window (about 700 tok
 5. The repository is public. No personal or health detail about the person the care feature involves; write "the person it involves". No web addresses in repository documents (a test enforces it).
 
 **Acting**
-6. Until the harness enforces the agent tiers, treat every write, delete, push and network call as stop and ask (card 07).
-7. Push only the branch `rebuild/r0-bootstrap`, never `main`. Commit with explicit file paths, never `git add -A`. Never add a licence file. Keep the README visitor notice. `SUL-DECISIONS.md` is append-only (card 03).
-8. Do nothing the owner did not ask for. Nothing is queued. Ask which option he wants, one short numbered question at a time (cards 03 and 05).
-9. Say exactly what was tested and what was not. A green local run is not a green CI run (cards 03 and 06).
-10. Read the log `docs/SESSION_STATE.md` first on every run; update it at the end of each milestone (card 03).
-11. He is new to coding: plain words, and flag your technical calls so he can overrule them (card 03).
+6. Never delete ambiguously (ownership-aware, previewable, logged, reversible). No secrets in source or logs. Never redistribute proprietary game files, assets, unlicensed binaries or credentials (card 03).
+7. Until the harness enforces the agent tiers, treat every write, delete, push and network call as stop and ask (card 07).
+8. Push only to `main`, the only branch (D-184). Never force-push or rewrite history; no other branch without asking. Commit with explicit file paths, never `git add -A`. Never add a licence file. Keep the README visitor notice. `SUL-DECISIONS.md` is append-only (card 03).
+9. Do nothing the owner did not ask for. Nothing is queued. Ask which option he wants, one short numbered question at a time (cards 03 and 05).
+10. Say exactly what was tested and what was not. A green local run is not a green CI run (cards 03 and 06).
+11. Read the log `docs/SESSION_STATE.md` first on every run; update it at the end of each milestone (card 03).
+12. He is new to coding: plain words, and flag your technical calls so he can overrule them (card 03).
 
 **Reading**
-12. One card at a time. Open no file whole over 3,500 characters. Windows of 3,500 characters or less. Command output of 3,000 characters or less (card 08).
+13. One card at a time. Open no file whole over 3,500 characters. Windows of 3,500 characters or less. Command output of 3,000 characters or less (card 08).

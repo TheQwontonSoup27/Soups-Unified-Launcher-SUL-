@@ -4,7 +4,7 @@ import { StatusBadge } from "../components/StatusBadge";
 import type { ModuleDef } from "../types";
 
 /**
- * The 10 primary modules from the V5.1 spec, section 3 (see docs/legacy/README.md). Each is self-contained and registers here.
+ * The 10 primary modules from the V5.1 spec, section 3 (the old spec is in commit 131ca0c). Each is self-contained and registers here.
  * `home` says where the shell shows it: Game Library is the library page, Security & Trust and
  * Appearance are Settings panes (Step 1 spec, section 2), the rest get a sidebar entry.
  */

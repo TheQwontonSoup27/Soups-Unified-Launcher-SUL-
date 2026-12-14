@@ -16,32 +16,14 @@ Read this file before writing or editing any code.
 ## Autonomous Execution & Bootstrap (For Claude)
 
 * **Run all build, TOML, and verification commands yourself.** Never ask the user to run `cargo check`, `cargo test`, `cargo xtask`, or TOML/build checks manually.
-* **First-run bootstrap**:
-  1. Reconstruct the nested repository layout from the 11 flat uploaded files using the **Flat Upload File Map** below (splitting `README-AND-BRIEF.md` and `SUL-LEDGER-AND-DECISIONS.md` by their `<!-- FILE_START/END -->` markers so all canonical paths resolve).
-  2. Immediately run `cargo check --workspace` and `cargo xtask release-check --release R0` on your own, resolve any crate/lockfile/toolchain issues. **That confirms stage 0 only: the R0 Build Order below is frozen as Rust work (see Direction above), so do not proceed through it.** (Before the freeze it was: verify each layer with `cargo check`, `cargo test`, and `cargo xtask` before advancing to the next.)
+* **Check the build**: run `cargo check --workspace` and `cargo xtask release-check --release R0` yourself and resolve any crate, lockfile or toolchain issue. **That confirms stage 0 only: the R0 Build Order below is frozen as Rust work (see Direction above), so do not proceed through it.**
 * **Continuous state tracking (`docs/SESSION_STATE.md`)**: Update `docs/SESSION_STATE.md` at the end of each build milestone (recording completed layers, active gate status, and next command) so context transfers cleanly across sessions.
-
-## Flat Upload File Map (11 Files)
-
-When uploaded flat to Claude Projects (11 files total), map them to their canonical repository paths:
-
-* `CLAUDE.md` -> `CLAUDE.md`
-* `README-AND-BRIEF.md` -> split into `README.md` + `SUL-BRIEF.md`
-* `SUL-ARCHITECTURE.md` -> `SUL-ARCHITECTURE.md` (17 chapters with `Chapter Index`)
-* `SUL-LEDGER-AND-DECISIONS.md` -> split into `SUL-LEDGER/gates.md`, `SUL-LEDGER/baselines.md`, `SUL-LEDGER/failures.md`, `SUL-LEDGER/guards.md`, `SUL-LEDGER/releases.md`, and `SUL-DECISIONS.md`
-* `Cargo.toml` -> `Cargo.toml`
-* `cargo-config.toml` -> `.cargo/config.toml`
-* `sul-ipc-types-Cargo.toml` -> `crates/sul-ipc-types/Cargo.toml`
-* `sul-ipc-types-lib.rs` -> `crates/sul-ipc-types/src/lib.rs`
-* `xtask-Cargo.toml` -> `xtask/Cargo.toml`
-* `xtask-main.rs` -> `xtask/src/main.rs`
-* `sul-r0-scaffolds.txt` -> split into `crates/sul-ring/*`, `crates/sul-wire/*`, `crates/sul-trust/*`, and `crates/sul-metrics/*`
 
 ## Source of Truth & Scoped Reading Rules
 
-1. `README-AND-BRIEF.md` (`README.md` + `SUL-BRIEF.md`) — repo map, identity, one-product rule, release ladder, invariants, hardware envelope.
+1. `README.md` and `SUL-BRIEF.md` — repo map, identity, one-product rule, release ladder, invariants, hardware envelope.
 2. **Chapter-Scoped Reading Rule (Mandatory)**: `SUL-ARCHITECTURE.md` combines `Ch. 01`–`Ch. 19` into one file (Ch. 18 is the Soup Code chapter, Ch. 19 the Soup Models chapter). **NEVER** load the entire `SUL-ARCHITECTURE.md` into context at once—use the **Chapter Index** at lines 1–26 to read **only** the exact line range for `Ch. 01 — Core Platform` and the specific subsystem chapter you are implementing.
-3. **Ledger & Decisions Scoped Reading Rule (Mandatory)**: `SUL-LEDGER-AND-DECISIONS.md` combines all 5 `SUL-LEDGER/*.md` files and `SUL-DECISIONS.md`. **NEVER** ingest it all at once—use its **Section Index** (lines 1–14) to read **only** the exact line range for the ledger (`gates`, `baselines`, `failures`, `guards`, `releases`) or `SUL-DECISIONS.md` (`D-001`–`D-183`, append-only).
+3. **Ledger & Decisions Scoped Reading Rule (Mandatory)**: the ledger is `SUL-LEDGER/gates.md`, `baselines.md`, `failures.md`, `guards.md` and `releases.md`; the decisions are in `SUL-DECISIONS.md` (`D-001`–`D-184`, append-only). **NEVER** ingest any of them whole: find the entry with `grep -n` and read only that line range (commands in `docs/boot/08-how-to-read-big-files.md`).
 
 ## Non-Negotiable Invariants
 
@@ -50,6 +32,7 @@ When uploaded flat to Claude Projects (11 files total), map them to their canoni
 * **Zero kernel-mode code**: Never ship, sign, or load kernel drivers.
 * **Structural refusals**: Never bypass or weaken `refusal:voice_clone_attempt`, kernel-AC FG/hook refusals, or `sul-trust` / `sul-vault-core` / `sul-auth-app` boundaries.
 * **Safety below the model (A.154)**: Destructive-action -> Thinking invariant and Verifier tool-call checks live in the Rust router/agent layer.
+* **Standing rules carried from the old build's rule file** (commit `131ca0c`): preserve original game installations (managed build variants isolated, verified, recoverable); never delete ambiguously (ownership-aware, previewable, logged, reversible where practical); no secrets in source or plaintext logs, telemetry and uploads opt-in and minimal; never redistribute proprietary game files, copyrighted assets, unlicensed binaries or credentials; never bypass anti-cheat, access controls or provider restrictions; the host of a remote session can revoke input at once and remote input never becomes general desktop control; every capability is labelled Supported and tested, Partially supported, Experimental, Unsupported or Not investigated; never claim a test, build or result that did not happen.
 
 ## R0 Build Order (v0.1 "the launcher"): frozen as Rust work 2026-12-05 to 2026-12-11 (D-166); the freeze is lifted (D-182), nothing further is started without the owner's go
 
