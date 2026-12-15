@@ -15,6 +15,7 @@ members = [
     "crates/sul-compat",
     "crates/sul-toggle",
     "crates/sul-ipc",
+    "crates/sul-clip",
     "xtask",
     # Carried over from the V5.1 build and being merged into the layout above (docs/SESSION_STATE.md)
     "crates/sul-core",

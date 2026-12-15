@@ -3573,6 +3573,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "sul-clip"
+version = "0.1.0"
+dependencies = [
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "sul-compat"
 version = "0.1.0"
 dependencies = [

@@ -1,0 +1,12 @@
+[package]
+name = "sul-clip"
+description = "The rules of the clip engine for Soups Unified Launcher that need no capture, encoder or file: how many clips may be made, who may do what with a clip, the tag that says an AI made something, how a clip is cut out of the rolling buffer (and recovered after a crash), and whether the drive has room"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+thiserror.workspace = true
