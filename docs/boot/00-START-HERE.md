@@ -19,21 +19,21 @@ First `docs/handoff/BATON.md` (2,000 characters or less), then the log front pag
 
 | Card | What it holds | Chars |
 |---|---|---:|
-| [01](01-the-project.md) | What SUL is, direction, the two AIs, invariants | 3,632 |
+| [01](01-the-project.md) | What SUL is, direction, the two AIs, invariants | 3,600 |
 | [02](02-owner-constraints.md) | His standing constraints; what waits | 3,671 |
 | [03](03-working-with-the-owner.md) | Talking, reporting, asking, committing | 3,638 |
 | [04](04-state-now.md) | Branch, CI, tests, built versus design only | 3,448 |
-| [05](05-open-items-and-next.md) | Open questions, options, the first check | 3,747 |
+| [05](05-open-items-and-next.md) | Open questions, options, the first check | 3,871 |
 | [06](06-rig-and-commands.md) | The rig, check commands, CI, habits | 3,808 |
 | [07](07-agents-and-harness-rules.md) | Agent tiers, scope lock, protecting the text read | 3,500 |
 | [08](08-how-to-read-big-files.md) | Reading big files in small windows | 3,788 |
-| [09](09-repo-map.md) | Every important file with its size | 2,962 |
-| [10a](10a-recent-decisions.md) | D-160 to D-188 with line numbers | 3,938 |
-| [10b](10b-decision-notes.md) | Decision notes 0020 to 0031 | 1,731 |
+| [09](09-repo-map.md) | Every important file with its size | 3,063 |
+| [10a](10a-recent-decisions.md) | D-160 to D-189 with line numbers | 3,959 |
+| [10b](10b-decision-notes.md) | Decision notes 0020 to 0031 | 1,716 |
 | [11](11-the-local-model.md) | Flint 1.0 research, fit on the rig | 3,867 |
 | [11b](11b-the-two-coders.md) | Flint 1.1 and Inkling 2 Mini facts | 2,392 |
 | [12](12-words-used-here.md) | One-line glossary | 3,770 |
-| [13a](13a-handoff-between-models.md) | The handoff between models: start, commit, stop | 3,193 |
+| [13a](13a-handoff-between-models.md) | The handoff between models: start, commit, stop | 3,549 |
 | [13b](13b-claude-planning-and-review.md) | Claude only: planning and review | 2,333 |
 
 After the cards: do the first check in card 05, report it in plain words, and ask the owner which option he wants.

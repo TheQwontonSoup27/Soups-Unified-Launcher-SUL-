@@ -11,7 +11,7 @@
 
 **Two AIs.** J.A.R.V.I.S. is the combat AI (the former combat AI: OCR, many modules each with its own on/off switch, built from the ground up for performance). The coding AI is a separate AI with no name yet. It writes the patches. The owner wants it to be SUL's own, weak at first, trained with the sandbox as its judge (card 11).
 
-**The code.** A Rust workspace: `sul-core`, `sul-trust`, `sul-watchdog`, `sul-quarantine`, `sul-ipc`, `sul-crash`, `sul-toggle`, `sul-compat`, `sul-ring`, `sul-wire`, `sul-metrics`, `sul-ipc-types`, `sul-launcher`, `sul-builds`, `sul-mod`, `sul-app`, `sul-net` (empty on purpose: the only place network code may live), `src-tauri` (the Tauri shell, crate `sul-tauri`), `xtask` (the check commands), and `ui/` (React 19, Vite). Releases go R0 to R4; R0 is "the launcher". R0 layers 1 to 3 exist (down to `sul-ipc`). Layer 3's last item and layer 4 (auth and vault) are not started.
+**The code.** A Rust workspace: `sul-core`, `sul-trust`, `sul-watchdog`, `sul-quarantine`, `sul-ipc`, `sul-crash`, `sul-toggle`, `sul-compat`, `sul-ring`, `sul-wire`, `sul-metrics`, `sul-ipc-types`, `sul-clip` (clip rules only, no recording), `sul-launcher`, `sul-builds`, `sul-mod`, `sul-app`, `sul-net` (empty on purpose: the only place network code may live), `src-tauri` (the Tauri shell, crate `sul-tauri`), `xtask` (the check commands), and `ui/` (React 19, Vite). Releases go R0 to R4; R0 is "the launcher". R0 layers 1 to 3 exist (down to `sul-ipc`). Layer 3's last item and layer 4 (auth and vault) are not started.
 
 **Rules that never change (CLAUDE.md, "Non-Negotiable Invariants").**
 - One product: one binary, one config schema, one installer, one update channel. Features are gate-sequenced, never cut.

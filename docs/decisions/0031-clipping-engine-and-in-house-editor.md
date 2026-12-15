@@ -50,4 +50,19 @@ Capture uses the window-capture route already in the plan, with no injection int
 4. In find mode, what kinds of things will he ask J.A.R.V.I.S. to look for, and how does he ask (voice, typing)?
 5. Hotkeys and the controller button (a settings detail; Claude will propose defaults).
 
+## 6. Round 4 (2026-12-14, about 06:00): what the owner approved, and the first building blocks
+
+Records D-189.
+
+1. **Four clip ideas, all approved.**
+   - *Crash-safe clips*: the rolling buffer is small files on the drive, so a crash loses at most the unfinished last one; at the next start SUL offers the newest unbroken run back.
+   - *Markers on the timeline*: a hotkey or J.A.R.V.I.S. drops a labelled marker while recording; the library and the editor show them.
+   - *Search clips by what was said or shown*: speech-to-text on the audio tracks and reading on-screen text, both local; the index stays on the PC.
+   - *Blur private details before sharing*, with the owner's addition: "allow the user to edit that aswell fully". Claude's call: blur is a layer in the editor project (move, resize, retime, change strength or style, undo), applied on export and never burned into the original.
+2. **Three waiting proposals approved as trials (D-173):** #9 auto-clip with SUL's own small scoring model (Ch. 06, Ch. 19); #26 declared-network view, covering SUL's own process only, never other programs' traffic (Ch. 15, 16); #24 hardware-tailored model picker (Ch. 13). Not approved: #16 context compression.
+3. **Next feature to hash out:** the in-game overlay.
+4. **"All of this":** the plan, tested building blocks and task cards for Flint and Inkling. The cards wait under "Next" until the owner moves one to Now.
+5. **Correction to section 3.** The tag that travels inside a clip holds the agent, its build, the time and an instruction number, not the owner's words. His words stay in the sealed local library record under that number, because a shared clip carries its tag with it.
+6. **What was written** (`crates/sul-clip`, plain logic, no recording): the caps (clips per hour, minimum gap, drive quota); the three permission kinds and what each covers; the tag, strict to read back and required on AI output; the cut from the rolling buffer (lead-up 5 s by default, 60 s at most) and the crash-recovery pick; the free-space check. Local tests pass; the Windows CI result is in the capability matrix.
+
 Next: other incomplete features, in the order the owner picks (see `docs/handoff/BATON.md`).

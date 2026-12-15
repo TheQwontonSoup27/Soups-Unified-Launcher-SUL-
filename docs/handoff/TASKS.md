@@ -8,7 +8,10 @@ Line format: `T-NNN | title | assigned: flint, inkling or either | status | card
 (none)
 
 ## Next (in order; written by Claude on the owner's request)
-(none)
+T-001 | segment file names (pure functions, crash-safe clips) | assigned: either | next | docs/handoff/tasks/T-001.md
+T-002 | segment folder scanner (new crate `sul-clip-fs`; after T-001) | assigned: either | next | docs/handoff/tasks/T-002.md
+T-003 | which codecs to offer (AV1 only where the GPU can encode it) | assigned: either | next | docs/handoff/tasks/T-003.md
+T-004 | timeline markers | assigned: either | next | docs/handoff/tasks/T-004.md
 
 ## Blocked (waiting on the owner or on a result)
 (none)

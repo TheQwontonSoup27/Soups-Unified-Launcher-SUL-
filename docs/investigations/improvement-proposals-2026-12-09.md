@@ -108,3 +108,7 @@ Every item below cites the link it came from; the link's full reading (licence, 
 ## Open for the owner
 
 Which of these to approve for a trial or a build, in what order; whether Ch. 06's auto-clip and Ch. 03's mod-editing-via-MCP count as new features worth their own chapter subsections now or wait for a later release gate; whether item 29 (the self-testing section) should be written into Ch. 16 now, given it directly answers the pentest question.
+
+## Status (2026-12-14)
+
+The owner approved #9 (auto-clip scoring model), #24 (hardware-tailored model picker) and #26 (declared-network view) as trials under D-173, and did not approve #16 (context compression). Recorded as D-189. The rest still wait for his go.

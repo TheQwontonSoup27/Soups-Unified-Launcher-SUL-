@@ -16,7 +16,7 @@
 **`SUL-DECISIONS.md` (about 215,000 characters; append-only).**
 - Entries from D-143 onward start with `### D-NNN — title`. Older ones start with `D-NNN · title`.
 - Find one: `grep -n "^### D-180" SUL-DECISIONS.md`, then read from that line to the line before the next `### `: `awk -v s=LINE 'NR>=s{ if(NR>s && /^### D-/) exit; print }' SUL-DECISIONS.md | head -c 3500`.
-- Card 10a lists D-160 to D-188 with their line numbers. Because the file is append-only, those line numbers stay valid.
+- Card 10a lists D-160 to D-189 with their line numbers. Because the file is append-only, those line numbers stay valid.
 - Longer reasoning for most decisions is in a decision note: `docs/decisions/00NN-*.md` (card 10b lists 0020 to 0031). Notes have numbered `## ` sections; read one section.
 
 **`SUL-LEDGER/*.md`.** Five files (`gates`, `baselines`, `failures`, `guards`, `releases`). Use `grep -n "^#" FILE` for their headings and read one entry. A gate id looks like `A.150`; search for it with `grep -n "A.150" SUL-LEDGER/gates.md`.
