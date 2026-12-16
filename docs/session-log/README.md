@@ -49,7 +49,7 @@ How to use it: find the topic below, open that one file, read it, take notes, dr
 | `09-handoff-section-7-p1.md` | 6076 | ## 7. Setting up a new model (written 2026-1... | ...not guess a fact about the owner or the plan |
 | `09-handoff-section-7-p2.md` | 3426 | **Working with the owner.** He is new to cod... | ...visitor notice, docs carry no web addresses |
 | `10-update-2026-12-11-12.md` | 5848 | ## UPDATE 2026-12-11/12 (D-182, D-183, decis... | ...-START-HERE.md` first, one card at a time.** |
-| `11-front-page-2026-12-13-14.md` | 812 | # Front page entries moved on 2026-12-16 (word... | ...the dependency fixes of D-183. |
+| `11-front-page-2026-12-13-14.md` | 952 | # Front page entries moved on 2026-12-16 (word... | ...the dependency fixes of D-183. |
 
 ## Where a known gap is
 

@@ -42,7 +42,7 @@ Date: 2026-12-14 (Toronto, about 04:30 to 05:30). Records D-188 (`SUL-DECISIONS.
 
 Capture uses the window-capture route already in the plan, with no injection into a game and no reading of a game's memory, so it never needs to bypass an anti-cheat. J.A.R.V.I.S. sees only the owner's own screen on the owner's own PC, locally. D-179 (the agents and the sandbox are for SUL's own code only) is not touched: a clip is SUL's own output, and no agent reaches anything outside SUL. The consent anchor stands: local only, no covert surveillance of third parties.
 
-## 5. Still open (for the next round with the owner)
+## 5. Still open (answered 2026-12-16: see section 7)
 
 1. Helldivers 2: how does SUL tell a mission has ended, and how much to keep after it?
 2. "Edit just about anything": which kinds of file (video, audio, pictures, GIFs; also mod assets or other things)?
@@ -64,5 +64,20 @@ Records D-189.
 4. **"All of this":** the plan, tested building blocks and task cards for Flint and Inkling. The cards wait under "Next" until the owner moves one to Now.
 5. **Correction to section 3.** The tag that travels inside a clip holds the agent, its build, the time and an instruction number, not the owner's words. His words stay in the sealed local library record under that number, because a shared clip carries its tag with it.
 6. **What was written** (`crates/sul-clip`, plain logic, no recording): the caps (clips per hour, minimum gap, drive quota); the three permission kinds and what each covers; the tag, strict to read back and required on AI output; the cut from the rolling buffer (lead-up 5 s by default, 60 s at most) and the crash-recovery pick; the free-space check. Local tests pass; the Windows CI result is in the capability matrix.
+
+## 7. Round 5 (2026-12-16, straight after the voice round): the last open questions answered
+
+Records D-192.
+
+1. **What the owner said.** Mission start and end: he chose "Read the screen text" (my option: OCR watches for the deploy and mission-complete screens, his hotkey or voice as backup). The editor: he ticked audio on its own, pictures and screenshots, GIFs and short loops, game assets for mods, and typed "any file". Medal features: he ticked all four (games grouped with search and tags; quick trim and share; automatic highlight clips; montage or highlight reel). Find mode: he ticked all four (things on screen in the game, text on screen, moments in old clips, a place in a menu or UI) and added "anything, depends on the context i give and the data packets hjarvis has".
+2. **The design that follows.**
+   - *Match capture* reads the screen. A per-game profile file names the boxes (from the OCR template, D-190) and the words that start and end a match. His hotkey or voice starts or stops it by hand; the game closing ends it too. Lead-up 5 s by default, up to 60 s (D-188); time kept after the end 10 s by default, 0 to 60 s; a longest match of 90 minutes by default, up to 240, so a missed end text cannot fill the drive; the free-space check of D-188 stays.
+   - *The editor* has three levels: full editors for video, audio, pictures and GIFs; text and data files opened and saved as copies; any other file as a read-only view (a hex view), with editing only on a copy and only after he confirms.
+   - *Game assets* (mod textures, sound banks) are added one format at a time, as the capability matrix gets evidence for each. They are only ever edited as copies, never over an original game file (the standing rule that original installations are preserved), never redistributed, and never inside an install protected by anti-cheat.
+   - *The library* groups clips by game with search and tags, trims and shares quickly, and shows automatic highlight clips. The *reel maker* picks clips by length and score (the approved scoring trial, #9) and opens the result as an editable timeline; no second engine.
+   - *Find mode* takes any target he describes, by voice mostly with a typed box as an option, guided by the context he gives and what J.A.R.V.I.S. knows of him (D-191). A grant still covers one named target and ends when it is found or cancelled (D-188). It searches only the screen, menus and his own clips: never the web, never looking people up, never matching faces. Reading a name tag on screen is reading text.
+3. **Default keys and controller combo (my proposal; all can be rebound).** Ctrl+Shift+F9 saves the replay buffer; F10 starts or stops recording; F11 drops a marker; F12 switches the overlay click mode; Ctrl+Shift+V is hold-to-talk. Controller: hold LB, RB and Y for half a second to save a clip; LB, RB and X drops a marker. SUL warns when another program already holds a key. Keys are registered as global hotkeys and the controller is read by polling, so nothing is injected. The controller's Guide button is avoided because, as far as I know, Windows can open Game Bar from it; untested.
+4. **What was written.** Task cards T-011 (the match profile file) and T-012 (the match tracker), in `sul-overlay` after T-005 and T-006. The real Helldivers 2 screen texts were not looked up and are not in any card.
+5. **Needs the owner's PC, and still open.** The real start and end screens of a Helldivers 2 mission (a screenshot or a short capture); the cost of reading the boxes while the game runs; key conflicts with his games; which game-asset formats come first; the reel maker's limits.
 
 Next: other incomplete features, in the order the owner picks (see `docs/handoff/BATON.md`).

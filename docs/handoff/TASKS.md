@@ -15,6 +15,11 @@ T-004 | timeline markers | assigned: either | next | docs/handoff/tasks/T-004.md
 T-005 | overlay layout rules (new crate `sul-overlay`; the AI cannot hide the safety lights) | assigned: either | next | docs/handoff/tasks/T-005.md
 T-006 | OCR template file: read and check (after T-005) | assigned: either | next | docs/handoff/tasks/T-006.md
 T-007 | OCR permissions and the reading light (after T-005) | assigned: either | next | docs/handoff/tasks/T-007.md
+T-008 | who may do what by voice (new crate `sul-voice`; locked actions are never delegated) | assigned: either | next | docs/handoff/tasks/T-008.md
+T-009 | emergency help rules (after T-008) | assigned: either | next | docs/handoff/tasks/T-009.md
+T-010 | the learning governor: live or after the session (after T-008) | assigned: either | next | docs/handoff/tasks/T-010.md
+T-011 | match profile file (after T-005 and T-006) | assigned: either | next | docs/handoff/tasks/T-011.md
+T-012 | match tracker (after T-011) | assigned: either | next | docs/handoff/tasks/T-012.md
 
 ## Blocked (waiting on the owner or on a result)
 (none)

@@ -51,4 +51,11 @@ Date: 2026-12-15 evening to 2026-12-16 (Toronto), three rounds of questions. Rec
 - His own wake, emergency and stop phrases; the spoken voice; which languages are checked first (he said everything Whisper can hear, so quality is checked language by language).
 - Hy-MT2 and TranslateGemma licences at the time of adoption.
 
-Next: the five open clipping questions (note 0031, section 5), then other incomplete features (see `docs/handoff/BATON.md`).
+## 6. Task cards (written 2026-12-16; each built once in a scratch copy and broken on purpose)
+
+- T-008: who may do what by voice (new crate `sul-voice`): the four tiers, the locked actions, the guest list.
+- T-009: the emergency set: four actions, the message limit, the log; it unlocks nothing.
+- T-010: the learning governor: live or after the session, from the game's frame time.
+They wait under "Next" on the board; only the owner moves one to Now. The user packet's own rules, the wake-word model and the Discord speaking signal have no card yet (they need his PC or a crate that does not exist).
+
+Next: other incomplete features, in the order the owner picks (see `docs/handoff/BATON.md`).
