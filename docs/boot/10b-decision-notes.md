@@ -1,4 +1,4 @@
-# Card 10b: decision notes 0020 to 0030 (`docs/decisions/`)
+# Card 10b: decision notes 0020 to 0033 (`docs/decisions/`)
 
 These notes give the longer reasoning behind the decisions in card 10a. Read one numbered `## ` section at a time (card 08).
 
@@ -16,5 +16,6 @@ These notes give the longer reasoning behind the decisions in card 10a. Read one
 
 - `0031`: the clipping engine, J.A.R.V.I.S. clips and the in-house editor (D-188, D-189), the owner's answers of 2026-12-14
 - `0032`: the in-game overlay and J.A.R.V.I.S.'s OCR control (D-190), the owner's answers of 2026-12-15
+- `0033`: voice: listening, the user packet, languages, who may command J.A.R.V.I.S. and emergency help (D-191), the owner's answers of 2026-12-15/16
 Full text: the files named. Older decisions: `grep -n "^### D-" SUL-DECISIONS.md` and the older `D-NNN ·` lines (card 08).
 Next card: 11.

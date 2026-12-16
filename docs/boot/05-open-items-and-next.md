@@ -15,7 +15,7 @@
 10. May the local coders push to `main` themselves (my default: only if the harness allows it; until the tiers are enforced each push asks you), or do they only commit and you push?
 11. Which tasks go to Flint 1.1 and which to Inkling 2 Mini? (My default: you choose on each task card.)
 12. Which exact builds will you use (file name, quantization, SHA-256)? I recorded the names as you wrote them (card 11b).
-13. Clipping (D-188): five questions are still open (note 0031, section 5). Overlay (D-190): needs his PC to measure cost and screen modes (note 0032, section 5). Next to hash out: other incomplete features.
+13. Clipping (D-188): five questions are still open (note 0031, section 5). Overlay (D-190) and voice (D-191): need his PC to measure (notes 0032 and 0033, section 5). Next to hash out: other incomplete features.
 
 **Options on the table.**
 - (a) The plan rewrite, in the owner's order (D-180): Stage 4 (rewrite Ch. 1 to 17 one at a time), Stage 5 (Brief, README, ledger, `CLAUDE.md`), then the Stage 6 build plan. Each stage ends with a report and waits for his "go". Gates A.150 and A.176 are rewritten around harmless markers at Stage 4.
