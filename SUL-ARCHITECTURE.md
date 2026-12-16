@@ -2793,7 +2793,7 @@ json
         "hrtf_loopback": false
       },
       "anti_cheat": {
-        "provider": "nProtect GameGuard",
+        "provider": "Easy Anti-Cheat",
         "kernel_level": true,
         "overlay_mode": "external_only",
         "mods_allowed_online": false,

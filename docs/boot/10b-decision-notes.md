@@ -15,5 +15,6 @@ These notes give the longer reasoning behind the decisions in card 10a. Read one
 - `0030`: Decision 0030: the owner's answers of 2026-12-12, the dependency fixes, how agents are audited, the text the AI reads, the own coding AI
 
 - `0031`: the clipping engine, J.A.R.V.I.S. clips and the in-house editor (D-188, D-189), the owner's answers of 2026-12-14
+- `0032`: the in-game overlay and J.A.R.V.I.S.'s OCR control (D-190), the owner's answers of 2026-12-15
 Full text: the files named. Older decisions: `grep -n "^### D-" SUL-DECISIONS.md` and the older `D-NNN ·` lines (card 08).
 Next card: 11.

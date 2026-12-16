@@ -12,6 +12,9 @@ T-001 | segment file names (pure functions, crash-safe clips) | assigned: either
 T-002 | segment folder scanner (new crate `sul-clip-fs`; after T-001) | assigned: either | next | docs/handoff/tasks/T-002.md
 T-003 | which codecs to offer (AV1 only where the GPU can encode it) | assigned: either | next | docs/handoff/tasks/T-003.md
 T-004 | timeline markers | assigned: either | next | docs/handoff/tasks/T-004.md
+T-005 | overlay layout rules (new crate `sul-overlay`; the AI cannot hide the safety lights) | assigned: either | next | docs/handoff/tasks/T-005.md
+T-006 | OCR template file: read and check (after T-005) | assigned: either | next | docs/handoff/tasks/T-006.md
+T-007 | OCR permissions and the reading light (after T-005) | assigned: either | next | docs/handoff/tasks/T-007.md
 
 ## Blocked (waiting on the owner or on a result)
 (none)
