@@ -16,6 +16,8 @@ How to use it: find the topic below, open that one file, read it, take notes, dr
 - Series 08: The 2026-12-05 to 2026-12-12 direction section of `CLAUDE.md`, replaced there by a short form.
 - Series 09: `HANDOFF.md` section 7 as written on 2026-12-12 (the setup note for a new model), replaced there by a pointer to `docs/boot/00-START-HERE.md`.
 - Series 10: the front page's "UPDATE 2026-12-11/12" block, moved here when the front page was cut to 5,000 characters.
+- Series 11: older front-page blocks (D-183 to D-188), moved on 2026-12-16.
+- Series 12: older front-page blocks (D-189, D-190), moved on 2026-12-17.
 
 ## Files (in reading order)
 
@@ -50,6 +52,7 @@ How to use it: find the topic below, open that one file, read it, take notes, dr
 | `09-handoff-section-7-p2.md` | 3426 | **Working with the owner.** He is new to cod... | ...visitor notice, docs carry no web addresses |
 | `10-update-2026-12-11-12.md` | 5848 | ## UPDATE 2026-12-11/12 (D-182, D-183, decis... | ...-START-HERE.md` first, one card at a time.** |
 | `11-front-page-2026-12-13-14.md` | 952 | # Front page entries moved on 2026-12-16 (word... | ...the dependency fixes of D-183. |
+| `12-front-page-2026-12-15-16.md` | 720 | # Front page entries moved on 2026-12-17 (word... | ...no recording yet). |
 
 ## Where a known gap is
 

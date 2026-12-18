@@ -23,7 +23,7 @@ Read this file before writing or editing any code.
 
 1. `README.md` and `SUL-BRIEF.md` — repo map, identity, one-product rule, release ladder, invariants, hardware envelope.
 2. **Chapter-Scoped Reading Rule (Mandatory)**: `SUL-ARCHITECTURE.md` combines `Ch. 01`–`Ch. 19` into one file (Ch. 18 is the Soup Code chapter, Ch. 19 the Soup Models chapter). **NEVER** load the entire `SUL-ARCHITECTURE.md` into context at once—use the **Chapter Index** at lines 1–26 to read **only** the exact line range for `Ch. 01 — Core Platform` and the specific subsystem chapter you are implementing.
-3. **Ledger & Decisions Scoped Reading Rule (Mandatory)**: the ledger is `SUL-LEDGER/gates.md`, `baselines.md`, `failures.md`, `guards.md` and `releases.md`; the decisions are in `SUL-DECISIONS.md` (`D-001`–`D-192`, append-only). **NEVER** ingest any of them whole: find the entry with `grep -n` and read only that line range (commands in `docs/boot/08-how-to-read-big-files.md`).
+3. **Ledger & Decisions Scoped Reading Rule (Mandatory)**: the ledger is `SUL-LEDGER/gates.md`, `baselines.md`, `failures.md`, `guards.md` and `releases.md`; the decisions are in `SUL-DECISIONS.md` (`D-001`–`D-193`, append-only). **NEVER** ingest any of them whole: find the entry with `grep -n` and read only that line range (commands in `docs/boot/08-how-to-read-big-files.md`).
 
 ## Non-Negotiable Invariants
 

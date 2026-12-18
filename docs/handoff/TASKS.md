@@ -20,6 +20,13 @@ T-009 | emergency help rules (after T-008) | assigned: either | next | docs/hand
 T-010 | the learning governor: live or after the session (after T-008) | assigned: either | next | docs/handoff/tasks/T-010.md
 T-011 | match profile file (after T-005 and T-006) | assigned: either | next | docs/handoff/tasks/T-011.md
 T-012 | match tracker (after T-011) | assigned: either | next | docs/handoff/tasks/T-012.md
+T-013 | the message for one Discord post (new crate `sul-post`) | assigned: either | next | docs/handoff/tasks/T-013.md
+T-014 | when a Discord channel may be tried (after T-013) | assigned: either | next | docs/handoff/tasks/T-014.md
+T-015 | read Steam's owned-games answer (new crate `sul-stats`) | assigned: either | next | docs/handoff/tasks/T-015.md
+T-016 | read Steam's achievements answer (after T-015) | assigned: either | next | docs/handoff/tasks/T-016.md
+T-017 | join Steam's files with the web service (after T-015) | assigned: either | next | docs/handoff/tasks/T-017.md
+T-018 | days, hours per game and per month (after T-015) | assigned: either | next | docs/handoff/tasks/T-018.md
+T-019 | keep a Steam key out of the logs (`sul-trust`, `sul-core`) | assigned: either | next | docs/handoff/tasks/T-019.md
 
 ## Blocked (waiting on the owner or on a result)
 (none)
