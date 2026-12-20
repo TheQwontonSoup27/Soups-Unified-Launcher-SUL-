@@ -26,7 +26,7 @@
 
 **Do without asking: the first check.**
 1. `git status --short` and `git log --oneline -3`. The tree should be clean.
-2. The latest Windows CI result for the branch: `gh run list -R TheQwontonSoup27/soups-unified-launcher-sul- --branch main --limit 3` (works without a login because the repository is public). The latest green run is `efd0705`, all five jobs.
+2. The latest Windows CI result for the branch: `gh run list -R TheQwontonSoup27/soups-unified-launcher-sul- --branch main --limit 3` (works without a login because the repository is public). The latest green run is `2345a33`, all five jobs.
 3. On the owner's rig, run `cargo xtask config-check`. It should end with "config-check: OK". This proves the harness can run commands there.
 4. Report the result to the owner in plain words and ask which option he wants.
 
