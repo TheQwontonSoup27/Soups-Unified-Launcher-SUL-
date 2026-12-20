@@ -17,7 +17,7 @@ T-006 | OCR template file: read and check (after T-005) | assigned: either | nex
 T-007 | OCR permissions and the reading light (after T-005) | assigned: either | next | docs/handoff/tasks/T-007.md
 T-008 | who may do what by voice (new crate `sul-voice`; locked actions are never delegated) | assigned: either | next | docs/handoff/tasks/T-008.md
 T-009 | emergency help rules (after T-008) | assigned: either | next | docs/handoff/tasks/T-009.md
-T-010 | the learning governor: live or after the session (after T-008) | assigned: either | next | docs/handoff/tasks/T-010.md
+T-010 | the learning governor (REPLACED by T-023; do not build) | assigned: nobody | replaced | docs/handoff/tasks/T-010.md
 T-011 | match profile file (after T-005 and T-006) | assigned: either | next | docs/handoff/tasks/T-011.md
 T-012 | match tracker (after T-011) | assigned: either | next | docs/handoff/tasks/T-012.md
 T-013 | the message for one Discord post (new crate `sul-post`) | assigned: either | next | docs/handoff/tasks/T-013.md
@@ -27,6 +27,12 @@ T-016 | read Steam's achievements answer (after T-015) | assigned: either | next
 T-017 | join Steam's files with the web service (after T-015) | assigned: either | next | docs/handoff/tasks/T-017.md
 T-018 | days, hours per game and per month (after T-015) | assigned: either | next | docs/handoff/tasks/T-018.md
 T-019 | keep a Steam key out of the logs (`sul-trust`, `sul-core`) | assigned: either | next | docs/handoff/tasks/T-019.md
+T-020 | read and check a Minisign key and signature (`sul-trust`) | assigned: either | next | docs/handoff/tasks/T-020.md
+T-021 | the signed "made by" label (after T-020) | assigned: either | next | docs/handoff/tasks/T-021.md
+T-022 | what SUL does about a changed file (`sul-trust`) | assigned: either | next | docs/handoff/tasks/T-022.md
+T-023 | the game-first ladder (new crate `sul-govern`; replaces T-010) | assigned: either | next | docs/handoff/tasks/T-023.md
+T-024 | when an update may install (after T-023) | assigned: either | next | docs/handoff/tasks/T-024.md
+T-025 | the clip recorder's cost meter (`sul-clip`) | assigned: either | next | docs/handoff/tasks/T-025.md
 
 ## Blocked (waiting on the owner or on a result)
 (none)

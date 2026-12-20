@@ -55,7 +55,7 @@ Date: 2026-12-15 evening to 2026-12-16 (Toronto), three rounds of questions. Rec
 
 - T-008: who may do what by voice (new crate `sul-voice`): the four tiers, the locked actions, the guest list.
 - T-009: the emergency set: four actions, the message limit, the log; it unlocks nothing.
-- T-010: the learning governor: live or after the session, from the game's frame time.
+- T-010: the learning governor: live or after the session, from the game's frame time. Replaced on 2026-12-19 by the game-first ladder, T-023 (D-194, note 0035): learning is its first rung.
 They wait under "Next" on the board; only the owner moves one to Now. The user packet's own rules, the wake-word model and the Discord speaking signal have no card yet (they need his PC or a crate that does not exist).
 
 Next: other incomplete features, in the order the owner picks (see `docs/handoff/BATON.md`).

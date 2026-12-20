@@ -18,6 +18,7 @@ How to use it: find the topic below, open that one file, read it, take notes, dr
 - Series 10: the front page's "UPDATE 2026-12-11/12" block, moved here when the front page was cut to 5,000 characters.
 - Series 11: older front-page blocks (D-183 to D-188), moved on 2026-12-16.
 - Series 12: older front-page blocks (D-189, D-190), moved on 2026-12-17.
+- Series 13: older front-page blocks (D-191, D-192), moved on 2026-12-19.
 
 ## Files (in reading order)
 
@@ -53,6 +54,7 @@ How to use it: find the topic below, open that one file, read it, take notes, dr
 | `10-update-2026-12-11-12.md` | 5848 | ## UPDATE 2026-12-11/12 (D-182, D-183, decis... | ...-START-HERE.md` first, one card at a time.** |
 | `11-front-page-2026-12-13-14.md` | 952 | # Front page entries moved on 2026-12-16 (word... | ...the dependency fixes of D-183. |
 | `12-front-page-2026-12-15-16.md` | 720 | # Front page entries moved on 2026-12-17 (word... | ...no recording yet). |
+| `13-front-page-2026-12-16-17.md` | 577 | # Front page entries moved on 2026-12-19 (word... | ...(D-191, decision note 0033; design only). |
 
 ## Where a known gap is
 
