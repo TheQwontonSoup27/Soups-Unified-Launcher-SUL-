@@ -1,4 +1,4 @@
-# Card 10b: decision notes 0020 to 0035 (`docs/decisions/`)
+# Card 10b: decision notes 0020 to 0036 (`docs/decisions/`)
 
 These notes give the longer reasoning behind the decisions in card 10a. Read one numbered `## ` section at a time (card 08).
 
@@ -19,5 +19,6 @@ These notes give the longer reasoning behind the decisions in card 10a. Read one
 - `0033`: voice: listening, the user packet, languages, who may command J.A.R.V.I.S. and emergency help (D-191), the owner's answers of 2026-12-15/16
 - `0034`: Steam stats and Discord posts (D-193), the owner's answers of 2026-12-17
 - `0035`: background tools: file watching, the signed "made by" label, updates and the release key, the game-first ladder, packs and backup, the clip cost meter (D-194), the owner's answers of 2026-12-18/19
+- `0036`: background tools leftovers: model origins and the brain rule, in-game placement, pack types, the source-code list, the invisible mark (D-195), the owner's answers of 2026-12-19 to -21
 Full text: the files named. Older decisions: `grep -n "^### D-" SUL-DECISIONS.md` and the older `D-NNN ·` lines (card 08).
 Next card: 11.
