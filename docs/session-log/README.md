@@ -16,11 +16,12 @@ How to use it: find the topic below, open that one file, read it, take notes, dr
 - Series 08: The 2026-12-05 to 2026-12-12 direction section of `CLAUDE.md`, replaced there by a short form.
 - Series 09: `HANDOFF.md` section 7 as written on 2026-12-12 (the setup note for a new model), replaced there by a pointer to `docs/boot/00-START-HERE.md`.
 - Series 10: the front page's "UPDATE 2026-12-11/12" block, moved here when the front page was cut to 5,000 characters.
-- Series 11: older front-page blocks (D-183 to D-188), moved on 2026-12-16.
-- Series 12: older front-page blocks (D-189, D-190), moved on 2026-12-17.
-- Series 13: older front-page blocks (D-191, D-192), moved on 2026-12-19.
-- Series 14: an older front-page block (D-193), moved on 2026-12-21.
-- Series 15: an older front-page block (D-194) and the end of the D-195 sentence, moved on 2026-12-23.
+- Series 11: front-page blocks (D-183 to D-188), moved 2026-12-16.
+- Series 12: front-page blocks (D-189, D-190), moved 2026-12-17.
+- Series 13: front-page blocks (D-191, D-192), moved 2026-12-19.
+- Series 14: a front-page block (D-193), moved 2026-12-21.
+- Series 15: a front-page block (D-194) and the end of the D-195 sentence, moved 2026-12-23.
+- Series 16: the D-196 front-page sentence and the D-195 block, moved 2026-12-24.
 
 ## Files (in reading order)
 
@@ -59,6 +60,7 @@ How to use it: find the topic below, open that one file, read it, take notes, dr
 | `13-front-page-2026-12-16-17.md` | 577 | # Front page entries moved on 2026-12-19 (word... | ...(D-191, decision note 0033; design only). |
 | `14-front-page-2026-12-17.md` | 422 | # Front page entries moved on 2026-12-21 (word... | ...T-013 to T-019 wait on the board). |
 | `15-front-page-2026-12-19.md` | 1068 | # Front page entries moved on 2026-12-23 (word... | ...he source-code list, the invisible mark. |
+| `16-front-page-2026-12-23.md` | 949 | # Front page entries moved on 2026-12-24 (wo... | ...cards T-026 to T-030 wait on the board). |
 
 ## Where a known gap is
 

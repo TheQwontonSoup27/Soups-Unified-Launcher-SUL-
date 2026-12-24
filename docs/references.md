@@ -668,6 +668,14 @@ Read on 2026-12-09 through the fetch tool (a short answer written by a small sum
 | https://arxiv.org/html/2504.19277v1 | A paper on small language models for function calling | Listed, not read | Named by a search; not opened. |
 | https://arxiv.org/pdf/2511.22138v1 | A paper on small language models for agent tasks on edge devices | Listed, not read | Named by a search; not opened. |
 
+## 14. The link the owner sent on 2026-12-24 (decision 0038, D-197)
+
+The owner added one project to his standing request on 2026-12-24 and asked for it to be added and for ways to use it to be backlogged. It was cloned read-only (its whole history, 11 commits; nothing was built or run). Its README also names a llama.cpp fork it compares against, its own website and two model pages; those were not opened and no address for them is recorded here.
+
+| Address | What it is | Status | What it says, and what SUL may do with it |
+|---|---|---|---|
+| https://github.com/marcin-titkin/lutcore | lutcore, a C++20 engine that runs two ternary mixture-of-experts models on the processor alone | Read 2026-12-24 at commit 9407cd185: README, the opening of the measurement ledger (RESULTS), the quick-start, the benchmark README, the Makefile, the CI file, the licence header, the file list and the GGUF loader's limits. **Not read:** the SIMD kernel source, the website, the model weights or their licences. **Not built, not run:** every speed below is the author's | Licence **GNU AGPL-3.0-or-later**, so strong copyleft (D-174): a trial or scratch build on his own PC, yes; copied, linked or shipped in SUL, no unless the owner records a compatible licence choice; the author also offers commercial licensing on request through a GitHub issue. Runs only `Ternary-Nemotron-3.5-Lightning-30B-A3B-GGUF` (8.81 GiB, about 30 B parameters with about 3 B active) and `maple-preview` (5.49 GiB, 20.2 B with about 0.87 B active); needs x86-64 with AVX2 and F16C; Linux-only code (memory mapping, huge-page and OpenMP calls); command line only, no server. Author's figures on one Intel N100 mini PC with single-channel memory: 15.39 tokens a second sustained against 4.96 for llama.cpp on the same file (best run 20.20), and 63.87 against 31.28 for a llama.cpp fork on Maple; output checks on 64 tokens per domain, which the author calls a small sample. Eleven commits on 2026-12-23 and -24, tags v0.1.0 and v0.2.0. The weights' licences are the upstream ones and were not read. Backlog: decision 0038. |
+
 ## How to add a link
 
 Put it in the section it belongs to with its status. If it was not opened, say so. The test in `crates/sul-core/tests/references.rs` reads the Markdown
