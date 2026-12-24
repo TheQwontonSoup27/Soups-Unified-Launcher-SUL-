@@ -20,6 +20,7 @@ How to use it: find the topic below, open that one file, read it, take notes, dr
 - Series 12: older front-page blocks (D-189, D-190), moved on 2026-12-17.
 - Series 13: older front-page blocks (D-191, D-192), moved on 2026-12-19.
 - Series 14: an older front-page block (D-193), moved on 2026-12-21.
+- Series 15: an older front-page block (D-194) and the end of the D-195 sentence, moved on 2026-12-23.
 
 ## Files (in reading order)
 
@@ -57,6 +58,7 @@ How to use it: find the topic below, open that one file, read it, take notes, dr
 | `12-front-page-2026-12-15-16.md` | 720 | # Front page entries moved on 2026-12-17 (word... | ...no recording yet). |
 | `13-front-page-2026-12-16-17.md` | 577 | # Front page entries moved on 2026-12-19 (word... | ...(D-191, decision note 0033; design only). |
 | `14-front-page-2026-12-17.md` | 422 | # Front page entries moved on 2026-12-21 (word... | ...T-013 to T-019 wait on the board). |
+| `15-front-page-2026-12-19.md` | 1068 | # Front page entries moved on 2026-12-23 (word... | ...he source-code list, the invisible mark. |
 
 ## Where a known gap is
 
