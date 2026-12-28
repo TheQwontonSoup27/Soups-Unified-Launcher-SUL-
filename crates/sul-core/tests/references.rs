@@ -242,12 +242,12 @@ fn every_owner_link_row_has_a_plain_description_of_what_it_is_and_does() {
             .lines()
             .find(|l| l.starts_with('|') && l.contains(link))
             .unwrap_or_else(|| panic!("{link} has no table row in the shared list"));
-        // | Link | tagline | What it is and does | Licence | Status | Notes for SUL |
+        // | Link | tagline | What it is and does | Could be used for | Licence | Status | Notes for SUL |
         let cells: Vec<&str> = line.split('|').map(str::trim).collect();
         assert_eq!(
             cells.len(),
-            8,
-            "{link}: the row must have the six columns of its table: {line}"
+            9,
+            "{link}: the row must have the seven columns of its table: {line}"
         );
         assert!(
             cells[3].chars().count() >= 60,
