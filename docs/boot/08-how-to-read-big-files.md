@@ -23,7 +23,7 @@
 
 **`SUL-BRIEF.md` (about 50,000 characters).** Repo map, identity, release ladder, hardware envelope. Read the heading list, then one section.
 
-**Other big files. Search only, never read whole.** `docs/references.md` (links with a verdict each; section 12 holds the 298 links of 2026-12-08), `docs/capability-matrix/README.md`, `docs/investigations/*.md` (card 09 lists them with sizes).
+**Other big files. Search only, never read whole.** the shared `REFERENCES.md` (links with a verdict each; section 12 holds the 298 links of 2026-12-08; `docs/references.md` says where it is), `docs/capability-matrix/README.md`, `docs/investigations/*.md` (card 09 lists them with sizes).
 
 **The session log.** `docs/SESSION_STATE.md` is the short front page. History is in `docs/session-log/`, in files of about 7,500 characters or less (read them in windows, never whole), with an index in `docs/session-log/README.md`.
 

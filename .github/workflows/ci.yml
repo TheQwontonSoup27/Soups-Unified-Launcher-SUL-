@@ -62,6 +62,15 @@ jobs:
           cargo clippy -p sul-core -p sul-launcher -p sul-builds -p sul-mod -p sul-app --all-targets --message-format=short -- -D warnings 2>&1 | Tee-Object -FilePath clippy.log
           $code = $LASTEXITCODE
           if ($code -ne 0) { ./.github/scripts/surface-failure.ps1 clippy.log; exit $code }
+      # The link check reads the list shared by the owner's projects (D-199). If it cannot be fetched, that check is
+      # skipped and the warning says so.
+      - name: shared link list
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          git clone --depth 1 https://github.com/TheQwontonSoup27/AI-Information-Handoff-Repository ../AI-Information-Handoff-Repository
+          if ($LASTEXITCODE -ne 0) { Write-Output '::warning::The shared link list could not be fetched, so the link check was skipped.' }
+          exit 0
       - name: tests
         shell: pwsh
         run: |

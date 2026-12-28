@@ -1,12 +1,18 @@
-//! `docs/references.md` is the one list of links and named sources. These tests keep it complete.
+//! `REFERENCES.md` in the repository the owner's projects share is the one list of links and named sources (D-199). These
+//! tests keep it complete for this repository, which keeps no copy.
 //!
 //! They read the repository's Markdown documents as text. A document that carries a web address which the list does not
 //! contain fails the test, so whoever writes the link has to say what it is and whether anyone opened it. They do not
 //! check that an address still works (nothing here reaches the network), and they cannot see a link that was never written
-//! down.
+//! down. The list is read from a clone of the shared repository beside this one; without it the tests that need it are
+//! skipped and say so.
 
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
+
+/// The repository that holds the shared list.
+const SHARED_REPOSITORY: &str = "AI-Information-Handoff-Repository";
 
 /// The links the owner sent (eight on 2026-11-05, ten on 2026-11-09, one on 2026-11-24). Each must stay in the list with
 /// its status and a plain description of what it is and does.
@@ -47,9 +53,31 @@ fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..")
 }
 
-fn references() -> String {
-    fs::read_to_string(repo().join("docs").join("references.md"))
-        .expect("docs/references.md exists")
+/// The shared list, from a clone beside this repository. The folder name is matched without case: some clones are lowercase.
+fn shared_list() -> Option<String> {
+    let clone = fs::read_dir(repo().join(".."))
+        .ok()?
+        .flatten()
+        .find(|entry| {
+            entry
+                .file_name()
+                .to_string_lossy()
+                .eq_ignore_ascii_case(SHARED_REPOSITORY)
+        })?;
+    fs::read_to_string(clone.path().join("REFERENCES.md")).ok()
+}
+
+/// The shared list for `test`, or a visible note that the test did not run. The note is written straight to standard
+/// error because the test harness hides what a passing test prints with `eprintln!`.
+fn references(test: &str) -> Option<String> {
+    let list = shared_list();
+    if list.is_none() {
+        let _ = writeln!(
+            std::io::stderr(),
+            "SKIPPED {test}: clone {SHARED_REPOSITORY} beside this repository to run it"
+        );
+    }
+    list
 }
 
 fn markdown_files(dir: &Path, out: &mut Vec<PathBuf>) {
@@ -157,7 +185,9 @@ fn the_scan_reaches_the_documents_it_is_meant_to() {
 
 #[test]
 fn every_web_address_in_the_documents_is_in_the_list() {
-    let list = references();
+    let Some(list) = references("every_web_address_in_the_documents_is_in_the_list") else {
+        return;
+    };
     let mut missing = Vec::new();
     for file in documents() {
         if file.ends_with("references.md") {
@@ -176,19 +206,21 @@ fn every_web_address_in_the_documents_is_in_the_list() {
     }
     assert!(
         missing.is_empty(),
-        "add these to docs/references.md with their status:\n{}",
+        "add these to REFERENCES.md in the shared repository with their status:\n{}",
         missing.join("\n")
     );
 }
 
 #[test]
 fn the_owner_links_are_listed_with_a_status_and_none_is_called_investigated() {
-    let list = references();
+    let Some(list) = references("the_owner_links_are_listed_with_a_status") else {
+        return;
+    };
     for link in OWNER_LINKS {
         let line = list
             .lines()
             .find(|l| l.contains(link))
-            .unwrap_or_else(|| panic!("{link} is missing from docs/references.md"));
+            .unwrap_or_else(|| panic!("{link} is missing from the shared list"));
         assert!(
             line.contains("Not investigated") || line.contains("Front page only"),
             "{link} needs its status on its row: {line}"
@@ -202,12 +234,14 @@ fn the_owner_links_are_listed_with_a_status_and_none_is_called_investigated() {
 
 #[test]
 fn every_owner_link_row_has_a_plain_description_of_what_it_is_and_does() {
-    let list = references();
+    let Some(list) = references("every_owner_link_row_has_a_plain_description") else {
+        return;
+    };
     for link in OWNER_LINKS {
         let line = list
             .lines()
             .find(|l| l.starts_with('|') && l.contains(link))
-            .unwrap_or_else(|| panic!("{link} has no table row in docs/references.md"));
+            .unwrap_or_else(|| panic!("{link} has no table row in the shared list"));
         // | Link | tagline | What it is and does | Licence | Status | Notes for SUL |
         let cells: Vec<&str> = line.split('|').map(str::trim).collect();
         assert_eq!(
@@ -224,7 +258,9 @@ fn every_owner_link_row_has_a_plain_description_of_what_it_is_and_does() {
 
 #[test]
 fn the_list_says_what_its_status_words_mean_and_that_no_code_is_copied() {
-    let list = references();
+    let Some(list) = references("the_list_says_what_its_status_words_mean") else {
+        return;
+    };
     for needle in [
         "Status words",
         "Not investigated",
@@ -234,7 +270,21 @@ fn the_list_says_what_its_status_words_mean_and_that_no_code_is_copied() {
     ] {
         assert!(
             list.contains(needle),
-            "docs/references.md lost its explanation: {needle}"
+            "the shared list lost its explanation: {needle}"
         );
     }
+}
+
+#[test]
+fn this_repository_keeps_no_second_copy_of_the_list() {
+    let pointer = fs::read_to_string(repo().join("docs").join("references.md"))
+        .expect("docs/references.md points to the shared list");
+    assert!(
+        pointer.contains(SHARED_REPOSITORY),
+        "docs/references.md must name the shared repository (D-199)"
+    );
+    assert!(
+        addresses(&pointer).len() <= 1 && !pointer.lines().any(|l| l.starts_with('|')),
+        "docs/references.md is only a pointer (D-199): add links to REFERENCES.md in the shared repository"
+    );
 }

@@ -14,7 +14,7 @@ Sizes are in characters on 2026-12-13 (tokens are roughly characters divided by 
 | `SUL-ARCHITECTURE.md` | 1,121,833 | The whole plan. NEVER whole: Chapter Index at lines 1 to 26, then one section. |
 | `SUL-DECISIONS.md` | 253,053 | Append-only decision log. Find by line (card 10a), read one entry. |
 | `docs/SESSION_STATE.md` | 4,559 | Front page of the log (5,000 or less). Read whole once at the start. |
-| `docs/references.md` | 181,425 | Every link with a verdict. Search only. |
+| `docs/references.md` | 734 | Pointer to the shared link list (`REFERENCES.md`, another repository). Search that one. |
 | `docs/capability-matrix/README.md` | 48,127 | What is labelled how, with evidence. Search only. |
 | `docs/SETUP-WINDOWS.md` | 1,257 | Windows setup steps for the rig. |
 | `SUL-LEDGER/baselines.md` | 32,978 | Ledger. Headings, then one entry. |

@@ -9,7 +9,7 @@ Written 2026-11-09 for a Claude with no memory of this project; trimmed 2026-11-
 3. This file.
 4. Only the parts of the spec the task needs. `CLAUDE.md` forbids loading `SUL-ARCHITECTURE.md`, `SUL-DECISIONS.md` or the `SUL-LEDGER/` files whole: use the Chapter Index and `grep -n`.
 
-Do not read these in full unless the task needs them (they are large and the owner is watching token use): `SUL-ARCHITECTURE.md` (1 MB), `SUL-DECISIONS.md` (125 KB), `docs/capability-matrix/README.md` (29 KB), `docs/references.md` (26 KB). Grep them. `docs/decisions/0001` to `0009` are the digest of why things are as they are.
+Do not read these in full unless the task needs them (they are large and the owner is watching token use): `SUL-ARCHITECTURE.md` (1 MB), `SUL-DECISIONS.md` (125 KB), `docs/capability-matrix/README.md` (29 KB), the shared link list `REFERENCES.md` (`docs/references.md` says where it is). Grep them. `docs/decisions/0001` to `0009` are the digest of why things are as they are.
 
 ## 1. The old build, in brief
 
@@ -17,7 +17,7 @@ Do not read these in full unless the task needs them (they are large and the own
 - It is being merged into the new design, not discarded: the new design wins where they disagree, and nothing goes into a `legacy/` folder. The decision is in `docs/SESSION_STATE.md`; the module-by-module plan is `docs/decisions/0009-sul-core-merge-map.md`.
 - **No adapter exists for any real game**, so Deploy, recipe runs and Play are refused for every real game. Everything was tested with made-up folders and fake launchers. Nothing was ever run in a real Tauri window, with a real game, or against a real disk. Windows CI runs the tests only; it does not open the app.
 - The last commit of the old build is `131ca0c`, in `main`'s history (it still has `PROJECT_SPEC.md`, `PROJECT_STATUS.md`, `ROADMAP.md` and the old `CLAUDE.md`; read one with `git show 131ca0c:PROJECT_SPEC.md`). The branch that held it was deleted by the owner on 2026-12-14 (D-184, D-185, D-187); `main` now holds the rebuild too. The point before the Step 1.5 consolidation is `9ece116`.
-- Where facts are recorded: `docs/decisions/` (calls and owner answers), `docs/capability-matrix/README.md` (what is labelled how, with evidence), `docs/investigations/` (Steam, audio modding, SteamCMD, Security and Trust), `docs/references.md` (links), `docs/design-references/` (the UI images).
+- Where facts are recorded: `docs/decisions/` (calls and owner answers), `docs/capability-matrix/README.md` (what is labelled how, with evidence), `docs/investigations/` (Steam, audio modding, SteamCMD, Security and Trust), `REFERENCES.md` in the shared repository (links; `docs/references.md` points to it), `docs/design-references/` (the UI images).
 
 ## 2. The owner, and working with them
 
@@ -64,7 +64,7 @@ Engineering rules are in `CLAUDE.md`. These came from the owner and are mostly r
 - **Deliberate-bug ("mutation") checks.** Apply one broken production line, run the tests, record CAUGHT or MISSED, and restore the file (`git checkout -- <file>`). A MISSED result means a test is added, then the check is repeated. Run them one at a time (they share files and the build directory), with a timeout, and in the background for anything past 10 minutes.
 - **Commands.** `cargo fmt --all --check`; `cargo clippy --workspace --all-targets --locked -- -D warnings` (and `-p sul-launcher --features steam`); `cargo test --workspace --locked`; `cargo xtask config-check`, `electron-audit`, `ac-regression`, `release-check --release R0`, `ipc-check`; in `ui`: `npx tsc --noEmit -p .`, `npm test`, `npm run build`.
 - **CI.** `.github/workflows/ci.yml` runs four Windows jobs on every push: `r0-substrate` (the new crates and the xtask gates), `core`, `ui` and `tauri-shell`. Raw run logs cannot be downloaded; the workflow writes the cause of a failure into job annotations (`.github/scripts/surface-failure.ps1`). Useful: `gh run list --branch <b>`, `gh run view <id> --json jobs`.
-- **References.** `docs/references.md` lists every link and named source with a short description and a status (all "Not investigated"). The owner said the links "will absolutely help". One entry (a gist about faking Discord quest progress) is kept only because they asked for every link; it is marked not usable because it would bypass a provider's rules. The owner is handling a separate `references` repository themselves.
+- **References.** `REFERENCES.md` in the shared repository (`docs/references.md` points to it, D-199) lists every link and named source with a short description and a status (all "Not investigated"). The owner said the links "will absolutely help". One entry (a gist about faking Discord quest progress) is kept only because they asked for every link; it is marked not usable because it would bypass a provider's rules.
 
 ## 5. Traps in this environment
 
