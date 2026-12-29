@@ -1,6 +1,6 @@
 name: Speed
-# Slower measurements that are not needed on every push: what SUL's window costs, and how fast files are copied. They inform and
-# never judge SUL. Started by hand (Actions, Speed, Run workflow), or by a push that changes the measuring tools themselves.
+# Slower measurements that are not needed on every push: what SUL's window costs, how fast files are copied and what warming a
+# game up saves. They inform and never judge SUL. Started by hand (Actions, Speed, Run workflow), or by a push that changes the measuring tools themselves.
 on:
   workflow_dispatch:
   push:
@@ -10,6 +10,7 @@ on:
       - .github/scripts/window-cost.ps1
       - src-tauri/examples/window_cost.rs
       - crates/sul-core/examples/copy_speed.rs
+      - crates/sul-core/examples/warm_up.rs
 
 permissions:
   contents: read
@@ -51,7 +52,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: cargo build --profile try -p sul-core --example copy_speed --locked
+      - run: cargo build --profile try -p sul-core --example copy_speed --example warm_up --locked
       - name: how fast files are copied
         shell: pwsh
         timeout-minutes: 10
@@ -61,4 +62,15 @@ jobs:
           $code = $LASTEXITCODE
           $said | Write-Host
           Write-Host "::notice title=How fast files are copied::$($said -join '%0A')"
+          exit $code
+      # GitHub's computer has no games. The folder of the Rust compiler looks like one: many small files and a few big ones.
+      - name: what warming a game up saves
+        shell: pwsh
+        timeout-minutes: 10
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $said = @(target\try\examples\warm_up.exe "$env:USERPROFILE\.rustup\toolchains" 2>&1 | ForEach-Object { "$_" })
+          $code = $LASTEXITCODE
+          $said | Write-Host
+          Write-Host "::notice title=What warming a game up saves::$($said -join '%0A')"
           exit $code
