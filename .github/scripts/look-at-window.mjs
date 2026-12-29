@@ -9,13 +9,14 @@
 const port = process.argv[2];
 
 async function pageOfSul() {
+  let said;
   for (let i = 0; i < 120; i++) {
-    const pages = await fetch(`http://127.0.0.1:${port}/json/list`).then((r) => r.json()).catch(() => []);
-    const page = pages.find((p) => p.type === "page" && p.url.includes("tauri.localhost"));
+    said = await fetch(`http://127.0.0.1:${port}/json/list`).then((r) => r.json()).catch((e) => String(e.cause ?? e));
+    const page = Array.isArray(said) && said.find((p) => p.type === "page" && p.url.includes("tauri.localhost"));
     if (page) return page.webSocketDebuggerUrl;
     await sleep(500);
   }
-  throw new Error("SUL's page did not appear on the debugging port");
+  throw new Error(`SUL's page did not appear on the debugging port, which says: ${JSON.stringify(said)}`);
 }
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
