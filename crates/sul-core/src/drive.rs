@@ -210,7 +210,7 @@ mod windows_impl {
                 std::ptr::null_mut(),
             )
         };
-        (ok != 0 && returned as usize >= std::mem::offset_of!(Answer, incurs_seek_penalty) + 1)
+        (ok != 0 && returned as usize > std::mem::offset_of!(Answer, incurs_seek_penalty))
             .then_some(answer.incurs_seek_penalty != 0)
     }
 }

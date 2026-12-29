@@ -1,7 +1,8 @@
 # Starts the built app on GitHub's Windows machine and checks that a person would see SUL:
 #   1. a window with SUL's title appears;
 #   2. the interface loaded and reached the Rust side (`app_info` writes one line to the log when the page asks for it);
-#   3. the window closes when asked, and the program ends without an error.
+#   3. opened a second time while minimised, the second SUL ends at once and the first one's window comes back;
+#   4. the window closes when asked, and the program ends without an error.
 # It also measures, and says in the same notice: how long until the interface was connected, and how much memory SUL and its page
 # engine hold when open and 15 seconds after being minimised. A measurement never fails the check: the machine is shared and slow.
 # It runs in portable mode in a temporary folder, so it reads and writes no one's settings. It scans no games.
@@ -39,7 +40,7 @@ function Get-Memory {
     foreach ($p in Get-Process -Id $tree -ErrorAction SilentlyContinue) { $held += $p.WorkingSet64; $own += $p.PrivateMemorySize64 }
     '{0:N0} / {1:N0} MB in {2} processes' -f ($held / 1MB), ($own / 1MB), $tree.Count
 }
-Add-Type -Namespace Sul -Name Window -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindowAsync(System.IntPtr window, int how);'
+Add-Type -Namespace Sul -Name Window -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindowAsync(System.IntPtr window, int how); [DllImport("user32.dll")] public static extern bool IsIconic(System.IntPtr window);'
 
 $title = ''
 $loaded = $false
@@ -68,8 +69,15 @@ $window = $app.MainWindowHandle
 $null = [Sul.Window]::ShowWindowAsync($window, 6)   # minimise
 Start-Sleep -Seconds 15
 $small = Get-Memory
-$null = [Sul.Window]::ShowWindowAsync($window, 9)   # restore
-Start-Sleep -Seconds 2
+if (-not [Sul.Window]::IsIconic($window)) { Fail 'the window did not become small when asked' }
+
+# A person who forgot that SUL is open starts it again.
+$again = Start-Process -FilePath $Exe -PassThru -RedirectStandardOutput (Join-Path $root 'again.txt') -RedirectStandardError (Join-Path $root 'again-err.txt')
+$null = $again.Handle
+if (-not $again.WaitForExit(20000)) { $again.Kill(); Fail 'a second SUL kept running beside the first one' }
+if ($again.ExitCode -ne 0) { Fail "the second SUL ended with code $($again.ExitCode)" }
+Start-Sleep -Seconds 3
+if ([Sul.Window]::IsIconic($window)) { Fail 'opening SUL again did not bring its window back' }
 $app.Refresh()
 if ($app.HasExited) { Fail "it ended by itself after being minimised, with code $($app.ExitCode)" }
 if (-not $app.Responding) { Fail 'the window is not responding after being minimised and restored' }
@@ -77,4 +85,4 @@ if (-not $app.Responding) { Fail 'the window is not responding after being minim
 if (-not $app.CloseMainWindow()) { Fail 'the window did not take the request to close' }
 if (-not $app.WaitForExit(30000)) { Fail 'it was still running 30 seconds after it was asked to close' }
 if ($app.ExitCode -ne 0) { Fail "it closed with code $($app.ExitCode)" }
-Write-Host "::notice::SUL opened its window, the interface loaded, and it closed cleanly. Interface connected after $('{0:N1}' -f $ready) s. Memory held / own: open $open; minimised $small."
+Write-Host "::notice::SUL opened its window, the interface loaded, and it closed cleanly. Opened a second time, it showed the same window. Interface connected after $('{0:N1}' -f $ready) s. Memory held / own: open $open; minimised $small."

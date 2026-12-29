@@ -47,6 +47,13 @@ jobs:
           cargo test -p sul-ipc-types -p sul-ring -p sul-wire -p sul-trust -p sul-quarantine -p sul-metrics -p sul-watchdog -p sul-crash -p sul-compat -p sul-toggle -p sul-ipc -p sul-clip -p sul-clip-fs -p sul-overlay -p sul-voice -p sul-post -p sul-stats -p sul-govern -p sul-pack -p sul-save -p xtask 2>&1 | Tee-Object -FilePath test.log
           $code = $LASTEXITCODE
           if ($code -ne 0) { ./.github/scripts/surface-failure.ps1 test.log; exit $code }
+      # How fast SUL checks a folder of files on this machine, and what Windows says its drive is. It informs; it never fails.
+      - name: file check speed
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          $said = cargo run -q -p sul-trust --example verify_speed -- target\debug\deps
+          Write-Host "::notice title=File check speed::$($said -join '%0A')"
       - name: xtask gates
         shell: pwsh
         run: |

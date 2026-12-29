@@ -242,6 +242,38 @@ describe("the background layer", () => {
     unmount();
   });
 
+  test("a moving background stops while SUL is hidden and carries on when it is back", async () => {
+    const urls = stubObjectUrls();
+    undo.push(() => urls.restore());
+    const calls: string[] = [];
+    const proto = HTMLMediaElement.prototype;
+    const original = { play: proto.play, pause: proto.pause };
+    proto.play = async () => void calls.push("play");
+    proto.pause = () => void calls.push("pause");
+    undo.push(() => Object.assign(proto, original));
+    let hidden = false;
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden });
+    undo.push(() => void delete (document as { hidden?: boolean }).hidden);
+    const hide = (now: boolean) => {
+      hidden = now;
+      document.dispatchEvent(new Event("visibilitychange"));
+    };
+
+    localStorage.setItem(KEY, JSON.stringify({ mode: "custom", galleryId: "", overlay: 0.3 }));
+    await saveCustomBg({ blob: new NodeFile(["x"], "v.webm", { type: "video/webm" }) as unknown as Blob, type: "video/webm", name: "v.webm" });
+    const { host, unmount } = await layer();
+    await waitFor(() => host.querySelector("video") !== null, "the stored video to be read and shown");
+    calls.length = 0;
+
+    hide(true);
+    assert.deepEqual(calls, ["pause"]);
+    hide(false);
+    assert.deepEqual(calls, ["pause", "play"]);
+    unmount();
+    hide(true);
+    assert.deepEqual(calls, ["pause", "play"], "a background that is gone is left alone");
+  });
+
   test("a stored picture is shown as an image; a stored video plays muted and looped", async () => {
     const urls = stubObjectUrls();
     undo.push(() => urls.restore());

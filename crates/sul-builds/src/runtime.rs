@@ -411,8 +411,10 @@ impl RuntimeManager {
             let Some(mut a) = self.active.remove(&game) else {
                 continue;
             };
-            let ended = now_unix();
-            let seconds = ended.saturating_sub(a.record.started_unix);
+            // The program's own end; the time of this question only when that is not known. Never before the start.
+            let ended = a.child.ended_unix().unwrap_or_else(now_unix);
+            let ended = ended.max(a.record.started_unix);
+            let seconds = ended - a.record.started_unix;
             let explanation = (!exit.success).then(|| explain_exit(&exit, seconds));
 
             if let Some(c) = a.child.captured() {
@@ -938,6 +940,56 @@ mod tests {
         assert!(text.contains("launch.started") && text.contains("launch.exited"));
         assert!(text.contains("argument_count"));
         assert!(!text.contains("--list"));
+    }
+
+    /// A program that closed at `ended`, however late SUL asks.
+    struct ClosedAt(Option<u64>);
+    impl ProcessLauncher for ClosedAt {
+        fn start(&self, _: &ProcessSpec) -> Result<Box<dyn Child>> {
+            Ok(Box::new(ClosedAt(self.0)))
+        }
+    }
+    impl Child for ClosedAt {
+        fn pid(&self) -> u32 {
+            7
+        }
+        fn poll(&mut self) -> Result<Option<ExitInfo>> {
+            Ok(Some(ExitInfo {
+                code: Some(0),
+                success: true,
+            }))
+        }
+        fn ended_unix(&self) -> Option<u64> {
+            self.0
+        }
+        fn captured(&self) -> Option<crate::process::Captured> {
+            None
+        }
+    }
+
+    #[test]
+    fn play_time_ends_when_the_game_closed_not_when_sul_asked() {
+        let now = now_unix();
+        // (what the program says, what the record must say)
+        for (says, want) in [
+            (Some(now + 7_200), now + 7_200),
+            // A clock that was set back must not make a session end before it began.
+            (Some(now - 7_200), now),
+            // Not known: the time of the question is all there is.
+            (None, now),
+        ] {
+            let mut r = rig();
+            r.mgr = RuntimeManager::new(
+                Box::new(ClosedAt(says)),
+                r.w.protected.clone(),
+                &r.w.base.join("logs"),
+            );
+            let started = r.launch(false).started_unix;
+            let done = r.mgr.refresh().unwrap();
+            let ended = done[0].ended_unix.unwrap();
+            assert!(ended >= started);
+            assert!(ended.abs_diff(want) <= 5, "{says:?}: {ended}, not {want}");
+        }
     }
 
     #[test]

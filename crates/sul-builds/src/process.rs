@@ -15,6 +15,8 @@
 //!   would change how Windows finds programs or where it keeps user data are refused.
 //! * **Output is opt-in and capped.** Unless asked, the program's output is discarded. When asked, at
 //!   most [`DEFAULT_CAPTURE_BYTES`] are kept in memory, to be redacted and written by the caller.
+//! * **The end is noted when it happens.** A sleeping thread waits for each program and keeps the time it closed, so play
+//!   time is right whenever SUL gets round to asking.
 //!
 //! What this does not do: sandbox the program. It runs with the owner's own permissions; SUL does not
 //! restrict what it can do, and nothing here is anti-cheat or access-control related.
@@ -28,6 +30,7 @@ use serde::Serialize;
 
 use crate::adapters::LaunchPlan;
 use sul_core::{Error, Result, error::io, safepath};
+use sul_trust::manifest::now_unix;
 
 pub const MAX_ARGS: usize = 64;
 pub const MAX_ARG_LEN: usize = 4096;
@@ -86,6 +89,11 @@ pub trait Child: Send {
     fn pid(&self) -> u32;
     /// `Ok(None)` while it is still running.
     fn poll(&mut self) -> Result<Option<ExitInfo>>;
+    /// When the program closed (Unix seconds), once it has and if that is known. `poll` may be called much later, for
+    /// example when the page that asks was not open, so the time of the question must never stand in for this.
+    fn ended_unix(&self) -> Option<u64> {
+        None
+    }
     /// What was captured so far, or `None` when output was not requested.
     fn captured(&self) -> Option<Captured>;
 }
@@ -218,9 +226,33 @@ struct Buffer {
     truncated: bool,
 }
 
+/// How a program ended, or why it could not be waited for, and when (Unix seconds).
+type End = (
+    std::result::Result<ExitInfo, (std::io::ErrorKind, String)>,
+    u64,
+);
+
 struct StdChild {
-    child: std::process::Child,
+    pid: u32,
+    end: Arc<Mutex<Option<End>>>,
     buffer: Option<Arc<Mutex<Buffer>>>,
+}
+
+/// Wait for `child` on a thread of its own, which sleeps until the program closes.
+fn watch(mut child: std::process::Child) -> Arc<Mutex<Option<End>>> {
+    let end = Arc::new(Mutex::new(None));
+    let slot = Arc::clone(&end);
+    std::thread::spawn(move || {
+        let how = child
+            .wait()
+            .map(|status| ExitInfo {
+                code: status.code(),
+                success: status.success(),
+            })
+            .map_err(|e| (e.kind(), e.to_string()));
+        *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some((how, now_unix()));
+    });
+    end
 }
 
 fn drain(mut pipe: impl Read + Send + 'static, buffer: Arc<Mutex<Buffer>>, cap: usize) {
@@ -269,27 +301,38 @@ impl ProcessLauncher for StdLauncher {
             }
             buf
         });
-        Ok(Box::new(StdChild { child, buffer }))
+        Ok(Box::new(StdChild {
+            pid: child.id(),
+            end: watch(child),
+            buffer,
+        }))
+    }
+}
+
+impl StdChild {
+    fn end(&self) -> Option<End> {
+        self.end.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 }
 
 impl Child for StdChild {
     fn pid(&self) -> u32 {
-        self.child.id()
+        self.pid
     }
 
     fn poll(&mut self) -> Result<Option<ExitInfo>> {
-        match self.child.try_wait() {
-            Ok(None) => Ok(None),
-            Ok(Some(status)) => Ok(Some(ExitInfo {
-                code: status.code(),
-                success: status.success(),
-            })),
-            Err(e) => Err(Error::Io {
+        match self.end() {
+            None => Ok(None),
+            Some((Ok(exit), _)) => Ok(Some(exit)),
+            Some((Err((kind, why)), _)) => Err(Error::Io {
                 path: PathBuf::from("<child process>"),
-                source: e,
+                source: std::io::Error::new(kind, why),
             }),
         }
+    }
+
+    fn ended_unix(&self) -> Option<u64> {
+        self.end().map(|(_, at)| at)
     }
 
     fn captured(&self) -> Option<Captured> {
@@ -518,6 +561,33 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
         assert!(text.contains(": test"), "captured: {text:?}");
+    }
+
+    #[test]
+    fn the_time_a_program_closed_is_its_own_not_the_time_of_the_question() {
+        let before = now_unix();
+        let (_dir, mut child) = copy_and_start(&["--list"], None);
+        assert!(child.pid() > 0);
+        // Nobody asks for a while, as when SUL shows another page.
+        std::thread::sleep(std::time::Duration::from_secs(5));
+        let asked = now_unix();
+        assert!(
+            child
+                .poll()
+                .unwrap()
+                .expect("listing tests is over by now")
+                .success
+        );
+        let ended = child
+            .ended_unix()
+            .expect("a program that closed has an end");
+        assert!(
+            before <= ended && ended <= asked - 2,
+            "started from {before}, ended {ended}, asked {asked}"
+        );
+        // The answer stays the same however often it is asked.
+        assert!(child.poll().unwrap().is_some());
+        assert_eq!(child.ended_unix(), Some(ended));
     }
 
     #[test]

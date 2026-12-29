@@ -435,7 +435,7 @@ impl ToolRunHandle {
             return Ok(None);
         };
         let mut rec = self.base.clone();
-        rec.finished_unix = now_unix();
+        rec.finished_unix = self.child.ended_unix().unwrap_or_else(now_unix);
         rec.exit_code = code;
         rec.success = success;
         let after = snapshot(&self.workspace);

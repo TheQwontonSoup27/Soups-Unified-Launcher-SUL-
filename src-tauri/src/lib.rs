@@ -4,6 +4,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 
 mod commands;
+mod one_window;
 
 use serde::Serialize;
 use sul_core::portability::{self, InstallMode};
@@ -180,11 +181,39 @@ fn handlers<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Sen
 pub fn run() {
     tracing_subscriber::fmt::init();
 
+    let root = app_root();
+    let mode = portability::detect_mode(&root);
+
+    // Before anything is opened: a second SUL for the same data folder shows the first one's window and stops.
+    #[cfg(windows)]
+    let bell = match one_window::claim((mode == InstallMode::Portable).then_some(root.as_path())) {
+        Ok(one_window::Claim::First(bell)) => Some(bell),
+        Ok(one_window::Claim::Second) => {
+            tracing::info!("SUL is already open; its window was asked to come to the front");
+            return;
+        }
+        Err(error) => {
+            // Better a SUL without this protection than no SUL.
+            tracing::warn!(%error, "cannot tell whether SUL is already open");
+            None
+        }
+    };
+
     tauri::Builder::default()
         .manage(DiscordState::default())
-        .setup(|app| {
-            let root = app_root();
-            let mode = portability::detect_mode(&root);
+        .setup(move |app| {
+            #[cfg(windows)]
+            if let Some(bell) = bell {
+                let app = app.handle().clone();
+                bell.listen(move || {
+                    tracing::info!("SUL was opened again: showing the window that is open");
+                    if let Some(window) = app.get_webview_window("main") {
+                        let _ = window.unminimize();
+                        let _ = window.show();
+                        let _ = window.set_focus();
+                    }
+                });
+            }
             let standard = app.path().app_data_dir()?;
             let dir = portability::data_dir(&root, mode, &standard);
             if let Err(error) = std::fs::create_dir_all(&dir) {
