@@ -598,7 +598,8 @@ mod tests {
             fs = fs
                 .file(below(r"D:\", &["Games", "Group", game, "game.exe"]), "")
                 .file(below(r"D:\Games", &["Group", game, "game.exe"]), "")
-                .file(below(r"D:\Games\Group", &[game, "game.exe"]), "");
+                .file(below(r"D:\Games\Group", &[game, "game.exe"]), "")
+                .file(below(&format!(r"D:\Games\Group\{game}"), &["game.exe"]), "");
         }
         let folders = chosen
             .iter()

@@ -581,7 +581,7 @@ mod tests {
         assert_eq!(service.scan_options(), ScanOptions::default());
         let added = service
             .add_folder(
-                &with_folders(&[r"D:\Games"]),
+                &with_folders(&[r"d:\Games"]),
                 "d:/Games/",
                 "Puzzle games",
                 true,
