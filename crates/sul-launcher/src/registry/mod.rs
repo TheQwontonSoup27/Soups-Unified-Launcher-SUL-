@@ -140,6 +140,42 @@ pub(crate) fn expand_env(value: &str) -> String {
     paths::expand_env_vars(value, |name| std::env::var(name).ok())
 }
 
+/// `"Foo.EXE"` -> `Some("Foo")`; the name of anything that is not a program -> `None`.
+pub(crate) fn program_name(file: &str) -> Option<&str> {
+    let (name, ending) = file.rsplit_once('.')?;
+    ending.eq_ignore_ascii_case("exe").then_some(name)
+}
+
+/// How deep in its folder a game's program may be. Unreal games that start without a helper need all
+/// four: `Fortnite\FortniteGame\Binaries\Win64\*.exe`.
+const PROGRAM_DEPTH: usize = 4;
+
+/// Whether there is a program in `dir`, at most [`PROGRAM_DEPTH`] folders deep.
+///
+/// A folder that cannot be opened counts as a yes: a stray entry in the list is better than a game
+/// that vanishes from it. The search goes level by level, because most games keep the program near the
+/// top and are then settled after one or two folders.
+pub(crate) fn holds_a_program<F: FileSystem + ?Sized>(fs: &F, dir: &Path) -> bool {
+    let mut level = vec![dir.to_path_buf()];
+    for _ in 0..PROGRAM_DEPTH {
+        let mut deeper = Vec::new();
+        for folder in &level {
+            let Ok(entries) = fs.list_dir(folder) else {
+                return true;
+            };
+            for entry in entries {
+                if entry.is_dir {
+                    deeper.push(folder.join(&entry.name));
+                } else if program_name(&entry.name).is_some() {
+                    return true;
+                }
+            }
+        }
+        level = deeper;
+    }
+    false
+}
+
 /// One game per install folder and per id; the highest-precedence source wins.
 fn dedupe(mut games: Vec<InstalledGame>) -> Vec<InstalledGame> {
     games.sort_by_key(|g| g.source.precedence()); // stable: keeps discovery order within a source
@@ -246,6 +282,11 @@ where
         if !self.options.keep_missing {
             games.retain(|game| self.fs.is_dir(&game.install_dir));
         }
+        // An installer's entry can outlive its program. The drive search has looked for one already, and what Steam or GOG
+        // lists is a game even while it is still downloading.
+        games.retain(|game| {
+            game.source != GameSource::Registry || holds_a_program(&self.fs, &game.install_dir)
+        });
         games.sort_by_cached_key(|g| (g.name.to_lowercase(), g.id.clone()));
         Ok(games)
     }
@@ -336,6 +377,16 @@ mod tests {
                 ("InstallLocation", s(r"D:\Games\Gone")),
             ],
         );
+        // Its uninstaller left the folder behind, without a program in it.
+        add(
+            &mut reg,
+            View::Registry64,
+            "LeftoverGame",
+            &[
+                ("DisplayName", s("Leftover Game")),
+                ("InstallLocation", s(r"D:\Games\Leftover")),
+            ],
+        );
         add(
             &mut reg,
             View::Registry64,
@@ -376,12 +427,16 @@ mod tests {
             .dir(apps1.join("common").join("Half-Life 2"))
             .dir(apps2.join("common").join("Elite Dangerous"))
             // Registry-supplied folders exist as plain strings...
-            .dir(PathBuf::from(r"D:\Games\Foo"))
+            .file(PathBuf::from(r"D:\Games\Foo").join("foo.exe"), "")
+            .file(PathBuf::from(r"D:\Games\Leftover").join("log.xml"), "")
             .dir(PathBuf::from(r"E:\GOG Games\The Witcher 3"))
-            .dir(PathBuf::from(r"C:\Program Files\SomeEditor"))
+            .file(
+                PathBuf::from(r"C:\Program Files\SomeEditor").join("e.exe"),
+                "",
+            )
             // ...and the drive-probe view of D:\Games built with join.
-            .dir(drive_d.join("Games").join("Foo"))
-            .dir(drive_d.join("Games").join("Bar"))
+            .file(drive_d.join("Games").join("Foo").join("foo.exe"), "")
+            .file(drive_d.join("Games").join("Bar").join("bar.exe"), "")
             .dir(drive_c.join("Windows"));
 
         (reg, fs, StaticDrives(vec![drive_c, drive_d]))
@@ -450,6 +505,15 @@ mod tests {
             ..Default::default()
         });
         assert!(names(&kept).contains(&"Gone Game"));
+    }
+
+    #[test]
+    fn an_installers_entry_goes_when_its_program_is_gone_but_a_stores_entry_stays() {
+        let games = scan_with(ScanOptions::default());
+        assert!(!names(&games).contains(&"Leftover Game"));
+        // No program in these two folders either, but Steam and GOG say the game is there: it may still be downloading.
+        assert!(names(&games).contains(&"Elite Dangerous"));
+        assert!(names(&games).contains(&"The Witcher 3"));
     }
 
     #[test]

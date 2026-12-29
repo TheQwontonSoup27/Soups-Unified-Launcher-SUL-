@@ -2,13 +2,14 @@
 //!
 //! Games that never registered anywhere (portable copies, manual installs) usually
 //! sit in a "Games"-style folder on some drive. For every fixed drive we look inside
-//! a short list of conventional library folders and report each subfolder.
+//! a short list of conventional library folders and report each subfolder that has a
+//! program in it.
 
 use std::path::PathBuf;
 
 use super::paths::name_id;
-use super::{GameSource, InstalledGame, path_key};
-use crate::fsys::FileSystem;
+use super::{GameSource, InstalledGame, holds_a_program, path_key, program_name};
+use crate::fsys::{DirEntryInfo, FileSystem};
 
 /// Lists the drive roots to probe (for example `C:\`, `D:\`).
 pub trait DriveLister {
@@ -99,32 +100,86 @@ const IGNORED_FOLDERS: [&str; 7] = [
     "installer",
 ];
 
-pub(crate) fn probe<F: FileSystem + ?Sized>(fs: &F, roots: &[PathBuf]) -> Vec<InstalledGame> {
-    let mut games = Vec::new();
-    for root in roots {
-        for parts in LIBRARY_DIRS {
-            let mut library = root.clone();
-            library.extend(parts.iter());
+/// Another launcher's folder, or a collection: it has a `Games` folder of its own and no program beside it.
+fn is_a_library(inside: &[DirEntryInfo]) -> bool {
+    inside
+        .iter()
+        .any(|e| e.is_dir && e.name.eq_ignore_ascii_case("games"))
+        && !inside.iter().any(|e| program_name(&e.name).is_some())
+}
 
-            let Ok(entries) = fs.list_dir(&library) else {
+/// The name to show for the game in `folder`.
+///
+/// Some launchers put a number of their own behind the name: `Foo-1234`, with a folder or a program
+/// called `Foo` inside. That number is left out. "Cyberpunk-2077" has nothing called "Cyberpunk" inside,
+/// so it keeps its number, and a single digit is a sequel.
+fn shown_name<'a>(folder: &'a str, inside: &[DirEntryInfo]) -> &'a str {
+    let letters_and_digits = |text: &str| -> String {
+        text.chars()
+            .filter(|c| c.is_alphanumeric())
+            .flat_map(char::to_lowercase)
+            .collect()
+    };
+    let Some((name, number)) = folder.rsplit_once('-') else {
+        return folder;
+    };
+    let bare = letters_and_digits(name);
+    let has_that_name = |entry: &DirEntryInfo| {
+        let own = if entry.is_dir {
+            Some(entry.name.as_str())
+        } else {
+            program_name(&entry.name)
+        };
+        own.is_some_and(|own| letters_and_digits(own) == bare)
+    };
+    let was_added = number.len() > 1
+        && number.bytes().all(|b| b.is_ascii_digit())
+        && !bare.is_empty()
+        && inside.iter().any(has_that_name);
+    if was_added { name } else { folder }
+}
+
+pub(crate) fn probe<F: FileSystem + ?Sized>(fs: &F, roots: &[PathBuf]) -> Vec<InstalledGame> {
+    let mut libraries: Vec<PathBuf> = roots
+        .iter()
+        .flat_map(|root| {
+            LIBRARY_DIRS.iter().map(move |parts| {
+                let mut library = root.clone();
+                library.extend(parts.iter());
+                library
+            })
+        })
+        .collect();
+
+    let mut games = Vec::new();
+    while let Some(library) = libraries.pop() {
+        let Ok(entries) = fs.list_dir(&library) else {
+            continue;
+        };
+        for entry in entries.into_iter().filter(|e| e.is_dir) {
+            let lower = entry.name.to_ascii_lowercase();
+            if entry.name.starts_with(['.', '$']) || IGNORED_FOLDERS.contains(&lower.as_str()) {
                 continue;
-            };
-            for entry in entries.into_iter().filter(|e| e.is_dir) {
-                let lower = entry.name.to_ascii_lowercase();
-                if entry.name.starts_with(['.', '$']) || IGNORED_FOLDERS.contains(&lower.as_str()) {
-                    continue;
-                }
-                let install_dir = library.join(&entry.name);
-                games.push(InstalledGame {
-                    id: name_id("lib", &entry.name, &path_key(&install_dir)),
-                    name: entry.name,
-                    install_dir,
-                    source: GameSource::DriveScan,
-                    store_id: None,
-                    publisher: None,
-                    steam: None,
-                });
             }
+            let install_dir = library.join(&entry.name);
+            let inside = fs.list_dir(&install_dir).unwrap_or_default();
+            if is_a_library(&inside) {
+                libraries.push(install_dir.join("Games"));
+                continue;
+            }
+            if !holds_a_program(fs, &install_dir) {
+                continue;
+            }
+            games.push(InstalledGame {
+                // From the whole folder name, so the id of a game that is already listed stays the same.
+                id: name_id("lib", &entry.name, &path_key(&install_dir)),
+                name: shown_name(&entry.name, &inside).to_owned(),
+                install_dir,
+                source: GameSource::DriveScan,
+                store_id: None,
+                publisher: None,
+                steam: None,
+            });
         }
     }
     games
@@ -140,29 +195,125 @@ mod tests {
         PathBuf::from(format!("{letter}:\\"))
     }
 
+    /// A path below `D:\Games`.
+    fn games(parts: &[&str]) -> PathBuf {
+        let mut path = root('D').join("Games");
+        path.extend(parts);
+        path
+    }
+
+    /// What the search finds on D:, by name.
+    fn found(fs: &FakeFs) -> Vec<InstalledGame> {
+        let mut games = probe(fs, &[root('D')]);
+        games.sort_by(|a, b| a.name.cmp(&b.name));
+        games
+    }
+
+    fn names(games: &[InstalledGame]) -> Vec<&str> {
+        games.iter().map(|g| g.name.as_str()).collect()
+    }
+
     #[test]
     fn finds_game_folders_on_every_drive_and_skips_tooling() {
         let (c, d) = (root('C'), root('D'));
+        let epic = c.join("Program Files").join("Epic Games");
         let fs = FakeFs::new()
-            .dir(d.join("Games").join("Foo"))
-            .dir(d.join("Games").join("Bar Baz"))
-            .file(d.join("Games").join("readme.txt"), "not a folder")
-            .dir(d.join("Games").join("$RECYCLE.BIN"))
-            .dir(c.join("Program Files").join("Epic Games").join("Fortnite"))
-            .dir(c.join("Program Files").join("Epic Games").join("Launcher"))
+            .file(d.join("Games").join("Foo").join("foo.exe"), "")
+            .file(d.join("Games").join("Bar Baz").join("bar.exe"), "")
+            .file(d.join("Games").join("setup.exe"), "not a folder")
+            .file(d.join("Games").join("$RECYCLE.BIN").join("x.exe"), "")
+            .file(epic.join("Fortnite").join("fortnite.exe"), "")
+            .file(epic.join("Launcher").join("launcher.exe"), "")
             .dir(c.join("Windows"))
             .dir(c.join("Users"));
 
         let mut games = probe(&fs, &[c.clone(), d.clone()]);
         games.sort_by(|a, b| a.name.cmp(&b.name));
 
-        let names: Vec<_> = games.iter().map(|g| g.name.as_str()).collect();
-        assert_eq!(names, ["Bar Baz", "Foo", "Fortnite"]);
+        assert_eq!(names(&games), ["Bar Baz", "Foo", "Fortnite"]);
         assert_eq!(games[0].install_dir, d.join("Games").join("Bar Baz"));
         assert!(games.iter().all(|g| g.source == GameSource::DriveScan));
         for g in &games {
             validate_game_id(&g.id).unwrap();
         }
+    }
+
+    #[test]
+    fn a_folder_without_a_program_is_not_a_game() {
+        let fs = FakeFs::new()
+            .file(games(&["Direct", "Direct.EXE"]), "")
+            // An Unreal game that starts without a helper keeps its program this deep, as Fortnite does.
+            .file(
+                games(&["Deep", "Project", "Binaries", "Win64", "p.exe"]),
+                "",
+            )
+            .file(games(&["Too Deep", "a", "b", "c", "d", "tool.exe"]), "")
+            .file(games(&["Songs", "Pack", "track.ogg"]), "")
+            .file(games(&["Notes", "exe"]), "a file called exe is no program")
+            .dir(games(&["Empty"]));
+        assert_eq!(names(&found(&fs)), ["Deep", "Direct"]);
+    }
+
+    #[test]
+    fn a_folder_that_cannot_be_opened_stays_in_the_list() {
+        // SUL could not look, so it does not know. A game must not vanish because of that.
+        let fs = FakeFs::new()
+            .locked(games(&["Closed"]))
+            .locked(games(&["Closed Inside", "Content"]));
+        assert_eq!(names(&found(&fs)), ["Closed", "Closed Inside"]);
+    }
+
+    #[test]
+    fn a_number_added_by_a_launcher_is_not_part_of_the_name() {
+        let fs = FakeFs::new()
+            .file(games(&["Foo Quest-1234", "Foo Quest", "game.exe"]), "")
+            .file(games(&["Foo's Farm-87", "foos_farm.exe"]), "")
+            // These numbers belong to the name: nothing inside is called the same without them.
+            .file(games(&["Cyberpunk-2077", "bin", "x64", "c.exe"]), "")
+            .file(games(&["Football-2024", "Football 2024.exe"]), "")
+            .file(games(&["Foo-Deluxe", "Foo", "foo.exe"]), "")
+            // One digit is a sequel.
+            .file(games(&["Hallways-2", "Hallways", "h.exe"]), "")
+            // A name never ends up empty.
+            .file(games(&["-99", "_", "x.exe"]), "");
+        let found = found(&fs);
+        assert_eq!(
+            names(&found),
+            [
+                "-99",
+                "Cyberpunk-2077",
+                "Foo Quest",
+                "Foo's Farm",
+                "Foo-Deluxe",
+                "Football-2024",
+                "Hallways-2"
+            ]
+        );
+
+        // The id still comes from the whole folder name: a changed id would lose the ticks of a game that is already listed.
+        let quest = &found[2];
+        let folder = games(&["Foo Quest-1234"]);
+        assert_eq!(quest.install_dir, folder);
+        assert_eq!(
+            quest.id,
+            name_id("lib", "Foo Quest-1234", &path_key(&folder))
+        );
+    }
+
+    #[test]
+    fn a_folder_with_its_own_games_folder_is_searched_not_listed() {
+        let fs = FakeFs::new()
+            .file(games(&["Other Launcher", "Games", "Foo", "foo.exe"]), "")
+            .dir(games(&["Other Launcher", "Downloads"]))
+            // A game can have a folder called "games" too. It has its program beside it.
+            .file(games(&["Party Pack", "pack.exe"]), "")
+            .file(games(&["Party Pack", "games", "quiz", "quiz.exe"]), "");
+        let found = found(&fs);
+        assert_eq!(names(&found), ["Foo", "Party Pack"]);
+        assert_eq!(
+            found[0].install_dir,
+            games(&["Other Launcher", "Games", "Foo"])
+        );
     }
 
     #[test]

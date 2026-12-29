@@ -60,6 +60,7 @@ pub(crate) mod fake {
     pub struct FakeFs {
         files: BTreeMap<PathBuf, String>,
         dirs: BTreeSet<PathBuf>,
+        locked: BTreeSet<PathBuf>,
     }
 
     impl FakeFs {
@@ -70,6 +71,12 @@ pub(crate) mod fake {
         pub fn dir(mut self, path: impl AsRef<Path>) -> Self {
             self.add_dir(path.as_ref());
             self
+        }
+
+        /// A folder that is there but may not be opened.
+        pub fn locked(mut self, path: impl AsRef<Path>) -> Self {
+            self.locked.insert(path.as_ref().to_path_buf());
+            self.dir(path)
         }
 
         pub fn file(mut self, path: impl AsRef<Path>, contents: &str) -> Self {
@@ -105,6 +112,9 @@ pub(crate) mod fake {
         fn list_dir(&self, path: &Path) -> io::Result<Vec<DirEntryInfo>> {
             if !self.dirs.contains(path) {
                 return Err(io::Error::from(io::ErrorKind::NotFound));
+            }
+            if self.locked.contains(path) {
+                return Err(io::Error::from(io::ErrorKind::PermissionDenied));
             }
             let name_of = |p: &PathBuf| p.file_name().map(|n| n.to_string_lossy().into_owned());
             let mut out = Vec::new();
