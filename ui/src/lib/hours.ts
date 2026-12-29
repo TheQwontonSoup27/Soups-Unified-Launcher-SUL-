@@ -1,0 +1,170 @@
+import { invoke, isTauri } from "@tauri-apps/api/core";
+import { messageOf } from "./library";
+
+/** One game on the hours page. Mirrors `sul_launcher::hours` (serde), whose names a Rust test pins. Times are minutes. */
+export interface GameHours {
+  /** The game's id in the library, also when it is not installed. */
+  id: string;
+  /** Null when the library does not have it. */
+  name: string | null;
+  minutes: number;
+  /** In the two weeks before Steam wrote its file. */
+  two_weeks: number;
+  /** As far as SUL knows them: only since it counts. */
+  this_month: number;
+  this_year: number;
+  /** Like "2026-12-28". */
+  last_day: string;
+}
+
+export interface Month {
+  year: number;
+  /** 1 is January. */
+  month: number;
+  /** Null when SUL cannot know: it was not counting yet. */
+  minutes: number | null;
+}
+
+export interface HoursView {
+  /** Why there are no new numbers from Steam. What SUL knew before is still here. */
+  problem: string | null;
+  account: string | null;
+  /** The first day SUL counted. */
+  since: string | null;
+  games: GameHours[];
+  /** Twelve, this month last. */
+  months: Month[];
+  /** How many games for adults are left out. */
+  left_out: number;
+}
+
+export interface HoursApi {
+  /** Asking also writes today's totals down. */
+  view(utcOffsetMinutes: number): Promise<HoursView>;
+  /** Deletes everything SUL wrote down. */
+  forget(): Promise<void>;
+}
+
+/** The real backend, or null in a plain browser where there is none. */
+export function tauriHoursApi(): HoursApi | null {
+  if (!isTauri()) return null;
+  return {
+    view: (utcOffsetMinutes) => invoke<HoursView>("hours_view", { utcOffsetMinutes }),
+    forget: () => invoke<void>("hours_forget"),
+  };
+}
+
+/** A wrong shape would otherwise crash the page. */
+function expectHours(v: unknown): HoursView {
+  const has = (o: unknown, names: string[]) => typeof o === "object" && o !== null && names.every((name) => name in o);
+  const isList = (list: unknown, names: string[]) => Array.isArray(list) && list.every((o) => has(o, names));
+  const view = v as HoursView;
+  if (!has(v, ["problem", "since", "left_out"]) || !isList(view.games, ["id", "minutes", "last_day"]) || !isList(view.months, ["year", "month", "minutes"]))
+    throw new Error("The app sent the hours in a shape this page does not understand, so they were not used.");
+  return view;
+}
+
+/** Rounded down, so it never says more than was played. */
+export function describeTime(minutes: number): string {
+  const hours = Math.floor(minutes / 60);
+  if (hours >= 10) return `${hours.toLocaleString()} h`;
+  const rest = minutes % 60;
+  return [hours > 0 && `${hours} h`, (rest > 0 || hours === 0) && `${rest} min`].filter(Boolean).join(" ");
+}
+
+/** A day like "2026-12-28", as this clock counts. */
+function dateOf(day: string): Date {
+  const [year, month, date] = day.split("-").map(Number);
+  return new Date(year!, month! - 1, date);
+}
+
+export const writeDate = (day: string): string => dateOf(day).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" });
+
+export function describeDay(day: string, now = new Date()): string {
+  const time = dateOf(day).getTime();
+  const daysAgo = (days: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - days).getTime();
+  return time === daysAgo(0) ? "today" : time === daysAgo(1) ? "yesterday" : writeDate(day);
+}
+
+export function writeMonth({ year, month }: Month, style: "long" | "short"): string {
+  return new Date(year, month - 1).toLocaleDateString([], style === "long" ? { month: "long", year: "numeric" } : { month: "short" });
+}
+
+export const nameOf = (game: GameHours): string => game.name ?? `Steam game ${game.id.replace(/^steam-/, "")}`;
+
+export type SortBy = "minutes" | "two_weeks" | "last_day";
+
+/** The largest first. Games that are the same there keep their order, which is the most played first. */
+export function sortGames(games: GameHours[], by: SortBy): GameHours[] {
+  return [...games].sort((a, b) => (a[by] < b[by] ? 1 : a[by] > b[by] ? -1 : 0));
+}
+
+export interface HoursState {
+  view: HoursView | null;
+  error: string | null;
+}
+
+/** Steam writes its file about every quarter of an hour, so asking more often tells little. */
+const STALE_MS = 30 * 60_000;
+
+/** One for the whole app, so the hours are there at once on every page that shows them. */
+export class HoursController {
+  private state: HoursState = { view: null, error: null };
+  private readonly listeners = new Set<() => void>();
+  /** The last question. The next one waits for it. */
+  private asked: Promise<void> = Promise.resolve();
+  private askedAt: number | null = null;
+
+  /** `api` is null when there is no backend (a plain browser). */
+  constructor(
+    private readonly api: HoursApi | null,
+    private readonly clock: () => number = Date.now,
+  ) {}
+
+  get hasBackend(): boolean {
+    return this.api !== null;
+  }
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  };
+
+  getSnapshot = (): HoursState => this.state;
+
+  load = (): Promise<void> => this.ask(async (api) => this.look(api));
+
+  /** Ask again when the last answer is old. */
+  freshen = async (): Promise<void> => {
+    if (this.askedAt !== null && this.clock() - this.askedAt >= STALE_MS) await this.load();
+  };
+
+  forget = (): Promise<void> =>
+    this.ask(async (api) => {
+      await api.forget();
+      await this.look(api);
+    });
+
+  private async look(api: HoursApi): Promise<void> {
+    this.askedAt = this.clock();
+    const view = expectHours(await api.view(-new Date().getTimezoneOffset() + 0));
+    this.set({ view, error: null });
+  }
+
+  private ask(question: (api: HoursApi) => Promise<void>): Promise<void> {
+    this.asked = this.asked.then(async () => {
+      if (this.api === null) return;
+      try {
+        await question(this.api);
+      } catch (e) {
+        this.set({ error: messageOf(e) });
+      }
+    });
+    return this.asked;
+  }
+
+  private set(change: Partial<HoursState>): void {
+    this.state = { ...this.state, ...change };
+    for (const listener of this.listeners) listener();
+  }
+}

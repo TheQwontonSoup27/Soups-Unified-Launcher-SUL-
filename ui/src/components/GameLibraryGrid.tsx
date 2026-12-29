@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { CompatibilityMatrixOverlay } from "./CompatibilityMatrixOverlay";
 import { StatusBadge } from "./StatusBadge";
 import { WarmUp } from "./WarmUp";
+import { describeDay, describeTime, type GameHours } from "../lib/hours";
 import { kindOf } from "../lib/kinds";
 import {
   pendingKey,
@@ -29,24 +30,26 @@ export interface GameLibraryGridProps {
   catalogue?: CardCatalogue;
   /** Absent when there is no backend for it. */
   warm?: { controller: WarmController; state: WarmState };
+  /** How long the games were played, by their id. */
+  hours?: Map<string, GameHours>;
 }
 
 /**
  * The scanned games side by side. Each card has a Play button (Steam games only for now), a Warm up button when the game is on
  * a drive that is slow enough for that to help, and a Compatibility button that opens the game's matrix inside the card.
  */
-export function GameLibraryGrid({ state, actions, catalogue, warm }: GameLibraryGridProps) {
+export function GameLibraryGrid({ state, actions, catalogue, warm, hours }: GameLibraryGridProps) {
   if (state.games.length === 0) return null;
   return (
     <section className="game-library-grid" aria-label="Your games">
       {state.games.map((game) => (
-        <GameCard key={game.id} game={game} state={state} actions={actions} catalogue={catalogue} warm={warm} />
+        <GameCard key={game.id} game={game} state={state} actions={actions} catalogue={catalogue} warm={warm} played={hours?.get(game.id)} />
       ))}
     </section>
   );
 }
 
-function GameCard({ game, state, actions, catalogue, warm }: { game: GameView } & GameLibraryGridProps) {
+function GameCard({ game, state, actions, catalogue, warm, played }: { game: GameView; played?: GameHours } & Omit<GameLibraryGridProps, "hours">) {
   const open = state.expanded[game.id] === true;
   const detailsOpen = catalogue !== undefined && catalogue.openId === game.id;
   const detailsId = `details-${game.id}`;
@@ -79,6 +82,11 @@ function GameCard({ game, state, actions, catalogue, warm }: { game: GameView } 
       <p className="game-path muted" title={game.install_dir}>
         {game.install_dir}
       </p>
+      {played && (
+        <p className="game-hint muted">
+          {describeTime(played.minutes)} played · last played {describeDay(played.last_day)}
+        </p>
+      )}
 
       <div className="game-actions">
         <button

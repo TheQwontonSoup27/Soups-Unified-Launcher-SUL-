@@ -1,0 +1,237 @@
+import { absent, act, click, installTauri, mount, one, resetBrowser, settle, withText } from "./dom";
+import assert from "node:assert/strict";
+import { beforeEach, describe, test } from "node:test";
+import App from "../src/App";
+import { HoursController, type HoursView } from "../src/lib/hours";
+import type { GameView, LibraryApi } from "../src/lib/library";
+import GameLibrary from "../src/views/GameLibrary";
+import PlaytimeTracker from "../src/views/PlaytimeTracker";
+import { fakeCatalogue } from "./catalogue-fake";
+import { gogGame, steamGame } from "./fixtures";
+import { fakeHours, hoursView, months2026, played } from "./hours-fake";
+
+beforeEach(() => resetBrowser());
+
+const GAMES = [
+  played("steam-553850", 60_000, { name: "Helldivers 2", two_weeks: 95, last_day: "2026-12-28" }),
+  played("steam-480", 15_000, { last_day: "2024-05-01" }),
+  played("steam-9", 45, { name: "Beta", two_weeks: 45, last_day: "2026-12-29" }),
+];
+
+async function page(view: Partial<HoursView> = {}, fake = fakeHours(hoursView({ games: GAMES, ...view }))) {
+  const { host, unmount } = await mount(<PlaytimeTracker hours={new HoursController(fake.api)} />);
+  await settle();
+  return { host, unmount, fake };
+}
+
+const section = (host: HTMLElement, label: string) => one(host, `section[aria-label='${label}']`);
+const figures = (host: HTMLElement) => [...section(host, "Your hours").querySelectorAll("dl > div")].map((d) => [...d.children].map((c) => c.textContent).join(": "));
+const rows = (host: HTMLElement) => [...section(host, "Games").querySelectorAll("tbody tr")].map((tr) => [...tr.children].map((c) => c.textContent));
+const names = (host: HTMLElement) => rows(host).map((r) => r[0]);
+const share = (el: Element) => (el as HTMLElement).style.getPropertyValue("--share");
+
+describe("the page with the hours", () => {
+  test("it says how long everything was played, and each game, the most played first", async () => {
+    const { host, unmount } = await page();
+    const [all, twoWeeks, month, games] = figures(host);
+    assert.deepEqual([all, twoWeeks, games], ["In all: 1,250 h", "Last two weeks: 2 h 20 min", "Games played: 3"]);
+    assert.match(month!, /^Since (29 Dec|Dec 29),? 2026: 0 min$/, "SUL does not know the whole month");
+    const list = rows(host);
+    assert.deepEqual(list.map((r) => r.slice(0, 3)), [
+      ["Helldivers 2", "1,000 h", "1 h 35 min"],
+      ["Steam game 480", "250 h", ""],
+      ["Beta", "45 min", "45 min"],
+    ]);
+    assert.match(list[1]![3]!, /2024/);
+    assert.deepEqual([...section(host, "Games").querySelectorAll(".share-bar")].map(share), ["1", "0.25", "0.00075"]);
+    assert.match(section(host, "Your hours").textContent ?? "", /account One/);
+    absent(host.querySelector("[role=alert]"));
+    unmount();
+  });
+
+  test("months that SUL knows have a column; the others are marked as unknown and never as zero", async () => {
+    const { host, unmount } = await page({ since: "2026-10-15", months: months2026(120, 0, 600) });
+    const months = [...section(host, "Month by month").querySelectorAll("li")];
+    assert.equal(months.length, 12);
+    assert.deepEqual(months.slice(8).map((m) => m.textContent), ["–Sep", "2 hOct", "0 minNov", "10 hDec"]);
+    assert.deepEqual(months.map((m) => m.querySelector(".month-bar")).map((b) => (b ? share(b) : null)).slice(8), [null, "0.2", "0", "1"]);
+    assert.equal(months[11]!.title, "December 2026: 10 h");
+    assert.equal(months[8]!.title, "September 2026: not known");
+    assert.match(section(host, "Month by month").textContent ?? "", /has counted since .*15.* Steam keeps only totals/);
+    assert.equal(figures(host)[2], "This month: 10 h", "it knows the whole month");
+    unmount();
+
+    const year = await page({ since: "2025-06-01", months: months2026(...Array<number>(12).fill(0)) });
+    assert.doesNotMatch(section(year.host, "Month by month").textContent ?? "", /Steam keeps only totals/, "nothing is unknown");
+    year.unmount();
+    const first = await page({ since: "2026-12-01" });
+    assert.match(figures(first.host)[2]!, /^This month/, "counted from its first day");
+    first.unmount();
+  });
+
+  test("the list can be sorted by its other columns", async () => {
+    const { host, unmount } = await page();
+    const head = (name: string) => withText(section(host, "Games"), "th button", name);
+    const sorted = () => [...section(host, "Games").querySelectorAll("th[aria-sort]")].map((th) => th.textContent);
+    const longest = () => [...section(host, "Games").querySelectorAll(".share-bar")].map((bar) => Number(share(bar)));
+    assert.deepEqual(sorted(), ["In all"]);
+    await click(head("Last played"));
+    assert.deepEqual(names(host), ["Beta", "Helldivers 2", "Steam game 480"]);
+    assert.deepEqual(longest(), [0.00075, 1, 0.25], "a date has no length: the bars stay those of all the time");
+    assert.deepEqual(sorted(), ["Last played"]);
+    await click(head("Last two weeks"));
+    assert.deepEqual(names(host), ["Helldivers 2", "Beta", "Steam game 480"]);
+    assert.deepEqual(longest(), [1, 45 / 95, 0], "the bars show the times the list is sorted by");
+    await click(head("In all"));
+    assert.deepEqual(names(host), ["Helldivers 2", "Steam game 480", "Beta"]);
+    unmount();
+  });
+
+  test("a long list begins with ten games and shows the others when asked", async () => {
+    const many = Array.from({ length: 12 }, (_, i) => played(`steam-${i}`, 1000 - i));
+    const { host, unmount } = await page({ games: many });
+    assert.equal(names(host).length, 10);
+    await click(withText(section(host, "Games"), "button", "Show all 12 games"));
+    assert.equal(names(host).length, 12);
+    await click(withText(section(host, "Games"), "button", "Show ten games"));
+    assert.equal(names(host).length, 10);
+    unmount();
+    const ten = await page({ games: many.slice(0, 10) });
+    assert.doesNotMatch(section(ten.host, "Games").textContent ?? "", /Show/);
+    ten.unmount();
+  });
+
+  test("when Steam cannot be asked it says why, and still shows what it knows", async () => {
+    const { host, unmount } = await page({ problem: "Steam was not found on this PC.", account: null });
+    assert.match(one(host, "[role=alert]").textContent ?? "", /Steam was not found on this PC\. These are the last hours SUL knows\./);
+    assert.match(section(host, "Your hours").textContent ?? "", /Counted by Steam and read from its files/);
+    assert.equal(names(host).length, 3);
+    unmount();
+
+    const nothing = await page({ problem: "Steam was not found on this PC.", account: null, since: null, games: [], months: months2026() });
+    assert.equal(one(nothing.host, "[role=alert]").textContent, "Steam was not found on this PC.");
+    absent(nothing.host.querySelector("table, dl, li, button"), "there is nothing to show and nothing to delete");
+    nothing.unmount();
+  });
+
+  test("a failure of SUL's own is said too", async () => {
+    const fake = fakeHours();
+    fake.fail = "the saved hours could not be opened";
+    const { host, unmount } = await page({}, fake);
+    assert.equal(one(host, "[role=alert]").textContent, "the saved hours could not be opened");
+    unmount();
+  });
+
+  test("before anything was played it says so", async () => {
+    const { host, unmount } = await page({ games: [] });
+    assert.match(host.textContent ?? "", /has not counted any play yet/);
+    absent(host.querySelector("table"));
+    unmount();
+  });
+
+  test("games for adults are not counted here, and the page says so", async () => {
+    const one_ = await page({ left_out: 1 });
+    assert.match(section(one_.host, "Games").textContent ?? "", /1 game marked 18\+ is not counted here\./);
+    one_.unmount();
+    const two = await page({ left_out: 2 });
+    assert.match(section(two.host, "Games").textContent ?? "", /2 games marked 18\+ are not counted here\./);
+    two.unmount();
+    const none = await page();
+    assert.doesNotMatch(none.host.textContent ?? "", /18\+/);
+    none.unmount();
+  });
+
+  test("it says what SUL keeps, and deletes it only after a second yes", async () => {
+    const { host, unmount, fake } = await page();
+    const kept = () => section(host, "What SUL keeps");
+    const press = (text: string) => click(withText(kept(), "button", text));
+    assert.match(kept().textContent ?? "", /on this PC.*Nothing is sent anywhere/);
+    await press("Delete what SUL counted");
+    await press("Keep it");
+    await press("Delete what SUL counted");
+    assert.ok(!fake.calls.includes("forget"));
+    await press("Yes, delete it");
+    await settle();
+    assert.ok(fake.calls.includes("forget"));
+    assert.ok(withText(kept(), "button", "Delete what SUL counted"), "and the question is gone");
+    unmount();
+  });
+
+  test("without the desktop app it says that it needs it", async () => {
+    const { host, unmount } = await mount(<PlaytimeTracker hours={new HoursController(null)} />);
+    assert.match(host.textContent ?? "", /Browser preview/);
+    absent(host.querySelector("table, dl, button"));
+    unmount();
+  });
+});
+
+describe("the hours in the library", () => {
+  const none = async () => Promise.reject("not used here");
+  /** A library with one game more after the scan. */
+  function library(): LibraryApi {
+    let games: GameView[] = [steamGame];
+    return {
+      list: async () => games,
+      scan: async () => ({ games: (games = [steamGame, gogGame]), added: 1, updated: 0, returned: 0, missing: 0 }),
+      matrix: none,
+      tick: none,
+      play: none,
+    };
+  }
+  const card = (host: HTMLElement, name: string) => withText(one(host, "[aria-label='Your games']"), "article h3", name).closest("article")!;
+
+  test("a card says how long its game was played, and its details say when", async () => {
+    const fake = fakeHours(hoursView({ games: [played(steamGame.id, 6000, { two_weeks: 90, this_month: 60, this_year: 600, last_day: "2024-05-01" })] }));
+    const { host, unmount } = await mount(<GameLibrary api={library()} catalogueApi={fakeCatalogue([steamGame, gogGame]).api} hours={new HoursController(fake.api)} />);
+    await settle();
+    assert.equal(fake.calls.length, 1, "asked once at the start");
+    assert.match(card(host, steamGame.name).textContent ?? "", /100 h played · last played .*2024/);
+
+    await click(withText(one(host, "[aria-label=Scan]"), "button", "Scan for games"));
+    await settle();
+    assert.equal(fake.calls.length, 2, "and again when a scan can have found others");
+    assert.doesNotMatch(card(host, gogGame.name).textContent ?? "", /played/);
+
+    await click(withText(card(host, gogGame.name), "button", "Details"));
+    await settle();
+    assert.doesNotMatch(one(host, ".game-detail").textContent ?? "", /Played/);
+    await click(withText(card(host, steamGame.name), "button", "Details"));
+    await settle();
+    assert.match(one(host, ".game-detail").textContent ?? "", /Played: 100 h in all, 1 h 30 min in the last two weeks\. Since SUL counts: 1 h this month, 10 h this year\./);
+    unmount();
+  });
+
+  test("a game played today or yesterday needs no date, and one without hours no sentence", async () => {
+    const now = new Date();
+    const today = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
+    const fake = fakeHours(hoursView({ games: [played(steamGame.id, 30, { last_day: today })] }));
+    const { host, unmount } = await mount(<GameLibrary api={library()} catalogueApi={fakeCatalogue([steamGame]).api} hours={new HoursController(fake.api)} />);
+    await settle();
+    assert.match(card(host, steamGame.name).textContent ?? "", /30 min played · last played today/);
+    unmount();
+    const never = await mount(<GameLibrary api={library()} catalogueApi={fakeCatalogue([steamGame]).api} hours={new HoursController(fakeHours().api)} />);
+    await settle();
+    await click(withText(card(never.host, steamGame.name), "button", "Details"));
+    await settle();
+    assert.doesNotMatch(card(never.host, steamGame.name).textContent ?? "", /[Pp]layed/);
+    never.unmount();
+  });
+
+  test("the app asks when it starts and keeps the answer for every page; coming back to it asks again only later", async () => {
+    const view = hoursView({ games: [played(steamGame.id, 6000)] });
+    const tauri = installTauri((cmd) => (cmd === "hours_view" ? view : cmd === "list_games" ? [steamGame] : cmd === "app_info" ? { version: "1", install_mode: "portable", app_root: "x" } : []));
+    const asked = () => tauri.calls.filter((c) => c.cmd === "hours_view").length;
+    try {
+      const { host, unmount } = await mount(<App splashMs={0} />);
+      await settle();
+      assert.equal(asked(), 1);
+      await act(async () => void window.dispatchEvent(new Event("focus")));
+      assert.equal(asked(), 1);
+      await click(withText(one(host, ".sidebar"), "button", "General Playtime Tracker"));
+      assert.ok(host.querySelector(".hours-table"), "the page has the hours at once");
+      unmount();
+    } finally {
+      tauri.remove();
+    }
+  });
+});

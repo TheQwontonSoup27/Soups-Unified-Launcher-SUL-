@@ -2,6 +2,7 @@ import { useState } from "react";
 import { StatusBadge } from "./StatusBadge";
 import type { CatalogueController, CatalogueState } from "../lib/catalogue";
 import { plainPath } from "../lib/catalogue";
+import { describeTime, type GameHours } from "../lib/hours";
 import { BUILD_STATE_LABEL } from "../lib/manager";
 import { describeLaunchState } from "../lib/playing";
 
@@ -14,7 +15,7 @@ import { describeLaunchState } from "../lib/playing";
  * place of an image file the owner already has; SUL does not copy it, and it is not shown here because showing a local
  * image needs a permission in the app's configuration that has not been granted (an owner decision).
  */
-export function GameDetailPanel({ controller, state, name }: { controller: CatalogueController; state: CatalogueState; name: string }) {
+export function GameDetailPanel({ controller, state, name, hours }: { controller: CatalogueController; state: CatalogueState; name: string; hours?: GameHours }) {
   const d = state.detail;
   const busy = state.busy !== null;
   const [category, setCategory] = useState("");
@@ -42,6 +43,11 @@ export function GameDetailPanel({ controller, state, name }: { controller: Catal
           <p>
             <strong>Now:</strong> {describeLaunchState(d.launch)}
           </p>
+          {hours && (
+            <p>
+              <strong>Played:</strong> {describeTime(hours.minutes)} in all, {describeTime(hours.two_weeks)} in the last two weeks. Since SUL counts: {describeTime(hours.this_month)} this month, {describeTime(hours.this_year)} this year.
+            </p>
+          )}
 
           <div aria-label="Builds of this game">
             <h4>Builds</h4>

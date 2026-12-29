@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { BackgroundLayer } from "./components/BackgroundLayer";
 import { Splash } from "./components/Splash";
 import Sidebar from "./components/Sidebar";
 import { TitleBar } from "./components/TitleBar";
 import { getAppInfo, type AppInfo } from "./lib/backend";
+import { HoursController, tauriHoursApi } from "./lib/hours";
 import { DensityProvider } from "./densityContext";
 import { renderModule } from "./modules/registry";
 import type { ViewId } from "./nav";
@@ -15,10 +16,10 @@ import ModsView from "./views/ModsView";
 import PlaytimeTracker from "./views/PlaytimeTracker";
 import SettingsView from "./views/SettingsView";
 
-function renderView(view: ViewId, query: string) {
-  if (view === "library") return <GameLibrary query={query} />;
+function renderView(view: ViewId, query: string, hours: HoursController) {
+  if (view === "library") return <GameLibrary query={query} hours={hours} />;
   if (view === "settings") return <SettingsView />;
-  if (view === "playtime") return <PlaytimeTracker />;
+  if (view === "playtime") return <PlaytimeTracker hours={hours} />;
   if (view === "module:diagnostics") return <DiagnosticsView />;
   if (view === "module:mods") return <ModsView />;
   return renderModule(view.slice("module:".length));
@@ -41,6 +42,14 @@ function Shell({ splashMs }: { splashMs: number }) {
     getAppInfo().then(setInfo).catch(console.error);
   }, []);
 
+  // SUL can stay open for days. The owner comes back to it after a game, and then the hours are counted again.
+  const hours = useMemo(() => new HoursController(tauriHoursApi()), []);
+  useEffect(() => {
+    const freshen = () => void hours.freshen();
+    window.addEventListener("focus", freshen);
+    return () => window.removeEventListener("focus", freshen);
+  }, [hours]);
+
   // The page is made behind the opening picture, so the games are already there when it leaves.
   return (
     <>
@@ -50,7 +59,7 @@ function Shell({ splashMs }: { splashMs: number }) {
         <TitleBar />
         <Sidebar active={view} onSelect={setView} query={query} onSearch={search} />
         <main className="content">
-          {renderView(view, query)}
+          {renderView(view, query, hours)}
           <footer className="status">
             {info
               ? `v${info.version} · ${info.install_mode} install · ${info.app_root}`

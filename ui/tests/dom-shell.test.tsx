@@ -121,10 +121,8 @@ describe("navigation", () => {
     unmount();
   });
 
-  test("the placeholder pages say so, and the playtime tracker tracks nothing", async () => {
+  test("the placeholder pages say so", async () => {
     const { host, unmount } = await mount(<App splashMs={0} />);
-    await click(nav(host, "General Playtime Tracker"));
-    assert.match(host.textContent ?? "", /Placeholder\. Nothing is tracked yet\./);
     await click(nav(host, "Emulation"));
     assert.match(host.textContent ?? "", /Nothing in this module is implemented yet/);
     assert.match(host.textContent ?? "", /Not investigated/);

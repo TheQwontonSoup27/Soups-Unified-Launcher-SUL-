@@ -12,6 +12,7 @@ import { PlayPanel } from "../components/PlayPanel";
 import { WarmList } from "../components/WarmList";
 import { CatalogueController, applyCategory, categoriesAmong, categoriesOf, filterSummary, findCategory, tauriCatalogueApi, type CatalogueApi } from "../lib/catalogue";
 import type { FoldersApi } from "../lib/folders";
+import { HoursController } from "../lib/hours";
 import { useKind } from "../lib/kinds";
 import { LibraryController, filterGames, tauriLibraryApi, type LibraryApi } from "../lib/library";
 import type { ManagerApi } from "../lib/manager";
@@ -33,7 +34,8 @@ function headline(game: string): Status {
  * folders-and-builds panel and `playApi` the backend of the Play panel; when a test hands the page a fake library
  * backend and no manager or play backend, that panel gets none rather than reaching for the real one. `catalogueApi` is the
  * backend of the categories and the game details, `warmApi` the one of the warm-up and `foldersApi` the one of the folders the
- * owner added, treated the same way. `warmMs` is how often a warm-up is asked how far it is.
+ * owner added, treated the same way. `warmMs` is how often a warm-up is asked how far it is. `hours` is the app's one controller of
+ * the hours; without it the cards say nothing about them.
  */
 export default function GameLibrary({
   api,
@@ -43,6 +45,7 @@ export default function GameLibrary({
   warmApi,
   foldersApi,
   warmMs = 1000,
+  hours,
   query = "",
 }: {
   api?: LibraryApi | null;
@@ -52,6 +55,7 @@ export default function GameLibrary({
   warmApi?: WarmApi | null;
   foldersApi?: FoldersApi | null;
   warmMs?: number;
+  hours?: HoursController;
   query?: string;
 }) {
   const controller = useMemo(() => new LibraryController(api === undefined ? tauriLibraryApi() : api), [api]);
@@ -60,6 +64,9 @@ export default function GameLibrary({
   const cat = useSyncExternalStore(catalogue.subscribe, catalogue.getSnapshot, catalogue.getSnapshot);
   const warm = useMemo(() => new WarmController(warmApi === undefined ? (api === undefined ? tauriWarmApi() : null) : warmApi), [warmApi, api]);
   const warmState = useSyncExternalStore(warm.subscribe, warm.getSnapshot, warm.getSnapshot);
+  const time = useMemo(() => hours ?? new HoursController(null), [hours]);
+  const { view: timeView } = useSyncExternalStore(time.subscribe, time.getSnapshot, time.getSnapshot);
+  const played = useMemo(() => new Map(timeView?.games.map((g) => [g.id, g])), [timeView]);
   const kinds = useKind(state.games);
   const categories = useMemo(() => categoriesAmong(cat.view, kinds.shown), [cat.view, kinds.shown]);
   const category = findCategory(categories, cat.selected)?.name ?? null;
@@ -77,6 +84,11 @@ export default function GameLibrary({
     void catalogue.load();
     void warm.load();
   }, [catalogue, warm, gameIds]);
+
+  // A scan can also have changed what a game is called and whether it is for adults.
+  useEffect(() => {
+    if (state.loaded) void time.load();
+  }, [time, state.loaded, state.games]);
 
   const warming = warmState.now.state === "reading";
   useEffect(() => {
@@ -150,13 +162,14 @@ export default function GameLibrary({
         state={{ ...state, games: shown }}
         actions={controller}
         warm={{ controller: warm, state: warmState }}
+        hours={played}
         catalogue={
           catalogue.hasBackend
             ? {
                 categoriesOf: (id) => categoriesOf(cat.view, id),
                 openId: cat.openId,
                 onToggleDetails: (game) => void catalogue.open(game.id),
-                panel: (game) => <GameDetailPanel key={game.id} controller={catalogue} state={cat} name={game.name} />,
+                panel: (game) => <GameDetailPanel key={game.id} controller={catalogue} state={cat} name={game.name} hours={played.get(game.id)} />,
               }
             : undefined
         }
