@@ -23,7 +23,7 @@ use std::fs::File;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use sul_core::fsops::{self, ProtectedRoots};
-use sul_core::{Error, Result, error::io, safepath};
+use sul_core::{Error, Result, drive, error::io, safepath};
 
 pub const SCHEMA_VERSION: u32 = 2;
 
@@ -104,13 +104,16 @@ impl VerifyReport {
     }
 }
 
-pub fn hash_file(path: &Path) -> Result<(String, u64)> {
-    let mut f = File::open(path).map_err(io(path))?;
+/// Room for one reader. Every reader keeps its own and uses it for all its files.
+fn read_buffer() -> Vec<u8> {
+    vec![0u8; 1 << 20]
+}
+
+fn digest(mut from: impl Read, buf: &mut [u8]) -> std::io::Result<(String, u64)> {
     let mut h = Sha256::new();
-    let mut buf = vec![0u8; 1 << 20];
     let mut total = 0u64;
     loop {
-        let n = f.read(&mut buf).map_err(io(path))?;
+        let n = from.read(buf)?;
         if n == 0 {
             break;
         }
@@ -118,6 +121,28 @@ pub fn hash_file(path: &Path) -> Result<(String, u64)> {
         total += n as u64;
     }
     Ok((hex::encode(h.finalize()), total))
+}
+
+fn hash_into(path: &Path, buf: &mut [u8]) -> Result<(String, u64)> {
+    digest(File::open(path).map_err(io(path))?, buf).map_err(io(path))
+}
+
+pub fn hash_file(path: &Path) -> Result<(String, u64)> {
+    hash_into(path, &mut read_buffer())
+}
+
+/// Whether what `from` gives is the file `want` describes. A file of another size cannot be, so it is not read.
+fn same_file(
+    from: impl Read,
+    size_now: u64,
+    want: &FileEntry,
+    buf: &mut [u8],
+) -> std::io::Result<bool> {
+    if size_now != want.size {
+        return Ok(false);
+    }
+    let (sha256, size) = digest(from, buf)?;
+    Ok(sha256 == want.sha256 && size == want.size)
 }
 
 /// Walk `root` and return sorted entries. Symlinks are rejected: managed builds must be plain
@@ -154,17 +179,22 @@ pub(crate) fn walk(root: &Path) -> Result<BTreeMap<String, std::path::PathBuf>> 
 }
 
 /// The sorted inventory (path, SHA-256, size) of every plain file under `root`. A symlink anywhere is an error.
+/// Reads as many files at once as suits the drive ([`drive::reads_at_once`]).
 pub fn inventory(root: &Path) -> Result<Vec<FileEntry>> {
-    let mut files = Vec::new();
-    for (rel, p) in walk(root)? {
-        let (sha256, size) = hash_file(&p)?;
-        files.push(FileEntry {
-            path: rel,
+    inventory_with(root, drive::reads_at_once(root))
+}
+
+/// [`inventory`] with `readers` files read at the same time. The answer does not depend on `readers`.
+pub fn inventory_with(root: &Path, readers: usize) -> Result<Vec<FileEntry>> {
+    let found: Vec<(String, PathBuf)> = walk(root)?.into_iter().collect();
+    drive::in_order(&found, readers, read_buffer, |buf, (rel, p)| {
+        let (sha256, size) = hash_into(p, buf)?;
+        Ok(FileEntry {
+            path: rel.clone(),
             sha256,
             size,
-        });
-    }
-    Ok(files)
+        })
+    })
 }
 
 impl BuildManifest {
@@ -176,15 +206,7 @@ impl BuildManifest {
         base_version: &str,
         source: &str,
     ) -> Result<Self> {
-        let mut files = Vec::new();
-        for (rel, p) in walk(root)? {
-            let (sha256, size) = hash_file(&p)?;
-            files.push(FileEntry {
-                path: rel,
-                sha256,
-                size,
-            });
-        }
+        let files = inventory(root)?;
         let created_unix = now_unix();
         Ok(Self {
             schema_version: SCHEMA_VERSION,
@@ -211,20 +233,34 @@ impl BuildManifest {
         self.updated_unix = now_unix();
     }
 
-    /// Compare a directory against this manifest. Read-only.
+    /// Compare a directory against this manifest. Read-only. Reads as many files at once as suits the drive.
     pub fn verify(&self, root: &Path) -> Result<VerifyReport> {
-        let mut report = VerifyReport::default();
-        let on_disk = walk(root)?;
+        self.verify_with(root, drive::reads_at_once(root))
+    }
+
+    /// [`Self::verify`] with `readers` files read at the same time. The answer does not depend on `readers`.
+    pub fn verify_with(&self, root: &Path, readers: usize) -> Result<VerifyReport> {
         for f in &self.files {
             safepath::validate_relative(&f.path)?; // manifests from outside are untrusted
+        }
+        let mut report = VerifyReport::default();
+        let on_disk = walk(root)?;
+        let mut present = Vec::with_capacity(self.files.len());
+        for f in &self.files {
             match on_disk.get(&f.path) {
                 None => report.missing.push(f.path.clone()),
-                Some(p) => {
-                    let (h, size) = hash_file(p)?;
-                    if h != f.sha256 || size != f.size {
-                        report.modified.push(f.path.clone());
-                    }
-                }
+                Some(p) => present.push((f, p)),
+            }
+        }
+        let same = drive::in_order(&present, readers, read_buffer, |buf, (f, p)| {
+            let file = File::open(p).map_err(io(p))?;
+            // The size of the open file itself: a folder listing on Windows can show an old one.
+            let size_now = file.metadata().map_err(io(p))?.len();
+            same_file(file, size_now, f, buf).map_err(io(p))
+        })?;
+        for ((f, _), same) in present.iter().zip(same) {
+            if !same {
+                report.modified.push(f.path.clone());
             }
         }
         let known: std::collections::HashSet<&str> =
@@ -643,6 +679,97 @@ mod tests {
                 .is_err()
         );
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+    }
+
+    /// Sixty files of different sizes in three folders, the largest over the 1 MiB reading buffer.
+    fn sixty_files() -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        for i in 0..60usize {
+            let sub = dir.path().join(format!("d{}", i % 3));
+            std::fs::create_dir_all(&sub).unwrap();
+            let len = if i == 59 { (1 << 20) + 5 } else { i * 37 };
+            std::fs::write(sub.join(format!("f{i:02}.bin")), vec![i as u8; len]).unwrap();
+        }
+        dir
+    }
+
+    #[test]
+    fn several_readers_give_exactly_the_list_one_reader_gives() {
+        let dir = sixty_files();
+        let one = inventory_with(dir.path(), 1).unwrap();
+        assert_eq!(one.len(), 60);
+        assert!(one.windows(2).all(|w| w[0].path < w[1].path), "sorted");
+        for f in &one {
+            let bytes = std::fs::read(dir.path().join(&f.path)).unwrap();
+            assert_eq!(f.sha256, hex::encode(Sha256::digest(&bytes)), "{}", f.path);
+            assert_eq!(f.size, bytes.len() as u64);
+        }
+        for readers in [2, 4, 9] {
+            assert_eq!(inventory_with(dir.path(), readers).unwrap(), one);
+        }
+        assert_eq!(inventory(dir.path()).unwrap(), one);
+    }
+
+    #[test]
+    fn several_readers_report_the_same_damage_as_one() {
+        let dir = sixty_files();
+        let m = BuildManifest::scan(dir.path(), "g", "G", Variant::Original, "1", "t").unwrap();
+        assert!(m.verify_with(dir.path(), 4).unwrap().is_clean());
+
+        let at = |p: &str| dir.path().join(p);
+        std::fs::remove_file(at("d0/f03.bin")).unwrap();
+        std::fs::remove_file(at("d2/f50.bin")).unwrap();
+        // Same size, other bytes; then another size.
+        std::fs::write(at("d1/f40.bin"), vec![1u8; 40 * 37]).unwrap();
+        std::fs::write(at("d0/f30.bin"), b"short").unwrap();
+        std::fs::write(at("d2/new.bin"), b"extra").unwrap();
+        let expected = VerifyReport {
+            missing: vec!["d0/f03.bin".into(), "d2/f50.bin".into()],
+            modified: vec!["d0/f30.bin".into(), "d1/f40.bin".into()],
+            extra: vec!["d2/new.bin".into()],
+        };
+        for readers in [1, 4] {
+            assert_eq!(m.verify_with(dir.path(), readers).unwrap(), expected);
+        }
+        assert_eq!(m.verify(dir.path()).unwrap(), expected);
+    }
+
+    #[test]
+    fn an_unsafe_path_in_a_list_is_refused_before_any_file_is_read() {
+        let dir = sixty_files();
+        let mut m = BuildManifest::scan(dir.path(), "g", "G", Variant::Original, "1", "t").unwrap();
+        m.files[59].path = "../outside.bin".into();
+        for readers in [1, 4] {
+            assert!(matches!(
+                m.verify_with(dir.path(), readers),
+                Err(Error::UnsafePath(_))
+            ));
+        }
+    }
+
+    /// Stands for a file nobody should read.
+    struct NeverRead;
+    impl Read for NeverRead {
+        fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+            panic!("this file was read");
+        }
+    }
+
+    #[test]
+    fn a_file_of_another_size_is_changed_without_reading_it() {
+        let want = FileEntry {
+            path: "a.bin".into(),
+            sha256: hex::encode(Sha256::digest(b"abc")),
+            size: 3,
+        };
+        let mut buf = vec![0u8; 16];
+        for size_now in [0, 2, 4, u64::MAX] {
+            assert!(!same_file(NeverRead, size_now, &want, &mut buf).unwrap());
+        }
+        assert!(same_file(&b"abc"[..], 3, &want, &mut buf).unwrap());
+        assert!(!same_file(&b"abd"[..], 3, &want, &mut buf).unwrap());
+        // It grew after its size was asked: the bytes decide, not the first answer.
+        assert!(!same_file(&b"abcd"[..], 3, &want, &mut buf).unwrap());
     }
 
     #[test]

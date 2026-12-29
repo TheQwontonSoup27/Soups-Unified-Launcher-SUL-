@@ -166,6 +166,11 @@ const WRITE_SITES: &[(&str, &[&str], &str)] = &[
         "writes the small marker file that names a library root, with create-new so an existing file is never overwritten; the list of roots itself is saved through the atomic write",
     ),
     (
+        "crates/sul-core/src/drive.rs",
+        &["open a file or pipe with options"],
+        "changes nothing: opens the drive itself with no access rights, only to ask Windows whether it is a spinning disk",
+    ),
+    (
         "crates/sul-core/src/fsops.rs",
         &[
             "change permissions, links or times",

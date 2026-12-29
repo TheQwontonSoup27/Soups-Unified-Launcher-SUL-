@@ -21,6 +21,7 @@
 //! | Relative paths and symlinks never escape a root                                       | [`safepath`]    |
 //! | Protected roots, atomic writes, isolated copies                                       | [`fsops`]       |
 //! | Interrupted multi-step operations are detectable                                      | [`journal`]     |
+//! | How many files to read at once, by the kind of drive                                  | [`drive`]       |
 //! | Structured JSONL logs with secret redaction                                           | [`logging`]     |
 //! | Where each game's isolated data lives                                                 | [`storage`]     |
 //! | Safe Windows file names                                                               | [`names`]       |
@@ -28,6 +29,7 @@
 //! | Standard install or self-contained portable copy                                      | [`portability`] |
 //! | Named, sectioned templates exported to and imported from a folder                     | [`templates`]   |
 
+pub mod drive;
 pub mod error;
 pub mod fsops;
 pub mod journal;

@@ -1,6 +1,18 @@
 name: CI
 on: [push, pull_request]
 
+# The jobs only read the repository, so that is all their key can do.
+permissions:
+  contents: read
+
+# A newer push to the same branch stops the older run: only the newest state matters, and the machines are shared.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# Every `uses:` names the exact commit of the building block, with its version beside it. A tag can be moved to other code; a
+# commit cannot. To update one, look up the commit of its newest version and change both.
+
 # Windows only for now (owner decision 2026-10-22). Scripts are the same ones documented in
 # docs/SETUP-WINDOWS.md, so a green run here means those steps work on a clean machine.
 jobs:
@@ -12,10 +24,14 @@ jobs:
   r0-substrate:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           components: rustfmt, clippy
+      # Keeps the compiled libraries (not SUL's own crates) from the last run on `main`, so only SUL itself is compiled again.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo fmt --all --check
       - name: clippy
         shell: pwsh
@@ -48,10 +64,14 @@ jobs:
   core:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           components: rustfmt, clippy
+      # Keeps the compiled libraries (not SUL's own crates) from the last run on `main`, so only SUL itself is compiled again.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo fmt --all --check
       # The three cargo steps below name the cause of a failure in an annotation, because the raw
       # logs of a run cannot be downloaded. See .github/scripts/surface-failure.ps1.
@@ -96,8 +116,8 @@ jobs:
   ui:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 22 }
       - run: npm ci
       - run: npm run ui:typecheck
@@ -107,11 +127,15 @@ jobs:
   tauri-shell:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           components: clippy
-      - uses: actions/setup-node@v4
+      # Keeps the compiled libraries (not SUL's own crates) from the last run on `main`, so only SUL itself is compiled again.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 22 }
       - run: npm ci
       # The Tauri build script needs the built UI (`frontendDist`).
@@ -157,9 +181,9 @@ jobs:
     runs-on: windows-latest
     continue-on-error: true
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: taiki-e/install-action@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: taiki-e/install-action@72c3ce8c13229c05980c8b8d810f42bc12148908 # v2.91.12
         with:
           tool: cargo-deny@0.22.3
       - name: cargo deny

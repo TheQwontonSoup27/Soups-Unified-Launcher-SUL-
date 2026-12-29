@@ -2,6 +2,8 @@
 #   1. a window with SUL's title appears;
 #   2. the interface loaded and reached the Rust side (`app_info` writes one line to the log when the page asks for it);
 #   3. the window closes when asked, and the program ends without an error.
+# It also measures, and says in the same notice: how long until the interface was connected, and how much memory SUL and its page
+# engine hold when open and 15 seconds after being minimised. A measurement never fails the check: the machine is shared and slow.
 # It runs in portable mode in a temporary folder, so it reads and writes no one's settings. It scans no games.
 param([Parameter(Mandatory)][string]$Exe)
 $ErrorActionPreference = 'Stop'
@@ -14,6 +16,7 @@ $log = Join-Path $root 'out.txt'
 $errors = Join-Path $root 'err.txt'
 $connected = 'the interface is connected'
 
+$clock = [System.Diagnostics.Stopwatch]::StartNew()
 $app = Start-Process -FilePath $Exe -PassThru -RedirectStandardOutput $log -RedirectStandardError $errors
 $null = $app.Handle   # keeps the exit code readable after the program ends
 
@@ -24,11 +27,25 @@ function Fail([string]$Why) {
     exit 1
 }
 
+# SUL's own process and everything it started (the page engine runs as several), in MB: held in memory / its own.
+function Get-Memory {
+    $all = Get-CimInstance Win32_Process -Property ProcessId, ParentProcessId
+    $tree = @($app.Id)
+    do {
+        $more = @($all | Where-Object { $_.ParentProcessId -in $tree -and $_.ProcessId -notin $tree } | ForEach-Object { $_.ProcessId })
+        $tree += $more
+    } while ($more.Count -gt 0)
+    $held = 0; $own = 0
+    foreach ($p in Get-Process -Id $tree -ErrorAction SilentlyContinue) { $held += $p.WorkingSet64; $own += $p.PrivateMemorySize64 }
+    '{0:N0} / {1:N0} MB in {2} processes' -f ($held / 1MB), ($own / 1MB), $tree.Count
+}
+Add-Type -Namespace Sul -Name Window -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindowAsync(System.IntPtr window, int how);'
+
 $title = ''
 $loaded = $false
 $limit = (Get-Date).AddSeconds(90)
 while ((Get-Date) -lt $limit) {
-    Start-Sleep -Milliseconds 500
+    Start-Sleep -Milliseconds 100
     $app.Refresh()
     if ($app.HasExited) { Fail "it ended by itself with code $($app.ExitCode)" }
     if ($app.MainWindowHandle -ne 0) { $title = $app.MainWindowTitle }
@@ -39,12 +56,25 @@ if (-not $title) { Fail 'no window appeared in 90 seconds' }
 if ($title -ne 'Soups Unified Launcher') { Fail "the window is called '$title'" }
 if (-not $loaded) { Fail 'the window opened, but the interface never reached the Rust side' }
 
-Start-Sleep -Seconds 3   # past the opening picture
+$ready = $clock.Elapsed.TotalSeconds
+
+Start-Sleep -Seconds 10   # past the opening picture, and settled
 $app.Refresh()
 if ($app.HasExited) { Fail "it ended by itself after opening, with code $($app.ExitCode)" }
 if (-not $app.Responding) { Fail 'the window is not responding' }
 
+$open = Get-Memory
+$window = $app.MainWindowHandle
+$null = [Sul.Window]::ShowWindowAsync($window, 6)   # minimise
+Start-Sleep -Seconds 15
+$small = Get-Memory
+$null = [Sul.Window]::ShowWindowAsync($window, 9)   # restore
+Start-Sleep -Seconds 2
+$app.Refresh()
+if ($app.HasExited) { Fail "it ended by itself after being minimised, with code $($app.ExitCode)" }
+if (-not $app.Responding) { Fail 'the window is not responding after being minimised and restored' }
+
 if (-not $app.CloseMainWindow()) { Fail 'the window did not take the request to close' }
 if (-not $app.WaitForExit(30000)) { Fail 'it was still running 30 seconds after it was asked to close' }
 if ($app.ExitCode -ne 0) { Fail "it closed with code $($app.ExitCode)" }
-Write-Host "::notice::SUL opened its window, the interface loaded, and it closed cleanly."
+Write-Host "::notice::SUL opened its window, the interface loaded, and it closed cleanly. Interface connected after $('{0:N1}' -f $ready) s. Memory held / own: open $open; minimised $small."
