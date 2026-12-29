@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use crate::error::io;
 use crate::journal::Journal;
 use crate::safepath::resolve_lenient;
-use crate::{Error, Result};
+use crate::{Error, Result, drive};
 
 /// Locations that must never be written to or deleted from (e.g. the Steam install).
 #[derive(Debug, Default, Clone)]
@@ -241,25 +241,41 @@ pub fn move_aside(
     Ok(to)
 }
 
-fn copy_recursive(src: &Path, dst: &Path) -> Result<()> {
-    std::fs::create_dir_all(dst).map_err(io(dst))?;
-    for entry in std::fs::read_dir(src).map_err(io(src))? {
-        let entry = entry.map_err(io(src))?;
-        let from = entry.path();
-        let to = dst.join(entry.file_name());
-        let ft = entry.file_type().map_err(io(&from))?;
-        if ft.is_symlink() {
-            return Err(Error::UnsafePath(format!(
-                "refusing to copy symlink: {}",
-                from.display()
-            )));
-        }
-        if ft.is_dir() {
-            copy_recursive(&from, &to)?;
-        } else {
-            std::fs::copy(&from, &to).map_err(io(&from))?;
+/// Copy everything in `src` to `dst`, `at_once` files at a time. A link anywhere in `src` is refused before anything is copied.
+fn copy_tree(src: &Path, dst: &Path, at_once: usize) -> Result<()> {
+    let (mut folders, mut files) = (vec![src.to_path_buf()], Vec::new());
+    let mut next = 0;
+    while let Some(folder) = folders.get(next).cloned() {
+        next += 1;
+        for entry in std::fs::read_dir(&folder).map_err(io(&folder))? {
+            let entry = entry.map_err(io(&folder))?;
+            let from = entry.path();
+            let ft = entry.file_type().map_err(io(&from))?;
+            if ft.is_symlink() {
+                return Err(Error::UnsafePath(format!(
+                    "refusing to copy symlink: {}",
+                    from.display()
+                )));
+            }
+            if ft.is_dir() {
+                folders.push(from);
+            } else {
+                files.push(from);
+            }
         }
     }
+    // A folder is listed after the one it is in, so each is made inside one that is there.
+    let place = |from: &Path| dst.join(from.strip_prefix(src).unwrap_or(from));
+    for folder in &folders {
+        let to = place(folder);
+        std::fs::create_dir_all(&to).map_err(io(&to))?;
+    }
+    drive::in_order(
+        &files,
+        at_once,
+        || (),
+        |(), from| std::fs::copy(from, place(from)).map_err(io(from)),
+    )?;
     Ok(())
 }
 
@@ -300,7 +316,9 @@ pub fn isolated_copy(
         "isolated_copy",
         &format!("{} -> {}", src.display(), dst.display()),
     )?;
-    let result = copy_recursive(&src_c, &partial)
+    // A hard disk on either side sets the pace: one file at a time.
+    let at_once = drive::reads_at_once(&src_c).min(drive::reads_at_once(parent));
+    let result = copy_tree(&src_c, &partial, at_once)
         .and_then(|_| std::fs::rename(&partial, dst).map_err(io(dst)));
     match result {
         Ok(()) => journal.commit(op_id),
@@ -348,6 +366,64 @@ mod tests {
         protected
             .check_writable(&base.join("elsewhere").join("ok.txt"))
             .unwrap();
+    }
+
+    /// Every file and folder under `root` with what is in it, sorted by name.
+    fn tree(root: &Path) -> Vec<(PathBuf, Option<Vec<u8>>)> {
+        let mut found = Vec::new();
+        for entry in std::fs::read_dir(root).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                found.push((path.clone(), None));
+                found.extend(tree(&path));
+            } else {
+                found.push((path.clone(), Some(std::fs::read(&path).unwrap())));
+            }
+        }
+        for (path, _) in &mut found {
+            if let Ok(inside) = path.strip_prefix(root) {
+                *path = inside.to_path_buf();
+            }
+        }
+        found.sort();
+        found
+    }
+
+    #[test]
+    fn a_folder_copied_several_files_at_once_is_the_same_as_one_at_a_time() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("game");
+        std::fs::create_dir_all(src.join("empty/inside")).unwrap();
+        for n in 0..60 {
+            let folder = src.join(format!("data/{}", n % 7));
+            std::fs::create_dir_all(&folder).unwrap();
+            std::fs::write(
+                folder.join(format!("{n}.bin")),
+                vec![n; usize::from(n) * 100],
+            )
+            .unwrap();
+        }
+        let original = tree(&src);
+        for at_once in [1, 2, 4] {
+            let dst = dir.path().join(format!("copy-{at_once}"));
+            copy_tree(&src, &dst, at_once).unwrap();
+            assert_eq!(tree(&dst), original, "{at_once} at once");
+        }
+        assert_eq!(tree(&src), original, "the source is only read");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_in_the_source_is_refused_before_anything_is_copied() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("game");
+        std::fs::create_dir_all(src.join("z")).unwrap();
+        std::fs::write(src.join("a.bin"), b"a").unwrap();
+        std::os::unix::fs::symlink("/etc", src.join("z/link")).unwrap();
+        let dst = dir.path().join("copy");
+        let error = copy_tree(&src, &dst, 1).unwrap_err();
+        assert!(matches!(error, Error::UnsafePath(_)), "{error}");
+        assert!(!dst.exists(), "nothing was copied");
     }
 
     #[test]
