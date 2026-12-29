@@ -1,11 +1,11 @@
-import { absent, click, installTauri, mount, one, resetBrowser, settle, waitFor, withText, type Mounted } from "./dom";
+import { absent, click, installTauri, mount, one, pass, resetBrowser, settle, withText, type Mounted } from "./dom";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { useState, type ReactElement } from "react";
-import { PlayPanel } from "../src/components/PlayPanel";
+import { POLL_MS, PlayPanel } from "../src/components/PlayPanel";
 import GameLibrary from "../src/views/GameLibrary";
 import type { GameView } from "../src/lib/library";
 import { tauriPlayApi, type LaunchRecord } from "../src/lib/playing";
@@ -14,8 +14,8 @@ import { aBuild, aRefusal, aView, fakePlay } from "./play-fake";
 
 beforeEach(() => resetBrowser());
 
-// A panel that polls keeps a timer. A test that fails before it unmounts its panel would leave that timer running and the
-// whole test process would never end, so every panel mounted here is unmounted after its test, passed or failed.
+// A panel that polls keeps a timer, so every panel mounted here is unmounted after its test, passed or failed. Otherwise it would
+// go on asking in the next test.
 const mounted: Mounted[] = [];
 async function mountTracked(ui: ReactElement): Promise<Mounted> {
   const m = await mount(ui);
@@ -45,9 +45,9 @@ const row = (host: HTMLElement, id = BUILD) => one(host, `li[aria-label='Build $
 const play = (host: HTMLElement, id = BUILD) => one<HTMLButtonElement>(row(host, id), `button[aria-label='Play build ${id}']`);
 const history = (host: HTMLElement) => one(host, "div[aria-label='Launch history']");
 
-async function start(view = aView(), pollMs = 60_000) {
+async function start(view = aView()) {
   const fake = fakePlay(view);
-  const m = await mountTracked(<PlayPanel api={fake.api} games={GAMES} pollMs={pollMs} />);
+  const m = await mountTracked(<PlayPanel api={fake.api} games={GAMES} />);
   await settle();
   return { fake, ...m };
 }
@@ -179,10 +179,13 @@ describe("the play panel, clicked through", () => {
 
 describe("following a running game", () => {
   test("a running game is asked about on a timer, and its end is shown in the state, the history and the notice", async () => {
-    const { host, fake } = await start(aView(), 20);
+    const { host, fake } = await start();
     fake.endsAfter(GOG, 1, 0);
     await click(play(host));
-    await waitFor(() => /Last run ended normally/.test(panel(host).textContent ?? ""), "the end of the run to show");
+    await pass(POLL_MS);
+    assert.doesNotMatch(panel(host).textContent ?? "", /Last run ended/, "it still runs");
+    await pass(POLL_MS);
+    assert.match(panel(host).textContent ?? "", /Last run ended normally/);
     assert.match(status(host), new RegExp(`Build ${BUILD} ended normally\\.`));
     assert.match(history(host).textContent ?? "", /ended normally/);
     assert.match(history(host).textContent ?? "", /1 launch ended while this page was open/);
@@ -197,7 +200,7 @@ describe("following a running game", () => {
       return (
         <>
           <button onClick={() => hide(hidden.length === 0 ? [gogGame] : [])}>Switch</button>
-          <PlayPanel api={fake.api} games={GAMES} hidden={hidden} pollMs={20} />
+          <PlayPanel api={fake.api} games={GAMES} hidden={hidden} />
         </>
       );
     }
@@ -208,8 +211,9 @@ describe("following a running game", () => {
     const change = () => click(withText(host, "button", "Switch"));
     await change();
     assert.ok(!host.innerHTML.includes(GOG));
-    await waitFor(() => fake.calls.filter((c) => c.op === "refresh").length >= 2, "the end to be noticed");
-    await settle();
+    await pass(POLL_MS);
+    await pass(POLL_MS);
+    assert.equal(fake.calls.filter((c) => c.op === "refresh").length, 2);
     assert.ok(!host.innerHTML.includes(GOG));
     await change();
     assert.match(status(host), new RegExp(`Build ${BUILD} ended normally\\.`));
@@ -217,37 +221,40 @@ describe("following a running game", () => {
   });
 
   test("a failed exit is shown with its code and without a guessed cause", async () => {
-    const { host, fake } = await start(aView(), 20);
+    const { host, fake } = await start();
     fake.endsAfter(GOG, 0, 3);
     await click(play(host));
-    await waitFor(() => /exit code 3/.test(panel(host).textContent ?? ""), "the failure to show");
+    await pass(POLL_MS);
     assert.match(history(host).textContent ?? "", /ended with exit code 3\. The program ended soon after it started\. SUL cannot tell why\./);
     assert.match(panel(host).textContent ?? "", /Last run ended with exit code 3 at/);
   });
 
   test("the timer asks nothing when nothing runs, stops when the game ends, and stops when the panel goes away", async () => {
-    const { host, fake, unmount } = await start(aView(), 15);
-    await new Promise((r) => setTimeout(r, 80));
-    assert.equal(fake.calls.filter((c) => c.op === "refresh").length, 0, "nothing runs, so nothing is asked");
+    const { host, fake, unmount } = await start();
+    const asked = () => fake.calls.filter((c) => c.op === "refresh").length;
+    await pass(5 * POLL_MS);
+    assert.equal(asked(), 0, "nothing runs, so nothing is asked");
 
     fake.endsAfter(GOG, 1000);
     await click(play(host));
-    await waitFor(() => fake.calls.filter((c) => c.op === "refresh").length >= 2, "the timer to ask");
+    await pass(POLL_MS - 1);
+    assert.equal(asked(), 0);
+    await pass(1);
+    await pass(POLL_MS);
+    assert.equal(asked(), 2);
     unmount();
-    const asked = fake.calls.filter((c) => c.op === "refresh").length;
-    await new Promise((r) => setTimeout(r, 80));
-    assert.equal(fake.calls.filter((c) => c.op === "refresh").length, asked, "no timer is left behind");
+    await pass(5 * POLL_MS);
+    assert.equal(asked(), 2, "no timer is left behind");
   });
 
   test("no timer exists while nothing runs: one is made when a game starts and cleared when it ends and when the panel goes away", async () => {
-    // Count the intervals this panel keeps, told apart from every other timer by an interval length nothing else here uses.
-    const MS = 37;
+    // Count the intervals this panel keeps, told apart from every other timer by their length.
     const live = new Set<unknown>();
     const realSet = globalThis.setInterval;
     const realClear = globalThis.clearInterval;
     globalThis.setInterval = ((fn: () => void, ms?: number, ...rest: unknown[]) => {
       const id = realSet(fn, ms, ...rest);
-      if (ms === MS) live.add(id);
+      if (ms === POLL_MS) live.add(id);
       return id;
     }) as typeof setInterval;
     globalThis.clearInterval = ((id: Parameters<typeof clearInterval>[0]) => {
@@ -255,7 +262,7 @@ describe("following a running game", () => {
       realClear(id);
     }) as typeof clearInterval;
     try {
-      const { host, fake, unmount } = await start(aView(), MS);
+      const { host, fake, unmount } = await start();
       assert.equal(live.size, 0, "nothing runs, so no timer");
       fake.endsAfter(GOG, 1000);
       await click(play(host));
@@ -264,11 +271,12 @@ describe("following a running game", () => {
       assert.equal(live.size, 0, "the panel is gone, so is the timer");
 
       // A game that ends: the timer goes when the page learns of it.
-      const second = await start(aView(), MS);
+      const second = await start();
       second.fake.endsAfter(GOG, 0);
       await click(play(second.host));
       assert.equal(live.size, 1);
-      await waitFor(() => /Last run ended normally/.test(panel(second.host).textContent ?? ""), "the end of the run to show");
+      await pass(POLL_MS);
+      assert.match(panel(second.host).textContent ?? "", /Last run ended normally/);
       assert.equal(live.size, 0, "the game ended, so the timer is gone");
       second.unmount();
     } finally {

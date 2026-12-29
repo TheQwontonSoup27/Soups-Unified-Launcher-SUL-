@@ -6,8 +6,14 @@ import "./dom-env";
 import { act, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 import assert from "node:assert/strict";
+import { mock } from "node:test";
 
 export { act };
+
+// A page that asks something again and again has a timer that repeats. In these tests that timer stands still until `pass` lets
+// time go on. With the real clock a test can run for ever: `act` ends when nothing is left to draw, and on a slow computer the next
+// question is answered before that (a test hung on GitHub's Windows machine for that reason on 2026-12-29).
+mock.timers.enable({ apis: ["setInterval"] });
 
 export interface Mounted {
   host: HTMLElement;
@@ -47,6 +53,12 @@ export async function settle(): Promise<void> {
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
+}
+
+/** Let `ms` pass for the timers that repeat, and show what came of it. */
+export async function pass(ms: number): Promise<void> {
+  await act(async () => mock.timers.tick(ms));
+  await settle();
 }
 
 /**

@@ -5,6 +5,9 @@ import { formatBytes } from "./manager";
 /** The category that keeps which games are on the warm-up list. */
 export const WARM_LIST = "Warm-up";
 
+/** How often a warm-up is asked how far it is. */
+export const WARM_POLL_MS = 1000;
+
 /** How far one game of a warm-up is. Sizes are bytes. */
 export interface WarmGame {
   game_id: string;

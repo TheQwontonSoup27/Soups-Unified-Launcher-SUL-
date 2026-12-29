@@ -83,12 +83,12 @@ function RecordBody({ record }: { record: ToolRunRecord }) {
 
 /**
  * External tools (spec 2.4). `api` is the backend to use; `undefined` means the real one and `null` means none (a plain
- * browser, or a test). `pollMs` is how often a running tool is asked whether it has finished.
+ * browser, or a test).
  *
  * SUL runs only a program the owner recorded, only while its file is still the recorded one, and only after a question
  * that shows exactly what would start. The core plans again when it runs and refuses a blocked plan whatever this page sends.
  */
-export function ToolsPanel({ api, pollMs = POLL_MS }: { api?: ToolsApi | null; pollMs?: number }) {
+export function ToolsPanel({ api }: { api?: ToolsApi | null }) {
   const controller = useMemo(() => new ToolsController(api === undefined ? tauriToolsApi() : api), [api]);
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
   const view = state.view;
@@ -102,9 +102,9 @@ export function ToolsPanel({ api, pollMs = POLL_MS }: { api?: ToolsApi | null; p
   // While a tool is running, ask now and then whether it has finished.
   useEffect(() => {
     if (running === 0) return;
-    const timer = setInterval(() => void controller.pollRunning(), pollMs);
+    const timer = setInterval(() => void controller.pollRunning(), POLL_MS);
     return () => clearInterval(timer);
-  }, [controller, running, pollMs]);
+  }, [controller, running]);
 
   if (!controller.hasBackend) {
     return (

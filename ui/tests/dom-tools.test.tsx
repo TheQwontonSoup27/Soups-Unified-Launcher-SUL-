@@ -1,8 +1,8 @@
-import { absent, act, choose, click, installTauri, key, mount, one, resetBrowser, settle, type, waitFor, withText, type Mounted } from "./dom";
+import { absent, act, choose, click, installTauri, key, mount, one, pass, resetBrowser, settle, type, withText, type Mounted } from "./dom";
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import type { ReactElement } from "react";
-import { ToolsPanel } from "../src/components/ToolsPanel";
+import { POLL_MS, ToolsPanel } from "../src/components/ToolsPanel";
 import { tauriToolsApi } from "../src/lib/tools";
 import ModsView from "../src/views/ModsView";
 import type { LibraryApi } from "../src/lib/library";
@@ -12,8 +12,8 @@ import { HEX, OTHER_HEX, aKnown, aRunRecord, aTool, aWorkspace, fakeTools, modRo
 
 beforeEach(() => resetBrowser());
 
-// A panel that polls keeps a timer. A test that fails before it unmounts its panel would leave that timer running and the
-// whole test process would never end, so every panel mounted here is unmounted after its test, passed or failed.
+// A panel that polls keeps a timer, so every panel mounted here is unmounted after its test, passed or failed. Otherwise it would
+// go on asking in the next test.
 const mounted: Mounted[] = [];
 async function mountTracked(ui: ReactElement): Promise<Mounted> {
   const m = await mount(ui);
@@ -69,9 +69,9 @@ function world(extra: Parameters<typeof fakeTools>[0] = {}) {
   };
 }
 
-async function start(initial: Parameters<typeof fakeTools>[0] = world(), pollMs = 60_000) {
+async function start(initial: Parameters<typeof fakeTools>[0] = world()) {
   const fake = fakeTools(initial);
-  const m = await mountTracked(<ToolsPanel api={fake.api} pollMs={pollMs} />);
+  const m = await mountTracked(<ToolsPanel api={fake.api} />);
   await settle();
   return { fake, ...m };
 }
@@ -283,7 +283,7 @@ describe("the tools panel, clicked through", () => {
   test("a plan with problems shows them and the Start button cannot be pressed", async () => {
     const fake = fakeTools(world());
     fake.setPlanProblems(["the workspace folder holds a link, so the before-and-after comparison would be wrong"]);
-    const { host, unmount } = await mountTracked(<ToolsPanel api={fake.api} pollMs={60_000} />);
+    const { host, unmount } = await mountTracked(<ToolsPanel api={fake.api} />);
     await settle();
     await click(withText(host, "button", "Preview the run…"));
     assert.match(one(dialog(host), "ul[aria-label='Problems that block this run']").textContent ?? "", /holds a link/);
@@ -323,7 +323,7 @@ describe("the tools panel, clicked through", () => {
   });
 
   test("a running tool is asked about on a timer; when it finishes its record is shown with what it did and what it cannot see", async () => {
-    const { fake, host, unmount } = await start(world(), 5);
+    const { fake, host, unmount } = await start();
     await startRun(host);
     fake.finish(
       1,
@@ -334,7 +334,7 @@ describe("the tools panel, clicked through", () => {
         settings: { bank: "music" },
       }),
     );
-    await waitFor(() => host.querySelector("div[aria-label='Runs finished in this window']") !== null, "the finished run to be listed");
+    await pass(POLL_MS);
     absent(host.querySelector("div[aria-label='Tools running now']"), "it is not running any more");
     const done = one(host, "div[aria-label='Runs finished in this window']");
     const text = done.textContent ?? "";
@@ -350,10 +350,10 @@ describe("the tools panel, clicked through", () => {
   });
 
   test("a failed run is shown as failed with its exit code, and a folder that could not be compared is not shown as 'nothing changed'", async () => {
-    const { fake, host, unmount } = await start(world(), 5);
+    const { fake, host, unmount } = await start();
     await startRun(host);
     fake.finish(1, aRunRecord({ success: false, exit_code: 3, added: [{ path: "data/ghost.bin", sha256: OTHER_HEX, size: 1 }], changed: [{ path: "data/ghost2.bin", before_sha256: HEX, after_sha256: OTHER_HEX }], removed: ["data/ghost3.bin"], comparison_error: "a link inside the folder" }));
-    await waitFor(() => host.querySelector("div[aria-label='Runs finished in this window']") !== null, "the finished run to be listed");
+    await pass(POLL_MS);
     const done = one(host, "div[aria-label='Runs finished in this window']");
     assert.match(done.textContent ?? "", /Failed \(exit code 3\)\./);
     assert.match(done.textContent ?? "", /could not be compared, so this record does not say what changed/);
@@ -366,11 +366,11 @@ describe("the tools panel, clicked through", () => {
   });
 
   test("a record with thousands of files lists the first 200 and says how many more there are", async () => {
-    const { fake, host, unmount } = await start(world(), 5);
+    const { fake, host, unmount } = await start();
     await startRun(host);
     const added = Array.from({ length: 205 }, (_, i) => ({ path: `data/f${String(i).padStart(3, "0")}.bin`, sha256: OTHER_HEX, size: 1 }));
     fake.finish(1, aRunRecord({ added }));
-    await waitFor(() => host.querySelector("div[aria-label='Runs finished in this window']") !== null, "the finished run to be listed");
+    await pass(POLL_MS);
     const done = one(host, "div[aria-label='Runs finished in this window']");
     assert.equal(done.querySelectorAll("ul[aria-label='Files added'] li").length, 200);
     assert.match(done.textContent ?? "", /…and 5 more\./);
@@ -379,16 +379,14 @@ describe("the tools panel, clicked through", () => {
   });
 
   test("once the panel is closed it stops asking about running tools", async () => {
-    const { fake, host, unmount } = await start(world(), 5);
+    const { fake, host, unmount } = await start();
     await startRun(host);
-    await waitFor(() => fake.calls.some((c) => c.op === "pollRun"), "the first poll");
+    const asked = () => fake.calls.filter((c) => c.op === "pollRun").length;
+    await pass(POLL_MS);
+    assert.equal(asked(), 1);
     unmount();
-    await settle();
-    const after = fake.calls.filter((c) => c.op === "pollRun").length;
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 60));
-    });
-    assert.equal(fake.calls.filter((c) => c.op === "pollRun").length, after, "no poll after the panel was closed");
+    await pass(5 * POLL_MS);
+    assert.equal(asked(), 1, "no poll after the panel was closed");
   });
 
   test("each tool shows its own check: one changed, one missing", async () => {
@@ -455,7 +453,7 @@ describe("the tools panel, clicked through", () => {
       total: 3,
       unreadable: ["tool-run-0.json: not a record"],
     });
-    const { host, unmount } = await mountTracked(<ToolsPanel api={fake.api} pollMs={60_000} />);
+    const { host, unmount } = await mountTracked(<ToolsPanel api={fake.api} />);
     await settle();
     await click(withText(host, "button", "Show the records kept for this run"));
     assert.deepEqual(fake.calls.at(-1), { op: "runRecords", args: [WS] });
@@ -485,7 +483,7 @@ describe("the tools panel, clicked through", () => {
   test("a failed first load shows why instead of an empty page", async () => {
     const fake = fakeTools(world());
     fake.failNext("view", "the tool list is damaged");
-    const { host, unmount } = await mountTracked(<ToolsPanel api={fake.api} pollMs={60_000} />);
+    const { host, unmount } = await mountTracked(<ToolsPanel api={fake.api} />);
     await settle();
     assert.match(alertText(host), /tool list is damaged/);
     absent(host.querySelector("form"), "no forms without a view");

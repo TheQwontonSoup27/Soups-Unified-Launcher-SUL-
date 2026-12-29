@@ -1,15 +1,15 @@
-import { absent, click, installTauri, mount, one, resetBrowser, settle, waitFor, withText, type Mounted } from "./dom";
+import { absent, click, installTauri, mount, one, pass, resetBrowser, settle, withText, type Mounted } from "./dom";
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import type { GameView, LibraryApi } from "../src/lib/library";
-import type { WarmApi, WarmGame, WarmView } from "../src/lib/warm";
+import { WARM_POLL_MS, type WarmApi, type WarmGame, type WarmView } from "../src/lib/warm";
 import GameLibrary from "../src/views/GameLibrary";
 import { fakeCatalogue } from "./catalogue-fake";
 import { adultGame, gogGame, steamGame } from "./fixtures";
 
 beforeEach(() => resetBrowser());
 
-/** A page asks again and again while a warm-up reads, so one that is left open would keep a failed test running for ever. */
+/** A page asks again and again while a warm-up reads, so one that is left open would go on asking in the next test. */
 const open: Mounted[] = [];
 afterEach(() => open.splice(0).forEach((page) => page.unmount()));
 
@@ -58,7 +58,7 @@ class FakeWarm implements WarmApi {
 }
 
 async function page(fake: WarmApi | null, catalogue: ReturnType<typeof fakeCatalogue> | null = null, games = GAMES) {
-  const m = await mount(<GameLibrary api={library(games)} managerApi={null} playApi={null} catalogueApi={catalogue?.api ?? null} warmApi={fake} warmMs={1} />);
+  const m = await mount(<GameLibrary api={library(games)} managerApi={null} playApi={null} catalogueApi={catalogue?.api ?? null} warmApi={fake} />);
   open.push(m);
   await settle();
   return m.host;
@@ -66,7 +66,11 @@ async function page(fake: WarmApi | null, catalogue: ReturnType<typeof fakeCatal
 
 const card = (host: HTMLElement, name: string) => withText(one(host, "[aria-label='Your games']"), "article h3", name).closest("article") as HTMLElement;
 const button = (host: HTMLElement) => one<HTMLButtonElement>(card(host, HD), "button[aria-label^='Warm up'], button[aria-label^='Stop warming']");
-const says = (host: HTMLElement, what: RegExp) => waitFor(() => what.test(card(host, HD).textContent ?? ""), String(what));
+/** What the card says once the page has asked again. */
+const says = async (host: HTMLElement, what: RegExp) => {
+  await pass(WARM_POLL_MS);
+  assert.match(card(host, HD).textContent ?? "", what);
+};
 
 describe("warming a game up from its card", () => {
   test("only a game that gains from it has the button", async () => {
@@ -139,7 +143,7 @@ describe("warming a game up from its card", () => {
     }
     assert.doesNotMatch(text, /fewer games/, "there is only this one");
     const asked = fake.calls.length;
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await pass(5 * WARM_POLL_MS);
     assert.equal(fake.calls.length, asked);
   });
 
@@ -309,7 +313,8 @@ describe("the warm-up list: several games with one button", () => {
     assert.ok(!givesAway());
 
     fake.now = { state: "failed", games: ids.map((id) => part(id)), message: `cannot open ${adultGame.install_dir}` };
-    await waitFor(() => list(host).querySelector("progress") === null, "the end of the warm-up");
+    await pass(WARM_POLL_MS);
+    absent(list(host).querySelector("progress"));
     assert.ok(!givesAway(), "nor does a failure tell its folder");
   });
 

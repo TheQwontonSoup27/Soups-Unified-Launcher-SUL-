@@ -31,7 +31,7 @@ const nameOf = (games: GameView[], id: string) => games.find((g) => g.id === id)
  * that was checked, and it changes no file. The core refuses everything else and its sentence is shown as is. The
  * Steam Play button on each game card is a separate thing and is not changed by this panel.
  */
-export function PlayPanel({ api, games, hidden = NOTHING_HIDDEN, pollMs = POLL_MS }: { api?: PlayApi | null; games: GameView[]; hidden?: GameView[]; pollMs?: number }) {
+export function PlayPanel({ api, games, hidden = NOTHING_HIDDEN }: { api?: PlayApi | null; games: GameView[]; hidden?: GameView[] }) {
   const controller = useMemo(() => new PlayController(api === undefined ? tauriPlayApi() : api), [api]);
   const all = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
   const state = useMemo(() => withoutGames(all, hidden), [all, hidden]);
@@ -47,9 +47,9 @@ export function PlayPanel({ api, games, hidden = NOTHING_HIDDEN, pollMs = POLL_M
   // While a game runs, ask now and then whether it has ended.
   useEffect(() => {
     if (!running) return;
-    const timer = setInterval(() => void controller.pollRunning(), pollMs);
+    const timer = setInterval(() => void controller.pollRunning(), POLL_MS);
     return () => clearInterval(timer);
-  }, [controller, running, pollMs]);
+  }, [controller, running]);
 
   if (!controller.hasBackend) {
     return (

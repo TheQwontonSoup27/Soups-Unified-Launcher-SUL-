@@ -17,7 +17,7 @@ import { useKind } from "../lib/kinds";
 import { LibraryController, filterGames, tauriLibraryApi, type LibraryApi } from "../lib/library";
 import type { ManagerApi } from "../lib/manager";
 import type { PlayApi } from "../lib/playing";
-import { WarmController, tauriWarmApi, type WarmApi } from "../lib/warm";
+import { WARM_POLL_MS, WarmController, tauriWarmApi, type WarmApi } from "../lib/warm";
 import type { Status } from "../types";
 
 const PLANNED_GAMES = [...new Set(MOCK_CAPABILITIES.map((c) => c.game))];
@@ -34,8 +34,7 @@ function headline(game: string): Status {
  * folders-and-builds panel and `playApi` the backend of the Play panel; when a test hands the page a fake library
  * backend and no manager or play backend, that panel gets none rather than reaching for the real one. `catalogueApi` is the
  * backend of the categories and the game details, `warmApi` the one of the warm-up and `foldersApi` the one of the folders the
- * owner added, treated the same way. `warmMs` is how often a warm-up is asked how far it is. `hours` is the app's one controller of
- * the hours; without it the cards say nothing about them.
+ * owner added, treated the same way. `hours` is the app's one controller of the hours; without it the cards say nothing about them.
  */
 export default function GameLibrary({
   api,
@@ -44,7 +43,6 @@ export default function GameLibrary({
   catalogueApi,
   warmApi,
   foldersApi,
-  warmMs = 1000,
   hours,
   query = "",
 }: {
@@ -54,7 +52,6 @@ export default function GameLibrary({
   catalogueApi?: CatalogueApi | null;
   warmApi?: WarmApi | null;
   foldersApi?: FoldersApi | null;
-  warmMs?: number;
   hours?: HoursController;
   query?: string;
 }) {
@@ -93,9 +90,9 @@ export default function GameLibrary({
   const warming = warmState.now.state === "reading";
   useEffect(() => {
     if (!warming) return;
-    const timer = setInterval(() => void warm.poll(), warmMs);
+    const timer = setInterval(() => void warm.poll(), WARM_POLL_MS);
     return () => clearInterval(timer);
-  }, [warm, warming, warmMs]);
+  }, [warm, warming]);
 
   return (
     <>
