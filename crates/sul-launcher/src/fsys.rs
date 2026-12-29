@@ -15,6 +15,8 @@ pub struct DirEntryInfo {
 pub trait FileSystem {
     fn is_dir(&self, path: &Path) -> bool;
     fn read_to_string(&self, path: &Path) -> io::Result<String>;
+    /// What is directly inside `path`. A link to a folder is not listed as a folder, so a search cannot go
+    /// round in circles.
     fn list_dir(&self, path: &Path) -> io::Result<Vec<DirEntryInfo>>;
 }
 
@@ -133,5 +135,43 @@ pub(crate) mod fake {
             }
             Ok(out)
         }
+    }
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use std::os::windows::process::CommandExt;
+    use std::process::Command;
+
+    use super::*;
+
+    /// The drive search goes into another launcher's `Games` folder. If links counted as folders, one that
+    /// leads back to the folder it is in would keep the search going forever.
+    #[test]
+    fn a_link_to_a_folder_is_not_listed_as_a_folder() {
+        let games = tempfile::tempdir().unwrap();
+        std::fs::create_dir(games.path().join("Folder")).unwrap();
+        // A junction: the kind of folder link that Windows lets anyone create.
+        let made = Command::new("cmd")
+            .raw_arg(format!(
+                r#"/C mklink /J "{}" "{}""#,
+                games.path().join("Link").display(),
+                games.path().display()
+            ))
+            .output()
+            .unwrap();
+        assert!(
+            made.status.success(),
+            "mklink failed: {}",
+            String::from_utf8_lossy(&made.stderr)
+        );
+
+        let mut listed = StdFs.list_dir(games.path()).unwrap();
+        listed.sort_by(|a, b| a.name.cmp(&b.name));
+        let entry = |name: &str, is_dir| DirEntryInfo {
+            name: name.to_owned(),
+            is_dir,
+        };
+        assert_eq!(listed, [entry("Folder", true), entry("Link", false)]);
     }
 }
