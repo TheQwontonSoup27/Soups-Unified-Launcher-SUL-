@@ -1,0 +1,35 @@
+# Links in use
+
+Only what SUL uses now. The full list of links is in the shared repository (`docs/references.md` says where); nothing here is a
+copy of it. Read this first: for a library already used it is enough. Open the shared list only for something new.
+Add a row when a dependency is added and remove it when it goes. Licence classes and limits: D-174, Ch. 18 section 18.16.
+A row is not proof that a thing works or is safe: read its current documentation before writing code with it.
+
+## Rust libraries (direct dependencies; licences from `cargo metadata`, 2026-12-28)
+| Library | Used for | Licence |
+|---|---|---|
+| `tauri`, `tauri-build` | Desktop app shell | Apache-2.0 OR MIT |
+| `serde`, `serde_json`, `toml` | Data and config files | MIT OR Apache-2.0 |
+| `rkyv` | Zero-copy messages between processes | MIT |
+| `sha2`, `blake3`, `hex` | Hashes | MIT OR Apache-2.0 (`blake3` also CC0-1.0) |
+| `ed25519-dalek` | Signatures | BSD-3-Clause |
+| `chacha20poly1305`, `zeroize` | Encryption and wiping secrets | Apache-2.0 OR MIT |
+| `notify` | Watching files | CC0-1.0 |
+| `winreg` | Windows registry | MIT |
+| `tracing`, `tracing-subscriber` | Logging | MIT |
+| `thiserror`, `miette` | Errors | MIT OR Apache-2.0 (`miette` Apache-2.0) |
+| `arc-swap`, `parking_lot`, `crossbeam-utils` | Threads and shared state | MIT OR Apache-2.0 |
+| `rustc-hash`, `bumpalo` | Fast hashing and memory arenas | MIT OR Apache-2.0 |
+| `clap` | `cargo xtask` command line | MIT OR Apache-2.0 |
+| `tempfile` | Temporary files | MIT OR Apache-2.0 |
+
+## Interface packages (licences from the npm registry, 2026-12-28)
+| Package | Used for | Licence |
+|---|---|---|
+| `react`, `react-dom` | Interface | MIT |
+| `@tauri-apps/api`, `@tauri-apps/cli` | Talking to the app shell and building it | Apache-2.0 OR MIT |
+| `vite`, `@vitejs/plugin-react` | Building the interface | MIT |
+| `typescript` | Type checking | Apache-2.0 |
+| `tsx`, `happy-dom`, `@happy-dom/global-registrator` | Interface tests | MIT |
+| `fake-indexeddb` | Interface tests | Apache-2.0 |
+| `@types/*` | Type definitions | MIT |
