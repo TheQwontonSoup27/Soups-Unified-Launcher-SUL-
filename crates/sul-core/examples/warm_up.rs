@@ -5,7 +5,6 @@
 //! measurement Windows is made to forget the files; other systems are not, so there the first number already comes from memory.
 use std::fs::File;
 use std::path::Path;
-use std::sync::atomic::AtomicU64;
 use std::time::Instant;
 
 use sul_core::{drive, warm};
@@ -17,12 +16,14 @@ fn main() {
     };
     let root = Path::new(&root);
     let memory = warm::memory().expect("the system says how much memory it has");
-    let plan = warm::plan(root, warm::room(memory)).expect("a folder that can be read");
-    let files: Vec<_> = plan.files().map(|(file, _)| file).collect();
+    let files = warm::files(root, || true).expect("a folder that can be read");
+    let plan = warm::plan(vec![files], warm::room(memory));
+    let files: Vec<_> = plan.files().collect();
+    let bytes = plan.all().total as f64;
     println!(
         "{} files, {:.2} GB, drive: {:?}",
         files.len(),
-        plan.bytes as f64 / 1e9,
+        bytes / 1e9,
         drive::kind_of(root)
     );
 
@@ -30,7 +31,7 @@ fn main() {
         let start = Instant::now();
         work();
         let seconds = start.elapsed().as_secs_f64();
-        let speed = plan.bytes as f64 / 1e6 / seconds;
+        let speed = bytes / 1e6 / seconds;
         println!("{what}: {seconds:.1} s, {speed:.0} MB a second");
     };
     let load = || {
@@ -45,7 +46,7 @@ fn main() {
     time("from the drive", &load);
     forget(&files);
     time("the warm-up", &|| {
-        warm::read(&plan, &AtomicU64::new(0), || true);
+        warm::read(&plan, || true);
     });
     time("after the warm-up", &load);
 }

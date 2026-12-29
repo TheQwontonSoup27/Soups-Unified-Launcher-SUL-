@@ -213,6 +213,8 @@ export const EMPTY_CATALOGUE: CatalogueState = { loaded: false, view: null, sele
 export class CatalogueController {
   private state: CatalogueState = EMPTY_CATALOGUE;
   private readonly listeners = new Set<() => void>();
+  /** The last tag that was put on or taken off. The next one waits for it. */
+  private tagged: Promise<void> = Promise.resolve();
 
   /** `api` is null when there is no backend (a plain browser). */
   constructor(private readonly api: CatalogueApi | null) {}
@@ -325,6 +327,24 @@ export class CatalogueController {
 
   async clearArtwork(): Promise<boolean> {
     return this.edit("artwork", (api, id) => api.setArtwork(id, null), "Artwork reference cleared.");
+  }
+
+  /**
+   * Put a category on a game or take it off, without opening its details. The game keeps its others. Each change starts from
+   * what the one before left, so quick ticks all count.
+   */
+  tag(gameId: string, name: string, on: boolean): Promise<void> {
+    this.tagged = this.tagged.then(async () => {
+      if (!this.api) return;
+      const others = categoriesOf(this.state.view, gameId).filter((c) => !sameCategory(c, name));
+      try {
+        const edited = await this.api.setCategories(gameId, on ? [...others, name] : others);
+        this.set({ ...this.withView(edited.view), detail: this.state.openId === gameId ? edited.detail : this.state.detail, error: null });
+      } catch (error) {
+        this.set({ error: messageOf(error) });
+      }
+    });
+    return this.tagged;
   }
 
   /** One edit at a time. The answer carries the detail and the category view after it, so both are replaced together. */

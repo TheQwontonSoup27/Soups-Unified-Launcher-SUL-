@@ -252,7 +252,7 @@ fn every_command_the_page_knows_is_reachable() {
         ("launch_game_command", json!({ "appId": 480 })),
         ("warm_games", json!({})),
         ("warm_view", json!({})),
-        ("warm_start", json!({ "gameId": "x" })),
+        ("warm_start", json!({ "gameIds": ["x"] })),
         ("warm_stop", json!({})),
         ("folders_view", json!({})),
         (
@@ -875,7 +875,7 @@ fn real_game_shell_with(
 
 /// How it reads and when it stops is tested where that is written (`sul_launcher::warm`). Here: that the page's questions get there.
 #[test]
-fn the_page_can_warm_up_a_game_and_stop() {
+fn the_page_can_warm_up_games_and_stop() {
     let (shell, ..) = real_game_shell(true);
     let idle = json!({"state": "idle"});
     assert_eq!(shell.call("warm_view", json!({})).unwrap(), idle);
@@ -883,17 +883,21 @@ fn the_page_can_warm_up_a_game_and_stop() {
     let helped = shell.call("warm_games", json!({})).unwrap();
     assert!([json!([]), json!(["gog-1"])].contains(&helped), "{helped}");
 
-    for (id, why) in [("gog-2", "did not find Gone Game"), ("gog-3", "no game")] {
-        let refusal = shell.call("warm_start", json!({ "gameId": id }));
+    for (ids, why) in [
+        (json!(["gog-1", "gog-2"]), "did not find Gone Game"),
+        (json!(["gog-3"]), "no game"),
+        (json!([]), "pick a game first"),
+    ] {
+        let refusal = shell.call("warm_start", json!({ "gameIds": ids }));
         let refusal = refusal.unwrap_err();
         assert!(refusal.as_str().unwrap().contains(why), "{refusal}");
     }
     assert_eq!(shell.call("warm_view", json!({})).unwrap(), idle);
 
-    let view = shell.call("warm_start", json!({ "gameId": "gog-1" }));
-    assert_eq!(view.unwrap()["game_id"], "gog-1");
+    let view = shell.call("warm_start", json!({ "gameIds": ["gog-1"] }));
+    assert_eq!(view.unwrap()["games"][0]["game_id"], "gog-1");
     let view = shell.call("warm_stop", json!({}));
-    assert_eq!(view.unwrap()["game_id"], "gog-1");
+    assert_eq!(view.unwrap()["games"][0]["game_id"], "gog-1");
 }
 
 #[test]

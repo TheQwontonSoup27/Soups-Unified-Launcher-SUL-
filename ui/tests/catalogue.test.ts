@@ -277,6 +277,44 @@ test("removing a category sends the list without it, ignoring ASCII case, and re
   assert.deepEqual(c.getSnapshot().view?.categories, []);
 });
 
+test("a game can be tagged without its details being open, and keeps its other categories", async () => {
+  const { fake, c } = await loaded({ [GOG]: ["RPG", "warm-up"] });
+  await c.tag(GOG, "Warm-up", true);
+  assert.deepEqual(fake.edits().at(-1), { op: "setCategories", args: [GOG, ["RPG", "Warm-up"]] }, "one spelling, once");
+  await c.tag(GOG, "Warm-up", false);
+  assert.deepEqual(fake.edits().at(-1), { op: "setCategories", args: [GOG, ["RPG"]] });
+  assert.deepEqual(c.getSnapshot().view?.entries, [{ game_id: GOG, categories: ["RPG"] }]);
+  assert.equal(c.getSnapshot().openId, null);
+});
+
+test("open details show a tag at once", async () => {
+  const { c } = await opened();
+  await c.tag(GOG, "Warm-up", true);
+  assert.deepEqual(c.getSnapshot().detail?.categories, ["Warm-up"]);
+  await c.tag(STEAM, "Warm-up", true);
+  assert.equal(c.getSnapshot().detail?.game_id, GOG, "another game's tag changes nothing there");
+});
+
+test("quick tags wait for each other, so none is lost", async () => {
+  const { fake, c } = await loaded();
+  const release = fake.hold();
+  const all = [c.tag(GOG, "A", true), c.tag(GOG, "B", true), c.tag(STEAM, "A", true)];
+  release();
+  await Promise.all(all);
+  assert.deepEqual(fake.view().entries.find((e) => e.game_id === GOG)?.categories, ["A", "B"]);
+  assert.deepEqual(c.getSnapshot().view, fake.view());
+});
+
+test("a tag that is refused is said, and the next one still works", async () => {
+  const { fake, c } = await loaded();
+  fake.failNext("setCategories", "could not save");
+  await c.tag(GOG, "A", true);
+  assert.equal(c.getSnapshot().error, "could not save");
+  await c.tag(GOG, "B", true);
+  assert.equal(c.getSnapshot().error, null);
+  assert.deepEqual(fake.view().entries, [{ game_id: GOG, categories: ["B"] }]);
+});
+
 test("without an open game there is nothing to change", async () => {
   const { fake, c } = await loaded({ [GOG]: ["RPG"] });
   assert.equal(await c.removeCategory("RPG"), false);

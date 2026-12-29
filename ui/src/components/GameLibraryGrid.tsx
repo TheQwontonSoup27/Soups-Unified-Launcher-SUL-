@@ -10,7 +10,7 @@ import {
   type LibraryActions,
   type LibraryState,
 } from "../lib/library";
-import type { WarmController, WarmState } from "../lib/warm";
+import { isAbout, type WarmController, type WarmState } from "../lib/warm";
 
 /** What the card needs to show a game's categories and open its details. Absent when there is no backend for them. */
 export interface CardCatalogue {
@@ -56,7 +56,8 @@ function GameCard({ game, state, actions, catalogue, warm }: { game: GameView } 
   const playing = state.pending[pendingKey(game.id, "play")] === true;
   const error = state.gameErrors[game.id];
   const notice = state.notices[game.id];
-  const warming = warm?.state.now.state === "reading" && warm.state.now.game_id === game.id;
+  const warmUp = warm && isAbout(warm.state.now, game.id) ? warm.state.now : null;
+  const warming = warmUp?.state === "reading";
 
   return (
     <article className={`card game-card${game.present ? "" : " game-card-missing"}`} aria-labelledby={`game-${game.id}`}>
@@ -95,7 +96,7 @@ function GameCard({ game, state, actions, catalogue, warm }: { game: GameView } 
             className="btn btn-ghost"
             aria-label={`${warming ? "Stop warming up" : "Warm up"} ${game.name}`}
             title={warming ? undefined : "Reads the game into free memory before you play, so it does not have to wait for its drive. It changes no file."}
-            onClick={() => void (warming ? warm.controller.stop() : warm.controller.start(game.id))}
+            onClick={() => void (warming ? warm.controller.stop() : warm.controller.start([game.id]))}
           >
             {warming ? "Stop" : "Warm up"}
           </button>
@@ -120,7 +121,7 @@ function GameCard({ game, state, actions, catalogue, warm }: { game: GameView } 
           {blocked}
         </p>
       )}
-      {warm && <WarmUp gameId={game.id} view={warm.state.now} />}
+      {warmUp && <WarmUp view={warmUp} />}
       {notice && (
         <p className="game-notice" role="status">
           {notice}

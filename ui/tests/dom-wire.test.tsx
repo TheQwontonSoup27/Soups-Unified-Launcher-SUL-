@@ -72,7 +72,7 @@ describe("commands the UI sends", () => {
     const warm = tauriWarmApi()!;
     await warm.games();
     await warm.view();
-    await warm.start("g");
+    await warm.start(["g"]);
     await warm.stop();
     const folders = tauriFoldersApi()!;
     await folders.view();

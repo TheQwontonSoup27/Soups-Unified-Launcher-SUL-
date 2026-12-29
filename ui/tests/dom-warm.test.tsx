@@ -1,10 +1,11 @@
 import { absent, click, installTauri, mount, one, resetBrowser, settle, waitFor, withText, type Mounted } from "./dom";
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, test } from "node:test";
-import type { LibraryApi } from "../src/lib/library";
-import type { WarmApi, WarmView } from "../src/lib/warm";
+import type { GameView, LibraryApi } from "../src/lib/library";
+import type { WarmApi, WarmGame, WarmView } from "../src/lib/warm";
 import GameLibrary from "../src/views/GameLibrary";
-import { gogGame, steamGame } from "./fixtures";
+import { fakeCatalogue } from "./catalogue-fake";
+import { adultGame, gogGame, steamGame } from "./fixtures";
 
 beforeEach(() => resetBrowser());
 
@@ -12,13 +13,18 @@ beforeEach(() => resetBrowser());
 const open: Mounted[] = [];
 afterEach(() => open.splice(0).forEach((page) => page.unmount()));
 
-const GAMES = [steamGame, gogGame];
+const third: GameView = { ...gogGame, id: "epic-1", name: "Beta" };
+const GAMES = [steamGame, gogGame, third];
 const HD = steamGame.name;
 const game_id = steamGame.id;
 
-const library: LibraryApi = {
-  list: async () => GAMES,
-  scan: async () => ({ games: GAMES, added: 0, updated: 0, returned: 0, missing: 0 }),
+const part = (game_id: string, read = 0, total = 0, left_out = 0): WarmGame => ({ game_id, read, total, left_out });
+/** Helldivers 2 alone. */
+const hd = (read = 0, total = 0, left_out = 0) => [part(game_id, read, total, left_out)];
+
+const library = (games: GameView[]): LibraryApi => ({
+  list: async () => games,
+  scan: async () => ({ games, added: 0, updated: 0, returned: 0, missing: 0 }),
   matrix: async () => {
     throw "not used here";
   },
@@ -26,29 +32,33 @@ const library: LibraryApi = {
     throw "not used here";
   },
   play: async () => {},
-};
+});
 
-/** A backend whose warm-up does what the test says. Helldivers 2 is on a hard disk, Alpha on a solid drive. */
+/** A backend whose warm-up does what the test says. Helldivers 2 and Beta are on a hard disk, Alpha is on a solid drive. */
 class FakeWarm implements WarmApi {
   calls: string[] = [];
-  constructor(public now: WarmView = { state: "idle" }) {}
-  games = async () => [game_id];
+  constructor(
+    public now: WarmView = { state: "idle" },
+    public helped = [game_id, third.id],
+  ) {}
+  games = async () => this.helped;
   view = async () => {
     this.calls.push("view");
     return this.now;
   };
-  start = async (id: string) => {
-    this.calls.push(`start ${id}`);
-    return (this.now = { state: "reading", game_id: id, read: 0, total: 0 });
+  start = async (ids: string[]) => {
+    this.calls.push(`start ${ids}`);
+    return (this.now = { state: "reading", games: ids.map((id) => part(id)) });
   };
   stop = async () => {
     this.calls.push("stop");
-    return (this.now = { state: "stopped", game_id, read: 12e9, total: 40e9, why: "asked" });
+    const games = "games" in this.now ? this.now.games : [];
+    return (this.now = { state: "stopped", games, why: "asked" });
   };
 }
 
-async function page(fake: WarmApi | null) {
-  const m = await mount(<GameLibrary api={library} managerApi={null} playApi={null} catalogueApi={null} warmApi={fake} warmMs={1} />);
+async function page(fake: WarmApi | null, catalogue: ReturnType<typeof fakeCatalogue> | null = null, games = GAMES) {
+  const m = await mount(<GameLibrary api={library(games)} managerApi={null} playApi={null} catalogueApi={catalogue?.api ?? null} warmApi={fake} warmMs={1} />);
   open.push(m);
   await settle();
   return m.host;
@@ -72,8 +82,22 @@ describe("warming a game up from its card", () => {
     await settle();
     assert.ok(card(host, HD));
     absent(host.querySelector("button[aria-label^='Warm up']"));
+    absent(host.querySelector(".warm-list"));
     unmount();
     tauri.remove();
+  });
+
+  test("a view whose games are not a list is not used either", async () => {
+    const wrong = [{ state: "reading" }, { state: "ready", games: "g" }, { state: "stopped", games: [null] }];
+    for (const view of wrong) {
+      const tauri = installTauri((cmd) => (cmd === "list_games" ? GAMES : cmd === "warm_view" ? view : [game_id]));
+      const { host, unmount } = await mount(<GameLibrary />);
+      await settle();
+      assert.ok(card(host, HD), JSON.stringify(view));
+      absent(host.querySelector("button[aria-label^='Warm up']"));
+      unmount();
+      tauri.remove();
+    }
   });
 
   test("without the desktop app there is no button", async () => {
@@ -89,7 +113,9 @@ describe("warming a game up from its card", () => {
     assert.match(card(host, HD).textContent ?? "", /Looking which files/);
     assert.match(card(host, HD).textContent ?? "", /Experimental/);
 
-    fake.now = { state: "reading", game_id, read: 12e9, total: 40e9 };
+    fake.now = { state: "reading", games: hd(0, 40e9) };
+    await says(host, /into free memory: 0 B of 40 GB/);
+    fake.now = { state: "reading", games: hd(12e9, 40e9, 5e9) };
     await says(host, /12 GB of 40 GB/);
     assert.equal(one<HTMLProgressElement>(host, "progress").getAttribute("value"), "12000000000");
     assert.equal(one<HTMLProgressElement>(host, "progress").getAttribute("max"), "40000000000");
@@ -102,32 +128,33 @@ describe("warming a game up from its card", () => {
   });
 
   test("at the end it says what is in memory and how much faster that is, and asks no more", async () => {
-    const fake = new FakeWarm({ state: "reading", game_id, read: 1, total: 2 });
+    const fake = new FakeWarm({ state: "reading", games: hd(1, 2) });
     const host = await page(fake);
-    fake.now = { state: "ready", game_id, read: 6.4e9, left_out: 52e9, skipped: 3, first_speed: 35e6, speed_now: 3.5e9, ended_unix: 1_800_000_000 };
+    fake.now = { state: "ready", games: hd(6.4e9, 6.4e9, 52e9), skipped: 3, first_speed: 35e6, speed_now: 3.5e9, ended_unix: 1_800_000_000 };
     await says(host, /Ready to play/);
     const text = card(host, HD).textContent ?? "";
     const at = new Date(1_800_000_000_000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
     for (const part of [`6.4 GB was read into memory at ${at}`, "35 MB a second the first time, 3.5 GB a second now", "The other 52 GB did not fit", "3 files could not be read"]) {
       assert.ok(text.includes(part), `${part} is not in: ${text}`);
     }
+    assert.doesNotMatch(text, /fewer games/, "there is only this one");
     const asked = fake.calls.length;
     await new Promise((resolve) => setTimeout(resolve, 30));
     assert.equal(fake.calls.length, asked);
   });
 
   test("what does not matter is not said", async () => {
-    const host = await page(new FakeWarm({ state: "ready", game_id, read: 6.4e9, left_out: 0, skipped: 0, first_speed: 35e6, speed_now: 3.5e9, ended_unix: 1_800_000_000 }));
+    const host = await page(new FakeWarm({ state: "ready", games: hd(6.4e9, 6.4e9), skipped: 0, first_speed: 35e6, speed_now: 3.5e9, ended_unix: 1_800_000_000 }));
     assert.doesNotMatch(card(host, HD).textContent ?? "", /did not fit|could not be read/);
   });
 
   test("a game that starts ends it, and the card says why", async () => {
-    const fake = new FakeWarm({ state: "reading", game_id, read: 1, total: 2 });
+    const fake = new FakeWarm({ state: "reading", games: hd(1, 2) });
     const host = await page(fake);
-    fake.now = { state: "stopped", game_id, read: 12e9, total: 40e9, why: "game_started" };
+    fake.now = { state: "stopped", games: hd(12e9, 40e9), why: "game_started" };
     await says(host, /Stopped after 12 GB, because a game started/);
 
-    const none = await page(new FakeWarm({ state: "stopped", game_id, read: 0, total: 40e9, why: "game_started" }));
+    const none = await page(new FakeWarm({ state: "stopped", games: hd(0, 40e9), why: "game_started" }));
     await says(none, /A game is running and needs the drive now/);
   });
 
@@ -140,7 +167,154 @@ describe("warming a game up from its card", () => {
     await click(button(host));
     assert.match(one(card(host, HD), "[role=alert]").textContent ?? "", /the last scan did not find/);
 
-    const failed = await page(new FakeWarm({ state: "failed", game_id, message: "there is too little free memory for this now" }));
+    const failed = await page(new FakeWarm({ state: "failed", games: hd(), message: "there is too little free memory for this now" }));
     assert.match(one(card(failed, HD), "[role=alert]").textContent ?? "", /too little free memory/);
+  });
+});
+
+const list = (host: HTMLElement) => one(host, ".warm-list");
+const press = (host: HTMLElement, text: string) => click(withText(list(host), "button", text));
+const boxes = (host: HTMLElement) => [...list(host).querySelectorAll<HTMLInputElement>("input[type=checkbox]")].map((box) => `${box.checked ? "x" : "-"} ${box.closest("label")?.textContent}`);
+const tick = (host: HTMLElement, name: string) => click(one(withText(list(host), "label", name), "input"));
+const PICKED = { [steamGame.id]: ["Warm-up"], [gogGame.id]: ["RPG"], [third.id]: ["RPG", "Warm-up"] };
+
+describe("the warm-up list: several games with one button", () => {
+  test("games are ticked once, and one button warms them all up", async () => {
+    const [fake, catalogue] = [new FakeWarm(), fakeCatalogue(GAMES, { [third.id]: ["RPG"] })];
+    const host = await page(fake, catalogue);
+    absent(list(host).querySelector("input"));
+    await press(host, "Choose games");
+    assert.deepEqual(boxes(host), ["- Helldivers 2", "- Beta"], "Alpha is on a solid drive");
+    const around = () => one(list(host), ".library-toolbar").textContent;
+    const before = around();
+    await tick(host, HD);
+    await tick(host, "Beta");
+    assert.deepEqual(boxes(host), ["x Helldivers 2", "x Beta"]);
+    assert.equal(around(), before, "nothing moves under the mouse between two ticks");
+    assert.deepEqual(catalogue.edits().at(-1)?.args, [third.id, ["RPG", "Warm-up"]]);
+    assert.ok(!fake.calls.some((call) => call.startsWith("start")), "ticking starts nothing");
+
+    await press(host, "Done");
+    absent(list(host).querySelector("input"));
+    assert.match(list(host).textContent ?? "", /Helldivers 2, Beta/);
+    await press(host, "Warm up 2 games");
+    assert.ok(fake.calls.includes(`start ${game_id},${third.id}`));
+  });
+
+  test("the ticks are kept, and a game can leave the list again", async () => {
+    const catalogue = fakeCatalogue(GAMES, PICKED);
+    const host = await page(new FakeWarm(), catalogue);
+    await press(host, "Change");
+    await tick(host, "Beta");
+    assert.deepEqual(catalogue.edits().at(-1)?.args, [third.id, ["RPG"]]);
+    await press(host, "Done");
+    assert.ok(withText(list(host), "button", "Warm up 1 game"));
+    await press(host, "Change");
+    await tick(host, HD);
+    await press(host, "Done");
+    assert.ok(withText(list(host), "button", "Choose games"));
+    assert.doesNotMatch(list(host).textContent ?? "", /Warm up \d/);
+  });
+
+  test("while it reads, the list says how far each game is, and its button stops it", async () => {
+    const games = [part(game_id, 2e9, 30e9, 5e9), part(third.id, 1e9, 1e9)];
+    const fake = new FakeWarm({ state: "reading", games });
+    const host = await page(fake, fakeCatalogue(GAMES, PICKED));
+    const text = list(host).textContent ?? "";
+    assert.match(text, /Reading 2 games into free memory: 3\.0 GB of 31 GB/);
+    assert.match(text, /Helldivers 2: 2\.0 GB of 35 GB/);
+    assert.match(text, /Beta: all 1\.0 GB/);
+    assert.equal(one(list(host), "progress").getAttribute("max"), "31000000000");
+    absent(card(host, HD).querySelector("progress"));
+    assert.equal(button(host).textContent, "Warm up", "the game's own button is for that game alone");
+
+    await press(host, "Change");
+    await press(host, "Stop");
+    await press(host, "Done");
+    assert.ok(fake.calls.includes("stop"));
+    assert.match(list(host).textContent ?? "", /Stopped after 3\.0 GB/);
+    assert.ok(withText(list(host), "button", "Warm up 2 games"));
+  });
+
+  test("before it knows the files it says so, and lists no numbers", async () => {
+    const host = await page(new FakeWarm({ state: "reading", games: [part(game_id), part(third.id)] }), fakeCatalogue(GAMES, PICKED));
+    assert.match(list(host).textContent ?? "", /Looking which files the games have/);
+    absent(list(host).querySelector("li"));
+    assert.equal(one(list(host), "progress").hasAttribute("value"), false);
+  });
+
+  test("at the end it says what each game has in memory and what to do when not everything fits", async () => {
+    const games = [part(game_id, 11e9, 11e9, 24e9), part(third.id), part("gone-1", 5e9, 5e9)];
+    const ready = { state: "ready", games, skipped: 0, first_speed: 35e6, speed_now: 3.5e9, ended_unix: 1_800_000_000 } as const;
+    const host = await page(new FakeWarm(ready), fakeCatalogue(GAMES, PICKED));
+    const text = list(host).textContent ?? "";
+    assert.match(text, /Ready to play. 16 GB was read into memory/);
+    assert.match(text, /The other 24 GB did not fit. With fewer games in the list, more of each one fits./);
+    assert.deepEqual(
+      [...list(host).querySelectorAll("li")].map((li) => li.textContent),
+      ["Helldivers 2: 11 GB of 35 GB", "Beta: no files found"],
+      "a game that this page does not show is not named",
+    );
+  });
+
+  test("with one game in the list, the list still says how it goes", async () => {
+    const host = await page(new FakeWarm({ state: "reading", games: hd(1e9, 2e9) }), fakeCatalogue(GAMES, { [game_id]: ["Warm-up"] }));
+    assert.match(list(host).textContent ?? "", /Reading the game into free memory: 1\.0 GB of 2\.0 GB/);
+    absent(list(host).querySelector("li"));
+  });
+
+  test("the warm-up of a game that is started from its card is not the list's", async () => {
+    const host = await page(new FakeWarm({ state: "reading", games: hd(1e9, 2e9) }), fakeCatalogue(GAMES, PICKED));
+    absent(list(host).querySelector("progress"));
+    assert.ok(withText(list(host), "button", "Warm up 2 games"));
+  });
+
+  test("a refusal is said in the list, and a tick that cannot be saved is said too", async () => {
+    const [fake, catalogue] = [new FakeWarm(), fakeCatalogue(GAMES, PICKED)];
+    fake.start = async () => {
+      throw "the last scan did not find Beta";
+    };
+    const host = await page(fake, catalogue);
+    await press(host, "Warm up 2 games");
+    assert.match(one(list(host), "[role=alert]").textContent ?? "", /did not find Beta/);
+    absent(list(host).querySelector("li"));
+
+    await press(host, "Change");
+    catalogue.failNext("setCategories", "the disk is full");
+    await tick(host, "Beta");
+    assert.deepEqual(boxes(host), ["x Helldivers 2", "x Beta"]);
+    assert.ok([...host.querySelectorAll("[role=alert]")].some((alert) => alert.textContent === "the disk is full"));
+  });
+
+  test("a game for adults is in the list only while its kind is chosen", async () => {
+    const all = [steamGame, gogGame, adultGame];
+    const ids = [game_id, adultGame.id];
+    const fake = new FakeWarm({ state: "idle" }, ids);
+    const host = await page(fake, fakeCatalogue(all, { [game_id]: ["Warm-up"], [adultGame.id]: ["Warm-up"] }), all);
+    const kind = (name: string) => click(withText(one(host, "section[aria-label='Filter by kind']"), "button", name));
+    const givesAway = () => host.innerHTML.includes(adultGame.name) || host.innerHTML.includes(adultGame.install_dir);
+    await press(host, "Change");
+    assert.deepEqual(boxes(host), ["x Helldivers 2"]);
+    await press(host, "Done");
+    await press(host, "Warm up 1 game");
+    assert.ok(fake.calls.includes(`start ${game_id}`), "the button warms up what it names and nothing else");
+    await press(host, "Stop");
+    assert.ok(!givesAway());
+
+    await kind("Card games 18+ (1)");
+    await press(host, "Warm up 2 games");
+    assert.ok(fake.calls.includes(`start ${ids}`));
+    await kind("All games (2)");
+    assert.match(list(host).textContent ?? "", /Looking which files the games have/);
+    assert.ok(!givesAway());
+
+    fake.now = { state: "failed", games: ids.map((id) => part(id)), message: `cannot open ${adultGame.install_dir}` };
+    await waitFor(() => list(host).querySelector("progress") === null, "the end of the warm-up");
+    assert.ok(!givesAway(), "nor does a failure tell its folder");
+  });
+
+  test("there is no list when no game gains from it, or when SUL could not keep it", async () => {
+    absent((await page(new FakeWarm({ state: "idle" }, []), fakeCatalogue(GAMES))).querySelector(".warm-list"));
+    absent((await page(new FakeWarm())).querySelector(".warm-list"));
   });
 });

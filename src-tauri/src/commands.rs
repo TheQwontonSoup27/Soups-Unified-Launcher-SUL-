@@ -218,9 +218,16 @@ impl AppState {
         self.steam.launch_steam_game(app_id)
     }
 
-    fn warm_up(&self, game_id: &str) -> Result<WarmView, String> {
-        let game = self.present_game(game_id)?;
-        self.warmer.start(&game.id, Path::new(&game.install_dir));
+    fn warm_up(&self, game_ids: &[String]) -> Result<WarmView, String> {
+        if game_ids.is_empty() {
+            return Err("pick a game first".into());
+        }
+        let folder = |id: &String| {
+            let game = self.present_game(id)?;
+            Ok::<_, String>((game.id, PathBuf::from(game.install_dir)))
+        };
+        let games = game_ids.iter().map(folder).collect::<Result<_, _>>()?;
+        self.warmer.start(games);
         Ok(self.warmer.view())
     }
 }
@@ -307,11 +314,14 @@ pub async fn warm_view(state: State<'_, AppState>) -> Result<WarmView, String> {
     Ok(state.warmer.view())
 }
 
-/// Read a game's files into free memory, so it does not have to wait for its drive. Changes no file. One game at a time:
-/// this stops the warm-up of another game.
+/// Read the files of these games into free memory, so they do not have to wait for their drive. Changes no file. There is one
+/// warm-up at a time: this stops the one of other games.
 #[tauri::command]
-pub async fn warm_start(game_id: String, state: State<'_, AppState>) -> Result<WarmView, String> {
-    state.warm_up(&game_id)
+pub async fn warm_start(
+    game_ids: Vec<String>,
+    state: State<'_, AppState>,
+) -> Result<WarmView, String> {
+    state.warm_up(&game_ids)
 }
 
 #[tauri::command]
@@ -1092,7 +1102,9 @@ mod tests {
             }),
             every: Duration::ZERO,
         });
-        state.warmer.start("steam-1", dir.path());
+        state
+            .warmer
+            .start(vec![("steam-1".into(), dir.path().into())]);
         asked.recv().unwrap();
         state.launch(553850).unwrap();
         drop(go);

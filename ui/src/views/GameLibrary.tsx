@@ -9,6 +9,7 @@ import { PageHeader } from "../components/PageHeader";
 import { StatusBadge } from "../components/StatusBadge";
 import { ManagedBuildsPanel } from "../components/ManagedBuildsPanel";
 import { PlayPanel } from "../components/PlayPanel";
+import { WarmList } from "../components/WarmList";
 import { CatalogueController, applyCategory, categoriesAmong, categoriesOf, filterSummary, findCategory, tauriCatalogueApi, type CatalogueApi } from "../lib/catalogue";
 import type { FoldersApi } from "../lib/folders";
 import { useKind } from "../lib/kinds";
@@ -138,6 +139,8 @@ export default function GameLibrary({
         scanning={state.scanning}
         onChanged={(kind) => void controller.scan().then(() => kind !== undefined && kinds.choose(kind))}
       />
+
+      <WarmList games={kinds.named} warm={{ controller: warm, state: warmState }} catalogue={{ controller: catalogue, view: cat.view }} />
 
       <KindChips {...kinds} />
 
