@@ -47,4 +47,5 @@ Confirm-That ($run.Code -eq 0 -and $run.Builds -eq 1 -and -not $run.Opened) 'wit
 $run = Invoke-RunSul -SulIsOpen $true
 Confirm-That ($run.Code -eq 1 -and $run.Said -match 'SUL is open' -and $run.Builds -eq 0) 'while SUL is open it says so before building anything' $run
 
-if ($failures) { exit 1 }
+# The 0 has to be said: the last run above ends with 1 on purpose, and GitHub would take that as the result of this test.
+if ($failures) { exit 1 } else { exit 0 }
