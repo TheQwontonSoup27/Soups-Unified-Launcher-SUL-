@@ -27,6 +27,6 @@ Windows 10/11 already ships WebView2, which Tauri uses, so no extra webview inst
    Optional, for Discord presence: set `SUL_DISCORD_CLIENT_ID` first (see `docs/discord.md`).
 
 ## Status of these steps
-Step 5 has been run by the owner on Windows (before Step 1.5: 78 tests passed and 38 games mapped by the registry scanner).
-Steps 4, 6 and 7 have **not** been run on Windows by the author; record the first verified run in `docs/SESSION_STATE.md`.
+Steps 4 to 7 were run on the owner's Windows 11 PC on 2026-12-29 (session 0010): all tests passed, and SUL opened, found the games and
+started them. Step 7 does step 4 by itself when it is still to be done. Close SUL before you run step 7 again; the script says so if you forget.
 `cargo test --workspace` also builds the Tauri shell, which needs WebView2 (present on current Windows).

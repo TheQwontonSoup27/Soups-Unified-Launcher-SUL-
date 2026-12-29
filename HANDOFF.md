@@ -22,7 +22,7 @@ Do not read these in full unless the task needs them (they are large and the own
 ## 2. The owner, and working with them
 
 - Works on Windows in PowerShell with Rust, Visual Studio Desktop Development tools and Node 22 (`docs/SETUP-WINDOWS.md`). Their clone is a folder named `Claude` in their user folder; ask for the exact path before giving commands. GitHub account `TheQwontonSoup27`.
-- Claude runs in a Linux container, not on the owner's machine. It can build and test the Rust and UI code there, but it cannot run the Windows app or see a window. The only Windows check is CI (see section 5). Say plainly when something was only tested in the container.
+- Claude mostly runs in a Linux container, not on the owner's machine (since 2026-12-29 a session can also run on the owner's PC through the Claude app: D-204). In the container it can build and test the Rust and UI code there, but it cannot run the Windows app or see a window. The only Windows check is CI (see section 5). Say plainly when something was only tested in the container.
 - The owner watches usage limits. When a limit resets they sometimes send the same long message again. If the work in it is already done, reply with one line saying so and carry on.
 - They review documents with another AI (DeepSeek) and want a short plain-words description beside every link or item so it can follow without effort. Reports should be plain too: what exists, what was tested and how, what was not.
 - They want a stop-and-report at the points they set ("implement 1 to 2.4 and stop at 3, then report back"). Stop there; do not start the next step. Consult them on conflicts rather than going silent.
