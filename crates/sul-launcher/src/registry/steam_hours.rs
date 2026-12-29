@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 use super::steam_achievements::SteamAchievements;
 use super::steam_apps::SteamApps;
-use super::steam_library::start_folders;
+use super::steam_library::{SteamLibrary, list_of, start_folders};
 use super::vdf::{self, Value};
 use super::{Hive, KeyPath, RegistryAccess, View};
 use crate::fsys::{FileSystem, StdFs};
@@ -73,6 +73,11 @@ pub fn system_pictures() -> Option<SteamPictures> {
 /// The achievements on this PC, of the account that is signed in. None without Steam or when that account is not known.
 pub fn system_achievements() -> Option<SteamAchievements> {
     steam_achievements(&Settings, &StdFs)
+}
+
+/// Steam's libraries on this PC, as Steam lists them. None without Steam.
+pub fn system_libraries() -> Vec<SteamLibrary> {
+    steam_libraries(&Settings, &StdFs)
 }
 
 #[cfg(windows)]
@@ -143,6 +148,16 @@ where
     let steam = steam_folder(registry, fs).ok()?;
     let account = signed_in(registry, fs, &steam, &accounts(fs, &steam)).ok()?;
     Some(SteamAchievements::new(&steam, account))
+}
+
+fn steam_libraries<R, F>(registry: &R, fs: &F) -> Vec<SteamLibrary>
+where
+    R: RegistryAccess + ?Sized,
+    F: FileSystem + ?Sized,
+{
+    let steam = steam_folder(registry, fs).ok();
+    let list = steam.and_then(|steam| list_of(fs, &steam).ok());
+    list.unwrap_or_default()
 }
 
 /// The folder Steam is installed in.
@@ -486,6 +501,21 @@ mod tests {
         assert_eq!(achievements(&fs, Some(SECOND)), Some(second));
         assert_eq!(achievements(&fs, None), None, "nobody knows whose");
         assert_eq!(achievements(&FakeFs::new(), Some(SECOND)), None, "no Steam");
+    }
+
+    #[test]
+    fn the_libraries_are_those_that_steam_lists() {
+        let libraries = |fs: &FakeFs| steam_libraries(&registry(None), fs);
+        let list = steam().join("steamapps").join("libraryfolders.vdf");
+        let text = r#""libraryfolders" { "0" { "path" "D:\\Games" "apps" { "440" "7" } } }"#;
+        let games = SteamLibrary {
+            folder: r"D:\Games".into(),
+            games: [(440, 7)].into(),
+        };
+        let fs = FakeFs::new().dir(steam());
+        assert_eq!(libraries(&fs), [], "Steam without a list");
+        assert_eq!(libraries(&fs.file(list, text)), [games]);
+        assert_eq!(libraries(&FakeFs::new()), [], "no Steam");
     }
 
     #[test]

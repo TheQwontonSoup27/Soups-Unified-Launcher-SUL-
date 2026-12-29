@@ -10,13 +10,18 @@ import { dirname, join, resolve } from "node:path";
 import { crc32, deflateSync } from "node:zlib";
 
 const ACCOUNT = 1001;
+/** The number of the newest version of every game. */
+const NEWEST = 200;
 const DAY = 86_400;
 
-/** Games that SUL's library lists. `picture` says how Steam keeps the picture of each. */
+/**
+ * Games that SUL's library lists. `picture` says how Steam keeps the picture of each, `out` how many days ago its newest version came
+ * out, and `left` how many bytes of that Steam still has to load.
+ */
 const LISTED = [
-  { app: 9000001, name: "Soup Quest", picture: "upright" },
-  { app: 9000002, name: "Ladle Racer", picture: "upright, one folder deeper" },
-  { app: 9000003, name: "Crouton Craft", picture: "wide" },
+  { app: 9000001, name: "Soup Quest", picture: "upright", out: 1 },
+  { app: 9000002, name: "Ladle Racer", picture: "upright, one folder deeper", out: 0, left: 1_610_612_736 },
+  { app: 9000003, name: "Crouton Craft", picture: "wide", out: 300 },
   { app: 9000004, name: "Broth of War" },
 ];
 /** What was played too and is not installed. `kind`: 1 is a game, 2 a program. `mark` 3 is Steam's "adults only". */
@@ -129,11 +134,13 @@ function listOf(app) {
 
 /** One of Steam's lists: eleven numbers, the index, the words that serve as keys, and what is said about each game. */
 function steamList(number, apps) {
-  const KEYS = ["appinfo", "appid", "common", "name", "content_descriptors", "0"];
+  const KEYS = ["appinfo", "appid", "common", "name", "content_descriptors", "0", "depots", "branches", "public", "buildid", "timeupdated"];
   const [block, word, whole, end] = [0, 1, 2, 8].map((n) => Buffer.from([n]));
-  const about = apps.map(({ app, name, mark = 0 }) => {
+  const about = apps.map(({ app, name, mark = 0, out }) => {
     const common = Buffer.concat([word, le32(3), text(name), block, le32(4), whole, le32(5, mark), end]);
-    return Buffer.concat([Buffer.alloc(20), block, le32(0), whole, le32(1, app), block, le32(2), common, end, end, end]);
+    const version = Buffer.concat([whole, le32(9, NEWEST), whole, le32(10, Math.floor(Date.now() / 1000) - out * DAY)]);
+    const depots = out === undefined ? Buffer.alloc(0) : Buffer.concat([block, le32(6), block, le32(7), block, le32(8), version, end, end, end]);
+    return Buffer.concat([Buffer.alloc(20), block, le32(0), whole, le32(1, app), block, le32(2), common, end, depots, end, end]);
   });
   let at = 0;
   const index = apps.map(({ app, kind = 1 }, i) => {
@@ -159,7 +166,7 @@ export function makeUpSteam(folder, more = 0) {
   put("data/library.json", {
     schema: 1,
     games: Object.fromEntries(listed.map((g) => [id(g), {
-      game: { id: id(g), name: g.name, install_dir: join(resolve(folder), "games", g.name), source: "steam", store_id: String(g.app), publisher: null },
+      game: { id: id(g), name: g.name, install_dir: join(resolve(folder), "Steam", "steamapps", "common", g.name), source: "steam", store_id: String(g.app), publisher: null },
       matrix: { features: {} },
       present: true,
     }])),
@@ -179,6 +186,10 @@ export function makeUpSteam(folder, more = 0) {
   put("Steam/config/loginusers.vdf", `"users" { "${76561197960265728n + BigInt(ACCOUNT)}" { "PersonaName" "Someone" "MostRecent" "1" "timestamp" "1" } }`);
   put(`Steam/userdata/${ACCOUNT}/config/localconfig.vdf`, `"UserLocalConfigStore" { "Software" { "Valve" { "Steam" { "apps" { ${steamSays.join("\n")} } } } } }`);
 
+  for (const { app, name, left } of LISTED) {
+    const version = left ? `"StateFlags" "6" "buildid" "${NEWEST - 1}" "BytesToDownload" "${left}" "BytesDownloaded" "0"` : `"StateFlags" "4" "buildid" "${NEWEST}"`;
+    put(`Steam/steamapps/appmanifest_${app}.acf`, `"AppState" { "appid" "${app}" "name" "${name}" "installdir" "${name}" ${version} }`);
+  }
   const lists = Map.groupBy([...LISTED, ...PLAYED], ({ app }) => listOf(app));
   for (const [number, apps] of lists) put(`Steam/appcache/appinfo/appinfo_${number.toString(16).padStart(2, "0")}.vdf`, steamList(number, apps));
 

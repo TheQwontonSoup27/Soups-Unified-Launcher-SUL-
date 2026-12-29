@@ -10,9 +10,11 @@ import { TitleBar } from "../src/components/TitleBar";
 import { setPresence } from "../src/discord";
 import { getAppInfo, getInvoker } from "../src/lib/backend";
 import { tauriCoversApi } from "../src/lib/covers";
+import { tauriFastDriveApi } from "../src/lib/fastDrive";
 import { tauriFoldersApi } from "../src/lib/folders";
 import { tauriHoursApi } from "../src/lib/hours";
 import { tauriLibraryApi } from "../src/lib/library";
+import { tauriNewVersionApi } from "../src/lib/newVersion";
 import { tauriWarmApi } from "../src/lib/warm";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -58,7 +60,7 @@ function expectedArgs(command: string): string[] {
 let tauri: ReturnType<typeof installTauri>;
 beforeEach(() => {
   resetBrowser();
-  tauri = installTauri((cmd) => (cmd === "discord_set_enabled" ? "on" : /^warm_(view|start|stop)$/.test(cmd) ? { state: "idle" } : []));
+  tauri = installTauri((cmd) => (cmd === "discord_set_enabled" ? "on" : ["fast_drive", "newest_version"].includes(cmd) ? null : /^warm_(view|start|stop)$/.test(cmd) ? { state: "idle" } : []));
 });
 afterEach(() => tauri.remove());
 
@@ -89,6 +91,12 @@ describe("commands the UI sends", () => {
     await hours.tallies();
     await hours.achievements("g");
     await tauriCoversApi()!.cover("g");
+    const fast = tauriFastDriveApi()!;
+    await fast.advice(-300);
+    await fast.show(480);
+    const version = tauriNewVersionApi()!;
+    await version.here("g");
+    await version.show(480, "news");
     await getAppInfo();
     await setPresence(true, getInvoker(), "corner");
     const { host, unmount } = await mount(<TitleBar />);
@@ -103,7 +111,7 @@ describe("commands the UI sends", () => {
   test("every app command the UI sends is registered in src-tauri", async () => {
     const registered = new Set(registeredCommands());
     const sent = (await everythingTheUiSends()).map((c) => c.cmd).filter((c) => !c.startsWith("plugin:"));
-    assert.deepEqual([...new Set(sent)].sort(), ["achievements_of", "achievements_view", "app_info", "discord_set_enabled", "folders_add", "folders_remove", "folders_view", "game_cover", "get_game_matrix", "hours_forget", "hours_view", "launch_game_command", "list_games", "play_game", "play_now", "play_programs", "scan_games_command", "update_feature_tick", "warm_games", "warm_start", "warm_stop", "warm_view"]);
+    assert.deepEqual([...new Set(sent)].sort(), ["achievements_of", "achievements_view", "app_info", "discord_set_enabled", "fast_drive", "folders_add", "folders_remove", "folders_view", "game_cover", "get_game_matrix", "hours_forget", "hours_view", "launch_game_command", "list_games", "newest_version", "play_game", "play_now", "play_programs", "scan_games_command", "show_in_steam", "update_feature_tick", "warm_games", "warm_start", "warm_stop", "warm_view"]);
     for (const cmd of new Set(sent)) assert.ok(registered.has(cmd), `${cmd} is sent by the UI but not registered`);
   });
 
@@ -112,6 +120,13 @@ describe("commands the UI sends", () => {
     for (const call of calls.filter((c) => !c.cmd.startsWith("plugin:"))) {
       assert.deepEqual(Object.keys(call.args).sort(), expectedArgs(call.cmd), call.cmd);
     }
+  });
+
+  test("Steam is asked for the page that a button names, in the words the Rust side knows", async () => {
+    await tauriFastDriveApi()!.show(480);
+    await tauriNewVersionApi()!.show(480, "news");
+    await tauriNewVersionApi()!.show(480, "properties");
+    assert.deepEqual(tauri.calls.map((c) => c.args.page), ["properties", "news", "properties"]);
   });
 
   test("the parser really reads the Rust signatures (guards this test against going blind)", () => {

@@ -28,8 +28,8 @@ which the operating system hands to the running Steam client or uses to start St
   every launch would have shown the user as playing a test game each time.
 - `connect()` / `disconnect()`: the explicit, opt-in `steamworks` attachment (feature `steam`), as Valve's public test app 480, reporting
   SteamID64 (as text) and persona name. Nothing calls it yet; the UI does not offer it.
-- The real URL opener passes on only the exact string `steam://run/<digits>` (checked by parsing and re-formatting), so it cannot be made
-  to run an arbitrary command line. It uses `CREATE_NO_WINDOW` so no console flashes.
+- The real URL opener passes on only the exact strings `steam://run/<digits>`, `steam://gameproperties/<digits>` (D-220) and
+  `steam://updatenews/<digits>` (D-221), checked by parsing and re-formatting, so it cannot be made to run an arbitrary command line. It uses `CREATE_NO_WINDOW` so no console flashes.
 - The `steam` feature stays **off by default**: on Windows the executable then links `steam_api64.dll` and will not start without it.
   CI compiles the feature (clippy) but does not run its tests.
 
@@ -43,6 +43,8 @@ which the operating system hands to the running Steam client or uses to start St
   For Play (D-216): `play_game` starts a game that is not from Steam, or answers with the programs it cannot choose between; `play_programs`,
   all programs the game can be started with; `play_now`, the games SUL started that still run. The page names a game by its id,
   and a program only as a path below the folder of that game.
+  For the fast drive (D-220): `fast_drive`, which games are worth it, or nothing. For new versions (D-221): `newest_version`, whether the
+  newest one is on this PC. `show_in_steam` asks Steam for the properties of a game or for its news, and for no other page.
 - All rules live in `sul-launcher`: the matrix refuses a tick it does not allow (Steam headless on a non-Steam game), unknown games and
   feature ids are refused, and a change is saved atomically before it becomes the live state. The UI only explains the rules.
 - The library file lives in the data folder: next to the app in portable mode, the per-user app data folder otherwise.

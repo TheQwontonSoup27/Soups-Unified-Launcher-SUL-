@@ -2262,3 +2262,22 @@ The append-only rule applies to this file. Any future correction is a new D-NNNN
 - **Measured** (made-up games, page engine of the PC): the first game begins at 262 px and began at 947; whole games in view: 4 at 1280 × 800, 12 at 1920 × 1080, 18 at 2560 × 1440. No card beside or above an opened one moved, at three sizes and five places.
 - **For new small panels**: a `Drawer` in the box, behind the warm-up list, not a card above the games.
 - **Rationale**: a library is opened to find a game. Everything else can wait one press or one turn of the wheel.
+
+### D-220 — SUL says which games are worth the fast drive, and Steam moves them (2026-12-29)
+
+- **Status**: built and tested (note 0043, idea 2). Looked at in the cloud window with a pretended hard disk, because no machine there has one. Only the owner's PC can show the advice for real drives, and whether the address opens the right window of Steam.
+- **Decision**: (1) The library has a button "Faster drive" when there is something to say, and no button when there is nothing. (2) It names games that lie on a hard disk, were played in the last 30 days, take at least 1 GB, and all fit on the fast drive together while 50 GB stay free there: at most five, first the one that was played most in the last two weeks. (3) If a game that is played does not fit, SUL names what was not played for 90 days on the fast drive and would make room for it. (4) SUL moves nothing. The files are Steam's, so a button opens the game's properties in Steam, and three short steps say where to press.
+- **What it is made of**: the library, the hours, Steam's own list of its libraries with the size of each game, and what Windows says about a drive. No folder of a game is read, so no sleeping hard disk has to start turning for the advice.
+- **When SUL is not sure, it is silent**: a drive that Windows does not call solid or turning gives no advice, and neither does one whose free space is not known. A game that the last scan and Steam's list put in different places is left out. Games marked 18+ are never named.
+- **Claude's numbers** (the owner can overrule each): 30 days, 90 days, 1 GB, 50 GB, five games.
+- **Rationale**: published times for the same game are up to ten times longer from a hard disk (note 0043). Moving the few games that are played now gets nearly all of that, with room for only a few of them.
+
+### D-221 — A game that got a new version since it was last played says so (2026-12-29)
+
+- **Status**: built and tested (note 0043, idea 3), and looked at with made-up games. Where Steam keeps the numbers was compared with the real files on the owner's PC, reading only.
+- **Decision**: (1) A card has the tag "New version" with the day, for 30 days, when a version came out after the game was last played. (2) The details say when it came out, when the game was last played, and whether the version is on the PC or Steam still has to load it, and how much. (3) They say what can happen: the first start can take longer, because some games get their graphics ready anew; and if the game does not start, take mods out first, then let Steam check the files. (4) Two buttons ask Steam to show its news about the game and the game's properties.
+- **Where it comes from**: Steam's lists of games (D-211) hold the number of the newest version and its day. They are on Steam's own drive, so no hard disk has to start turning for the cards. Steam's note beside a game holds the number of the version that is installed; it is read when the details are opened.
+- **Which day**: Steam keeps two. `timebuildupdated` is when the version was made, `timeupdated` when everybody got it: the same version stands in a test branch at once and in the public one days later, with the same first time and another second one. SUL takes the second. Nothing on the owner's PC speaks against it.
+- **Here or not** is told by comparing the two numbers. Steam's mark "fully installed" stays when an update fails, and its numbers of bytes are those of the last download until the mark "update required" is set.
+- **Limits**: SUL knows only the version that everybody gets. For a game that is set to a test version it does not say whether the newest one is here. Valve does not describe these files and promises nothing about the `steam://` addresses; without an answer SUL leaves the sentence out.
+- **Rationale**: after an update a slow first start is normal, and left-over mods are the usual cause of trouble. Whoever does not know about the update looks for the fault elsewhere.

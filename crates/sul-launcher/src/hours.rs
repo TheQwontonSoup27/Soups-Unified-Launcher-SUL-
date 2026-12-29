@@ -52,6 +52,8 @@ pub struct GameHours {
     pub this_year: u32,
     /// The day it was last played.
     pub last_day: String,
+    /// The day its newest version came out, when that was after it was last played. Only for games that are installed.
+    pub new_version: Option<String>,
 }
 
 /// One month of play, all games together.
@@ -87,6 +89,11 @@ impl Clock {
             unix: unix_now(),
             utc_offset_minutes,
         }
+    }
+
+    /// The number of today where the owner lives.
+    pub(crate) fn today(self) -> u32 {
+        self.day(self.unix)
     }
 
     /// The number of the day at this time where the owner lives.
@@ -140,6 +147,13 @@ impl HoursService {
     }
 }
 
+/// What Steam says about a game now, and SUL does not write down.
+#[derive(Debug, Clone, Default)]
+struct Now {
+    two_weeks: u32,
+    new_version: Option<String>,
+}
+
 impl Books {
     fn look(
         &mut self,
@@ -147,8 +161,8 @@ impl Books {
         library: &[GameView],
         now: Clock,
     ) -> HoursView {
-        let today = now.day(now.unix);
-        let mut two_weeks = BTreeMap::new();
+        let today = now.today();
+        let mut says = BTreeMap::new();
         let (account, problem) = match steam {
             Ok(hours) => {
                 let totals: Vec<_> = hours
@@ -160,8 +174,16 @@ impl Books {
                         last_day: g.last_played.map(|unix| now.day(unix)),
                     })
                     .collect();
+                let here = library.iter().filter(|g| g.present);
+                let newest = hours.apps.newest(here.filter_map(|g| g.steam_app_id));
                 for (total, game) in totals.iter().zip(&hours.games) {
-                    two_weeks.insert(total.game.clone(), game.minutes_2w.unwrap_or(0));
+                    let out = newest.get(&game.appid).map(|version| version.at);
+                    let new = out.filter(|out| game.last_played.is_some_and(|last| last < *out));
+                    let of_this = Now {
+                        two_weeks: game.minutes_2w.unwrap_or(0),
+                        new_version: new.map(|out| date(now.day(out))),
+                    };
+                    says.insert(total.game.clone(), of_this);
                 }
                 let book = self.accounts.entry(hours.account).or_default();
                 book.note(today, &totals);
@@ -183,7 +205,7 @@ impl Books {
         let program = |id: &str| self.apps.get(id).is_some_and(|app| app.program);
         let shown = book.only(|id| !adult(id) && !program(id));
         let programs = book.only(|id| !adult(id) && program(id));
-        let named = |book: &Book| games(book, library, &self.apps, &two_weeks, today);
+        let named = |book: &Book| games(book, library, &self.apps, &says, today);
         HoursView {
             problem,
             account,
@@ -201,7 +223,7 @@ fn games(
     book: &Book,
     library: &[GameView],
     apps: &BTreeMap<String, SteamApp>,
-    two_weeks: &BTreeMap<String, u32>,
+    says: &BTreeMap<String, Now>,
     today: u32,
 ) -> Vec<GameHours> {
     let mut names: BTreeMap<_, _> = apps
@@ -214,14 +236,18 @@ fn games(
     let (this_year, this_month) = (since(1), since(month));
     let mut games: Vec<_> = book
         .totals()
-        .map(|(id, minutes, last_day)| GameHours {
-            id: id.to_owned(),
-            name: names.get(id).map(|name| name.to_string()),
-            minutes,
-            two_weeks: two_weeks.get(id).copied().unwrap_or(0),
-            this_month: this_month.get(id).copied().unwrap_or(0),
-            this_year: this_year.get(id).copied().unwrap_or(0),
-            last_day: date(last_day),
+        .map(|(id, minutes, last_day)| {
+            let now = says.get(id).cloned().unwrap_or_default();
+            GameHours {
+                id: id.to_owned(),
+                name: names.get(id).map(|name| name.to_string()),
+                minutes,
+                two_weeks: now.two_weeks,
+                this_month: this_month.get(id).copied().unwrap_or(0),
+                this_year: this_year.get(id).copied().unwrap_or(0),
+                last_day: date(last_day),
+                new_version: now.new_version,
+            }
         })
         .collect();
     games.sort_by(|a, b| b.minutes.cmp(&a.minutes).then_with(|| a.id.cmp(&b.id)));
@@ -262,7 +288,8 @@ fn years(book: &Book, today: u32) -> Vec<Year> {
     known.into_iter().flatten().map(of).collect()
 }
 
-fn date(day: u32) -> String {
+/// A day as the page gets it, like `2026-12-29`. Later days come later in the alphabet too.
+pub(crate) fn date(day: u32) -> String {
     let (year, month, day) = civil(day);
     format!("{year:04}-{month:02}-{day:02}")
 }
@@ -366,6 +393,7 @@ mod tests {
             this_month: 0,
             this_year: 0,
             last_day: last_day.into(),
+            new_version: None,
         };
         assert_eq!(
             view.games,
@@ -378,6 +406,42 @@ mod tests {
         assert_eq!(view.account.as_deref(), Some("One"));
         assert_eq!(view.since.as_deref(), Some("2026-12-29"));
         assert_eq!((view.problem, view.left_out), (None, 0));
+    }
+
+    #[test]
+    fn it_says_when_a_new_version_came_out_since_a_game_was_last_played() {
+        let dir = tempfile::tempdir().unwrap();
+        let steam_folder = tempfile::tempdir().unwrap();
+        let out = noon(2026, 12, 27);
+        let apps = [10, 20, 30, 40, 50, 60];
+        let made = apps.map(|app| (app, 1, "A Game", 0));
+        let versions = apps.map(|app| (app, 7, u32::try_from(out).unwrap()));
+        let games = vec![
+            game(10, 60, noon(2026, 12, 20)),
+            game(20, 50, out),
+            game(30, 40, out - 1),
+            game(40, 30, noon(2026, 12, 20)),
+            LocalGame {
+                last_played: None,
+                ..game(50, 20, 0)
+            },
+            game(60, 10, noon(2026, 12, 20)),
+        ];
+        let hours = SteamHours {
+            apps: fake_apps::write_with(steam_folder.path(), &made, &versions),
+            ..steam(games).unwrap()
+        };
+        // 40 is not in the library, and 60 is not on the PC any more.
+        let mut library = [10, 20, 30, 50, 60].map(|app| in_library(app, "A Game", false));
+        library[4].present = false;
+        let view = service(dir.path()).look(Ok(hours), &library, clock(noon(2026, 12, 29)));
+        let new: Vec<_> = view
+            .games
+            .iter()
+            .map(|g| g.new_version.as_deref())
+            .collect();
+        let day = Some("2026-12-27");
+        assert_eq!(new, [day, None, day, None, None, None]);
     }
 
     #[test]

@@ -96,7 +96,7 @@ button:focus-visible, input:focus-visible { outline:3px solid #fff; outline-offs
 .game-actions { display:flex; flex-wrap:wrap; gap:6px; margin-top:4px; }
 .game-hint { margin:0; font-size:12px; }
 .game-notice { margin:0; font-weight:600; }
-.drawer :is(h3,p,.trust-list) { margin:0; } .drawer > .btn { align-self:start; }
+.drawer :is(h3,p,ol,.trust-list,li.row) { margin:0; } .drawer > :is(.btn,.badge) { align-self:start; } .drawer li.row { align-items:center; } .drawer ol { padding-left:20px; }
 .drawer fieldset { display:grid; grid-template-columns:repeat(auto-fill,minmax(240px,1fr)); gap:6px 16px; margin:0; padding:0; border:0; } .drawer legend { padding:0 0 6px; font-weight:700; }
 .warm-up ul { margin:0; padding-left:20px; }
 .warm-up { display:grid; gap:6px; } .warm-up p { margin:0; } .warm-up progress { width:100%; accent-color:var(--accent); }
@@ -207,6 +207,7 @@ button:focus-visible, input:focus-visible { outline:3px solid #fff; outline-offs
 .game-detail .tag-list { display:flex; flex-wrap:wrap; gap:8px; list-style:none; margin:0 0 8px; padding:0; }
 .game-detail .tag-list li { display:inline-flex; align-items:center; gap:6px; }
 .game-detail .tag-list .btn { padding:2px 8px; font-size:12px; }
+.new-version { display:grid; gap:10px; }
 /* What is unlocked and what is still to get stand side by side where there is room. */
 .achievements { display:grid; grid-template-columns:repeat(auto-fit,minmax(max(300px,50% - 16px),1fr)); gap:10px 32px; } .achievements > :not(div) { grid-column:1/-1; } .achievements .btn { justify-self:start; }
 .achievements h5 { display:flex; align-items:center; gap:8px; margin:6px 0 0; font-size:inherit; }

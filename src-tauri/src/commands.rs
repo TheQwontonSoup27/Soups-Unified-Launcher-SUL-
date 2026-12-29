@@ -22,19 +22,22 @@ use sul_builds::catalogue::GameDetail;
 use sul_builds::process::{ProcessLauncher, StdLauncher};
 use sul_builds::roots::{DiskSpace, RootKind, SystemDiskSpace};
 use sul_core::Error;
+use sul_core::drive::{self, Kind};
 use sul_launcher::achievements::{AchievementsService, Tally};
+use sul_launcher::fast_drive::{FastDrive, advise};
 use sul_launcher::fsys::StdFs;
 use sul_launcher::hours::{Clock, HoursService, HoursView};
 use sul_launcher::pictures::{self, SteamPictures};
 use sul_launcher::play::{Played, Player};
 use sul_launcher::registry::{
-    AchievementSet, GameScanner, NoHours, SteamAchievements, SteamHours, paths,
-    system_achievements, system_hours, system_pictures, system_scanner,
+    AchievementSet, GameScanner, NewestHere, NoHours, SteamAchievements, SteamHours, SteamLibrary,
+    newest_here, paths, system_achievements, system_hours, system_libraries, system_pictures,
+    system_scanner,
 };
 use sul_launcher::service::{
     FolderView, GameView, LibraryService, MatrixView, ProgramsView, ScanView,
 };
-use sul_launcher::steam::SteamManager;
+use sul_launcher::steam::{SteamManager, SteamPage};
 use sul_launcher::warm::{WarmView, Warmer, Why, helps};
 use sul_mod::builder::recipe::{Recipe, RunPlan, RunRecord};
 use sul_mod::builder::tools::{StoredRunRecords, ToolRunPlan};
@@ -51,6 +54,27 @@ type HoursOf = Arc<dyn Fn() -> Result<SteamHours, NoHours> + Send + Sync>;
 
 /// Where Steam keeps the achievements of the account that is signed in now, if both are known.
 type AchievementsIn = Arc<dyn Fn() -> Option<SteamAchievements> + Send + Sync>;
+
+/// What has to be asked about the PC to tell which games are worth the fast drive.
+pub(crate) struct Drives {
+    pub libraries: Box<dyn Fn() -> Vec<SteamLibrary> + Send + Sync>,
+    pub kind_of: OfDrive<Kind>,
+    /// How many bytes are free.
+    pub free: OfDrive<Option<u64>>,
+}
+
+/// A question about the drive that a folder is on.
+type OfDrive<T> = Box<dyn Fn(&Path) -> T + Send + Sync>;
+
+impl Drives {
+    fn system() -> Self {
+        Self {
+            libraries: Box::new(system_libraries),
+            kind_of: Box::new(drive::kind_of),
+            free: Box::new(|folder| SystemDiskSpace.free_bytes(folder).ok()),
+        }
+    }
+}
 
 /// What the commands share, built once at startup. Cloning is cheap and every clone shares the
 /// same library and Steam manager, which is how a command hands it to the blocking thread pool.
@@ -74,6 +98,7 @@ pub struct AppState {
     achievements_in: AchievementsIn,
     /// Steam's own pictures on this PC, or why there are none.
     pictures: Opened<SteamPictures>,
+    drives: Arc<Drives>,
 }
 
 impl AppState {
@@ -157,6 +182,7 @@ impl AppState {
             pictures: Arc::new(LazyLock::new(Box::new(|| {
                 system_pictures().ok_or_else(|| NoHours::NoSteam.to_string())
             }))),
+            drives: Arc::new(Drives::system()),
         };
         let opening = state.clone();
         std::thread::spawn(move || {
@@ -204,6 +230,15 @@ impl AppState {
     pub(crate) fn with_achievements(self, achievements: SteamAchievements) -> Self {
         Self {
             achievements_in: Arc::new(move || Some(achievements.clone())),
+            ..self
+        }
+    }
+
+    /// As it was, but `drives` answers for the drives of this PC and for Steam's list of its libraries.
+    #[cfg(test)]
+    pub(crate) fn with_drives(self, drives: Drives) -> Self {
+        Self {
+            drives: Arc::new(drives),
             ..self
         }
     }
@@ -466,7 +501,7 @@ pub async fn play_now(state: State<'_, AppState>) -> Result<Vec<String>, String>
 #[tauri::command]
 pub async fn warm_games(state: State<'_, AppState>) -> Result<Vec<String>, String> {
     let app = state.inner().clone();
-    blocking(move || Ok(helps(&app.games()?, sul_core::drive::kind_of))).await
+    blocking(move || Ok(helps(&app.games()?, drive::kind_of))).await
 }
 
 /// How far the warm-up is, or how the last one ended.
@@ -489,6 +524,61 @@ pub async fn warm_start(
 pub async fn warm_stop(state: State<'_, AppState>) -> Result<WarmView, String> {
     state.warmer.stop(Why::Asked);
     Ok(state.warmer.view())
+}
+
+// ---------------------------------------------------------------------------------------------
+// The fast drive
+// ---------------------------------------------------------------------------------------------
+
+/// Which games are worth moving to the fast drive, or nothing when there is nothing to do. SUL moves none itself: Steam does.
+#[tauri::command]
+pub async fn fast_drive(
+    utc_offset_minutes: i32,
+    state: State<'_, AppState>,
+) -> Result<Option<FastDrive>, String> {
+    let app = state.inner().clone();
+    blocking(move || {
+        let (games, now) = (app.games()?, Clock::now(utc_offset_minutes));
+        let hours = app.hours()?.look((app.hours_of)(), &games, now);
+        let Drives {
+            libraries,
+            kind_of,
+            free,
+        } = &*app.drives;
+        Ok(advise(&games, &hours, &libraries(), now, kind_of, free))
+    })
+    .await
+}
+
+/// Ask Steam to show one of its pages about the game with this app id.
+#[tauri::command]
+pub async fn show_in_steam(
+    app_id: u32,
+    page: SteamPage,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    let app = state.inner().clone();
+    blocking(move || app.steam.show(app_id, page).map_err(told)).await
+}
+
+/// Whether the newest version of a game is on this PC, or nothing when Steam's files do not say so.
+#[tauri::command]
+pub async fn newest_version(
+    game_id: String,
+    state: State<'_, AppState>,
+) -> Result<Option<NewestHere>, String> {
+    let app = state.inner().clone();
+    blocking(move || {
+        let game = app.game(&game_id)?;
+        let Some(id) = game.steam_app_id else {
+            return Ok(None);
+        };
+        let lists = (app.hours_of)().ok().map(|steam| steam.apps);
+        let newest = lists.and_then(|lists| lists.newest([id]).remove(&id));
+        let build = newest.map(|version| version.build);
+        Ok(newest_here(&StdFs, Path::new(&game.install_dir), id, build))
+    })
+    .await
 }
 
 // ---------------------------------------------------------------------------------------------

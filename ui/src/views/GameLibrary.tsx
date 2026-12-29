@@ -2,22 +2,26 @@ import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { MOCK_CAPABILITIES, STATUS_HELP, STATUS_ORDER, weakestStatus } from "../capabilities";
 import { Achievements } from "../components/Achievements";
 import { CategoryChips } from "../components/CategoryChips";
+import { FastDrive } from "../components/FastDrive";
 import { FoldersPanel } from "../components/FoldersPanel";
 import { GameDetailPanel } from "../components/GameDetailPanel";
 import { GameLibraryGrid } from "../components/GameLibraryGrid";
 import { KindChips } from "../components/KindChips";
 import { StatusBadge } from "../components/StatusBadge";
 import { ManagedBuildsPanel } from "../components/ManagedBuildsPanel";
+import { NewVersion } from "../components/NewVersion";
 import { PlayPanel } from "../components/PlayPanel";
 import { WarmList } from "../components/WarmList";
 import { WhichProgram } from "../components/WhichProgram";
 import { CatalogueController, applyCategory, categoriesAmong, categoriesOf, filterSummary, findCategory, tauriCatalogueApi, type CatalogueApi } from "../lib/catalogue";
 import type { Covers } from "../lib/covers";
+import type { FastDriveApi } from "../lib/fastDrive";
 import type { FoldersApi } from "../lib/folders";
 import { HoursController } from "../lib/hours";
 import { useKind } from "../lib/kinds";
 import { LibraryController, PLAY_POLL_MS, filterGames, tauriLibraryApi, type LibraryApi } from "../lib/library";
 import type { ManagerApi } from "../lib/manager";
+import type { NewVersionApi } from "../lib/newVersion";
 import type { PlayApi } from "../lib/playing";
 import { WARM_POLL_MS, WarmController, tauriWarmApi, type WarmApi } from "../lib/warm";
 import type { Status } from "../types";
@@ -35,9 +39,10 @@ function headline(game: string): Status {
  * typed in the sidebar's search box: only the games that match it are shown. `managerApi` is the backend of the
  * folders-and-builds panel and `playApi` the backend of the Play panel; when a test hands the page a fake library
  * backend and no manager or play backend, that panel gets none rather than reaching for the real one. `catalogueApi` is the
- * backend of the categories and the game details, `warmApi` the one of the warm-up and `foldersApi` the one of the folders the
- * owner added, treated the same way. `hours` and `covers` are the app's one controller of the hours and its one store of the
- * pictures; without them the cards say nothing about hours and have no picture.
+ * backend of the categories and the game details, `warmApi` the one of the warm-up, `fastDriveApi` the one of the advice about the
+ * fast drive, `foldersApi` the one of the folders the owner added and `newVersionApi` the one of the new versions in the details,
+ * treated the same way. `hours` and `covers` are the app's one controller of the hours and its one store of the pictures; without
+ * them the cards say nothing about hours and have no picture.
  */
 export default function GameLibrary({
   api,
@@ -45,7 +50,9 @@ export default function GameLibrary({
   playApi,
   catalogueApi,
   warmApi,
+  fastDriveApi,
   foldersApi,
+  newVersionApi,
   hours,
   covers,
   query = "",
@@ -55,7 +62,9 @@ export default function GameLibrary({
   playApi?: PlayApi | null;
   catalogueApi?: CatalogueApi | null;
   warmApi?: WarmApi | null;
+  fastDriveApi?: FastDriveApi | null;
   foldersApi?: FoldersApi | null;
+  newVersionApi?: NewVersionApi | null;
   hours?: HoursController;
   covers?: Covers;
   query?: string;
@@ -111,6 +120,7 @@ export default function GameLibrary({
       <header className="page-header library-head">
         <h1>Game Library</h1>
         <WarmList games={kinds.named} warm={{ controller: warm, state: warmState }} catalogue={{ controller: catalogue, view: cat.view }} />
+        <FastDrive api={fastDriveApi === undefined && api !== undefined ? null : fastDriveApi} games={state.games} />
         <FoldersPanel
           api={foldersApi === undefined && api !== undefined ? null : foldersApi}
           games={state.games}
@@ -169,6 +179,7 @@ export default function GameLibrary({
                     hours={played.get(game.id)}
                     running={state.running.includes(game.id)}
                     onChooseProgram={game.present && game.steam_app_id === null ? () => controller.choose(game) : undefined}
+                    newVersion={<NewVersion api={newVersionApi === undefined && api !== undefined ? null : newVersionApi} game={game} hours={played.get(game.id)} />}
                     achievements={<Achievements hours={time} gameId={game.id} tally={tallies[game.id]} />}
                     onNewPicture={() => covers?.again(game.id)}
                   />

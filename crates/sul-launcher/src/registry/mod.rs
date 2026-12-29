@@ -42,7 +42,10 @@ pub(crate) use program::only_helps;
 pub use program::{program, programs};
 pub use steam_achievements::{Achievement, AchievementSet, SteamAchievements};
 pub use steam_apps::{SteamApp, SteamApps};
-pub use steam_hours::{NoHours, SteamHours, system_achievements, system_hours, system_pictures};
+pub use steam_hours::{
+    NoHours, SteamHours, system_achievements, system_hours, system_libraries, system_pictures,
+};
+pub use steam_library::{NewestHere, SteamLibrary, newest_here};
 
 #[cfg(windows)]
 pub use access::WindowsRegistry;

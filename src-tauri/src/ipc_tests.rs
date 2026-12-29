@@ -15,6 +15,7 @@ use sul_launcher::pictures::SteamPictures;
 use sul_launcher::play::{Computer, End, Player, Running};
 use sul_launcher::registry::{
     GameScanner, GameSource, InstalledGame, NoHours, SteamAchievements, SteamApps, SteamHours,
+    SteamLibrary,
 };
 use sul_launcher::service::LibraryService;
 use sul_launcher::steam::{ClientProbe, SteamManager, UrlOpener};
@@ -27,10 +28,12 @@ use tauri::webview::InvokeRequest;
 use sul_builds::adapters::{AdapterRegistry, GameAdapter, LaunchPlan, ModLayout, Recognition};
 use sul_builds::process::{Child, ExitInfo, ProcessLauncher, ProcessSpec};
 use sul_builds::roots::DiskSpace;
+use sul_core::drive::Kind;
 use sul_launcher::capability::CapabilityEntry;
 use sul_stats::LocalGame;
 
-use crate::{DiscordState, commands::AppState, handlers};
+use crate::commands::{AppState, Drives};
+use crate::{DiscordState, handlers};
 
 /// A disk with 500 GB free, because the real free-space reader needs Windows.
 struct Plenty;
@@ -194,10 +197,18 @@ fn shell_with(
     let steam = dir.path().join("Steam");
     let computer = Pretends::default();
     let state = state
-        .with_hours_of(steam_counted)
+        .with_hours_of({
+            let steam = steam.clone();
+            move || steam_counted(&steam)
+        })
         .with_pictures(SteamPictures::new(&steam, None))
         .with_achievements(SteamAchievements::new(&steam, 1001))
-        .with_player(Player::new(computer.clone(), [Duration::ZERO; 2]));
+        .with_player(Player::new(computer.clone(), [Duration::ZERO; 2]))
+        .with_drives(Drives {
+            libraries: Box::new(Vec::new),
+            kind_of: Box::new(|_| Kind::Unknown),
+            free: Box::new(|_| None),
+        });
     let (app, webview) = window(state);
     Shell {
         webview,
@@ -209,8 +220,8 @@ fn shell_with(
     }
 }
 
-/// What Steam counted, so that no test reads the Steam of the PC it runs on.
-fn steam_counted() -> Result<SteamHours, NoHours> {
+/// What Steam counted, so that no test reads the Steam of the PC it runs on. Its lists are in the folder `steam`, if there are any.
+fn steam_counted(steam: &Path) -> Result<SteamHours, NoHours> {
     let game = |appid, minutes, two_weeks| LocalGame {
         appid,
         minutes_total: Some(minutes),
@@ -221,8 +232,43 @@ fn steam_counted() -> Result<SteamHours, NoHours> {
         account: 1001,
         name: Some("One".into()),
         games: vec![game(480, 30, None), game(553_850, 6000, Some(120))],
-        apps: SteamApps::new(Path::new("not there")),
+        apps: SteamApps::new(steam),
     })
+}
+
+/// Steam's list with the game 480, whose newest version has the number `build`.
+fn steam_list(build: u32) -> Vec<u8> {
+    let bytes =
+        |numbers: &[u32]| -> Vec<u8> { numbers.iter().flat_map(|n| n.to_le_bytes()).collect() };
+    let words = b"appinfo\0depots\0branches\0public\0buildid\0timeupdated\0";
+    let block = |word| [vec![0], bytes(&[word])].concat();
+    let number = |word, n| [vec![2], bytes(&[word, n])].concat();
+    let blocks = [block(0), block(1), block(2), block(3)].concat();
+    let version = [number(4, build), number(5, 1_770_000_000)].concat();
+    let about = [vec![0; 20], blocks, version, vec![8; 5]].concat();
+    let size = about.len() as u32;
+    let index = [
+        bytes(&[480, 0, size, 0, 1, 1]),
+        vec![0; 29],
+        bytes(&[1]),
+        vec![0; 23],
+    ]
+    .concat();
+    let (indexed, spelled) = (index.len() as u32, words.len() as u32);
+    let header = bytes(&[
+        0x0756_442A,
+        1,
+        0xA9,
+        256,
+        1,
+        indexed,
+        6,
+        spelled,
+        size,
+        0,
+        0,
+    ]);
+    [header, index, words.to_vec(), about].concat()
 }
 
 /// The app with the real command list and a window that asks `state`.
@@ -319,6 +365,9 @@ fn every_command_the_page_knows_is_reachable() {
         ("warm_view", json!({})),
         ("warm_start", json!({ "gameIds": ["x"] })),
         ("warm_stop", json!({})),
+        ("fast_drive", json!({ "utcOffsetMinutes": 0 })),
+        ("show_in_steam", json!({ "appId": 480, "page": "news" })),
+        ("newest_version", json!({ "gameId": "x" })),
         ("hours_view", json!({ "utcOffsetMinutes": 0 })),
         ("hours_forget", json!({})),
         ("achievements_view", json!({})),
@@ -1024,6 +1073,113 @@ fn the_page_can_play_a_game_that_no_store_starts() {
     assert!(snake.is_err());
 }
 
+/// Which games are worth it is tested where that is written (`sul_launcher::fast_drive`). Here: that the page gets the advice about
+/// the games of the library, and that Steam opens the one the page asks for.
+#[test]
+fn the_page_learns_which_games_are_worth_the_fast_drive() {
+    const GB: u64 = 1024 * 1024 * 1024;
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("library.json");
+    let mut played = game("steam-480", "Played", GameSource::Steam, Some("480"));
+    played.install_dir = r"F:\SteamLibrary\steamapps\common\Played".into();
+    let library = LibraryService::open(&file).unwrap();
+    library.scan(&Found(vec![played])).unwrap();
+
+    let opened = Opened::default();
+    let steam = SteamManager::with_parts(Box::new(SteamClosed), Box::new(opened.clone()));
+    let state = |apart: bool| {
+        AppState::with_steam(&file, steam.clone())
+            .with_hours_of(|| {
+                let now = std::time::UNIX_EPOCH.elapsed().unwrap().as_secs();
+                let mut steam = steam_counted(Path::new("not there"))?;
+                steam.games[0].last_played = Some(now);
+                Ok(steam)
+            })
+            .with_drives(Drives {
+                libraries: Box::new(|| {
+                    let library = |folder: &str, games: &[(u32, u64)]| SteamLibrary {
+                        folder: folder.into(),
+                        games: games.iter().copied().collect(),
+                    };
+                    let slow = library(r"F:\SteamLibrary", &[(480, 20 * GB)]);
+                    vec![library(r"C:\Steam", &[]), slow]
+                }),
+                kind_of: Box::new(move |folder| match folder.starts_with(r"C:\Steam") {
+                    true => Kind::Solid,
+                    false if apart => Kind::Spinning,
+                    false => Kind::Unknown,
+                }),
+                free: Box::new(|_| Some(80 * GB)),
+            })
+    };
+    let ask = |webview: &_| call(webview, "fast_drive", json!({ "utcOffsetMinutes": 0 }));
+
+    let (_app, webview) = window(state(true));
+    let advice = ask(&webview).unwrap();
+    assert_eq!(
+        keys(&advice),
+        [
+            "drive",
+            "fits",
+            "free",
+            "kept_free",
+            "makes_room",
+            "too_big"
+        ]
+    );
+    assert_eq!(advice["drive"], "C:");
+    let game = &advice["fits"][0];
+    assert_eq!(
+        (&game["name"], &game["app_id"]),
+        (&json!("Played"), &json!(480))
+    );
+
+    let show = |app: u32, page: &str| {
+        let arguments = json!({ "appId": app, "page": page });
+        call(&webview, "show_in_steam", arguments)
+    };
+    assert_eq!(show(480, "properties"), Ok(Value::Null));
+    assert_eq!(show(480, "news"), Ok(Value::Null));
+    assert!(show(0, "news").is_err());
+    assert!(show(480, "uninstall").is_err());
+    let asked = ["steam://gameproperties/480", "steam://updatenews/480"];
+    assert_eq!(*opened.0.lock().unwrap(), asked);
+
+    let (_app, webview) = window(state(false));
+    assert_eq!(ask(&webview), Ok(Value::Null), "nothing to do");
+}
+
+/// How Steam's files are read is tested where that is written (`sul_launcher::registry`).
+#[test]
+fn the_page_learns_whether_the_newest_version_of_a_game_is_here() {
+    let dir = tempfile::tempdir().unwrap();
+    let steamapps = dir.path().join("steamapps");
+    std::fs::create_dir(&steamapps).unwrap();
+    let mut soup = game("steam-480", "Soup", GameSource::Steam, Some("480"));
+    soup.install_dir = steamapps.join("common").join("Soup");
+    let other = game("gog-1", "Alpha", GameSource::Gog, Some("1"));
+    let shell = shell_in(dir, vec![soup, other]);
+    let here = |id: &str| shell.call("newest_version", json!({ "gameId": id }));
+    assert_eq!(here("steam-480"), Ok(json!(null)));
+
+    // Steam's list says which version is the newest one, and its note beside the game which one is here.
+    let lists = shell._dir.path().join("Steam/appcache/appinfo");
+    std::fs::create_dir_all(&lists).unwrap();
+    std::fs::write(lists.join("appinfo_a9.vdf"), steam_list(9)).unwrap();
+    let with = |note: &str| {
+        let note = format!(r#""AppState" {{ {note} }}"#);
+        std::fs::write(steamapps.join("appmanifest_480.acf"), note).unwrap();
+        here("steam-480")
+    };
+    let old = r#""StateFlags" "4" "buildid" "8""#;
+    assert_eq!(with(old), Ok(json!({ "waiting": null })));
+    let new = r#""StateFlags" "4" "buildid" "9""#;
+    assert_eq!(with(new), Ok(json!("installed")));
+    let part = r#""StateFlags" "6" "BytesToDownload" "3000" "BytesDownloaded" "1000""#;
+    assert_eq!(with(part), Ok(json!({ "waiting": 2000 })));
+    assert_eq!(here("gog-1"), Ok(json!(null)));
+}
+
 /// What is counted is tested where that is written (`sul_launcher::hours`). Here: that the page gets it, in the shape it reads.
 #[test]
 fn the_page_gets_the_hours_and_can_delete_them() {
@@ -1048,11 +1204,11 @@ fn the_page_gets_the_hours_and_can_delete_them() {
         json!([
             {
                 "id": "steam-553850", "name": "Helldivers 2", "minutes": 6000, "two_weeks": 120,
-                "this_month": 0, "this_year": 0, "last_day": "2025-10-09",
+                "this_month": 0, "this_year": 0, "last_day": "2025-10-09", "new_version": null,
             },
             {
                 "id": "steam-480", "name": null, "minutes": 30, "two_weeks": 0,
-                "this_month": 0, "this_year": 0, "last_day": "2025-10-09",
+                "this_month": 0, "this_year": 0, "last_day": "2025-10-09", "new_version": null,
             },
         ])
     );
@@ -3013,6 +3169,7 @@ fn a_game_the_library_does_not_list_is_refused_by_every_command_that_names_one()
             "catalogue_set_artwork",
             json!({ "gameId": "ghost", "path": null }),
         ),
+        ("newest_version", json!({ "gameId": "ghost" })),
     ] {
         let e = shell.call(cmd, args).unwrap_err();
         assert!(

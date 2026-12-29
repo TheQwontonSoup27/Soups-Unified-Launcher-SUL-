@@ -379,8 +379,9 @@ fn std_fs_is_only_imported_by_names_the_scan_understands() {
 
 #[test]
 fn only_three_files_start_another_program() {
-    // `steam.rs` asks the Steam app to open a steam://run address. `process.rs` is the one place that starts a game
-    // build or a registered tool: directly, with an argument list and never through a shell, after the checks in that file.
+    // `steam.rs` asks the Steam app to start a game or to show a page about it (steam:// addresses). `process.rs` is the one place
+    // that starts a game build or a registered tool: directly, with an argument list and never through a shell, after the
+    // checks in that file.
     // `play.rs` opens the program of an installed game as a double-click does: only an .exe inside the folder of that game,
     // with no arguments, and through the shell, so that Windows can ask its own questions first (D-216).
     let may_start = [

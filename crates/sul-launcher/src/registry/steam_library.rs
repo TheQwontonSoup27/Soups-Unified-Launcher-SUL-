@@ -5,9 +5,11 @@
 //! holds one `appmanifest_<appid>.acf` per installed game, which is how titles on
 //! secondary drives are found.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
+
+use serde::Serialize;
 
 use super::access::{Hive, KeyPath, RegistryAccess, View};
 use super::paths::{clean_dir, store_id};
@@ -19,6 +21,8 @@ use sul_core::Result;
 
 /// "Steamworks Common Redistributables" is a runtime package, not a game.
 const REDISTRIBUTABLE_APP_ID: &str = "228980";
+/// `StateFlags` bit meaning "there is an update".
+const STATE_UPDATE_REQUIRED: u32 = 2;
 /// `StateFlags` bit meaning "fully installed".
 const STATE_FULLY_INSTALLED: u32 = 4;
 
@@ -69,11 +73,19 @@ where
     Ok(default_steam_dirs())
 }
 
-/// Library folder paths listed in a `libraryfolders.vdf` document.
+/// One of Steam's library folders, with what Steam has in it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SteamLibrary {
+    pub folder: PathBuf,
+    /// How many bytes each game takes, by its Steam number.
+    pub games: BTreeMap<u32, u64>,
+}
+
+/// The libraries in a `libraryfolders.vdf` document, in its order.
 ///
-/// Handles both layouts Steam has used: `"1" "D:\\Lib"` and `"1" { "path" "D:\\Lib" ... }`.
+/// Handles both layouts Steam has used: `"1" "D:\\Lib"` and `"1" { "path" "D:\\Lib" "apps" { ... } }`.
 /// Entries that are not absolute Windows paths are ignored.
-pub(super) fn library_paths(text: &str) -> Vec<String> {
+fn listed(text: &str) -> Vec<SteamLibrary> {
     let Some(root) = vdf::parse(text) else {
         return Vec::new();
     };
@@ -81,16 +93,76 @@ pub(super) fn library_paths(text: &str) -> Vec<String> {
         return Vec::new();
     };
 
+    let size = |(app, size): &(String, Value)| {
+        Some((app.parse().ok()?, size.as_str()?.trim().parse().ok()?))
+    };
     folders
         .entries()
         .iter()
         .filter(|(key, _)| !key.is_empty() && key.bytes().all(|b| b.is_ascii_digit()))
-        .filter_map(|(_, value)| match value {
-            Value::Str(path) => Some(path.as_str()),
-            Value::Obj(_) => value.get("path").and_then(Value::as_str),
+        .filter_map(|(_, value)| {
+            let (path, apps) = match value {
+                Value::Str(path) => (path.as_str(), None),
+                Value::Obj(_) => (value.get("path")?.as_str()?, value.get("apps")),
+            };
+            let games = apps.map_or(&[][..], Value::entries).iter();
+            Some(SteamLibrary {
+                folder: clean_dir(path)?.into(),
+                games: games.filter_map(size).collect(),
+            })
         })
-        .filter_map(clean_dir)
         .collect()
+}
+
+/// Steam's own list of its libraries, which it keeps beside itself.
+pub(super) fn list_of<F: FileSystem + ?Sized>(
+    fs: &F,
+    steam: &Path,
+) -> std::io::Result<Vec<SteamLibrary>> {
+    let list = steam.join("steamapps").join("libraryfolders.vdf");
+    Ok(listed(&fs.read_to_string(&list)?))
+}
+
+/// Whether the newest version of a game is on this PC.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NewestHere {
+    Installed,
+    /// Steam still has to load it: how many bytes, if Steam has said so.
+    Waiting(Option<u64>),
+}
+
+/// Whether the newest version of the game with this folder and this Steam number is on this PC, as Steam's note beside the game
+/// says. Only that one small file is read. `newest` is the number of the version that everybody gets, if it is known.
+pub fn newest_here<F: FileSystem + ?Sized>(
+    fs: &F,
+    install_dir: &Path,
+    app_id: u32,
+    newest: Option<u32>,
+) -> Option<NewestHere> {
+    let steamapps = install_dir.parent()?.parent()?;
+    let note = steamapps.join(format!("appmanifest_{app_id}.acf"));
+    let note = vdf::parse(&fs.read_to_string(&note).ok()?)?;
+    let state = note.get("AppState")?;
+    let number = |key| -> Option<u64> { state.get(key)?.as_str()?.trim().parse().ok() };
+    if number("StateFlags")? & u64::from(STATE_UPDATE_REQUIRED) != 0 {
+        // After an update the two are the same, until the next one begins.
+        let bytes = |key| number(key).unwrap_or(0);
+        let left = bytes("BytesToDownload").saturating_sub(bytes("BytesDownloaded"));
+        return Some(NewestHere::Waiting((left > 0).then_some(left)));
+    }
+    // Whoever tries out another version than everybody's has another newest one.
+    let chosen = state.get("UserConfig").and_then(|c| c.get("BetaKey"));
+    if !matches!(chosen.and_then(Value::as_str), None | Some("" | "public")) {
+        return None;
+    }
+    // A later version has a higher number, and Steam's list can be older than the game.
+    let waits = number("buildid")? < u64::from(newest?);
+    Some(if waits {
+        NewestHere::Waiting(None)
+    } else {
+        NewestHere::Installed
+    })
 }
 
 fn push_unique(found: &mut Vec<PathBuf>, seen: &mut BTreeSet<String>, path: PathBuf) {
@@ -111,16 +183,15 @@ fn libraries<F: FileSystem + ?Sized>(fs: &F, roots: &[PathBuf]) -> Vec<PathBuf> 
         }
         push_unique(&mut found, &mut seen, root.clone());
 
-        let list = root.join("steamapps").join("libraryfolders.vdf");
-        match fs.read_to_string(&list) {
-            Ok(text) => {
-                for dir in library_paths(&text) {
-                    push_unique(&mut found, &mut seen, PathBuf::from(dir));
+        match list_of(fs, root) {
+            Ok(list) => {
+                for library in list {
+                    push_unique(&mut found, &mut seen, library.folder);
                 }
             }
             Err(e) if e.kind() == ErrorKind::NotFound => {}
             Err(e) => {
-                tracing::warn!(path = %list.display(), error = %e, "cannot read libraryfolders.vdf");
+                tracing::warn!(steam = %root.display(), error = %e, "cannot read libraryfolders.vdf");
             }
         }
     }
@@ -294,6 +365,10 @@ mod tests {
 
     #[test]
     fn reads_both_libraryfolders_layouts() {
+        let folders = |text: &str| -> Vec<_> {
+            let libraries = listed(text).into_iter();
+            libraries.map(|library| library.folder).collect()
+        };
         let new_style = r#""libraryfolders"
         {
             "0" { "path" "C:\\Program Files (x86)\\Steam" "label" "" "apps" { "228980" "1" } }
@@ -301,15 +376,44 @@ mod tests {
             "contentstatsid" "123"
         }"#;
         assert_eq!(
-            library_paths(new_style),
-            [r"C:\Program Files (x86)\Steam", r"D:\SteamLibrary"]
+            folders(new_style),
+            [
+                Path::new(r"C:\Program Files (x86)\Steam"),
+                Path::new(r"D:\SteamLibrary")
+            ]
         );
 
         let old_style = r#""LibraryFolders" { "TimeNextStatsReport" "99" "1" "E:\\Games\\Steam" }"#;
-        assert_eq!(library_paths(old_style), [r"E:\Games\Steam"]);
+        assert_eq!(folders(old_style), [Path::new(r"E:\Games\Steam")]);
 
-        assert!(library_paths("not vdf at all {").is_empty());
-        assert!(library_paths(r#""libraryfolders" { "1" "relative\\path" }"#).is_empty());
+        assert!(folders("not vdf at all {").is_empty());
+        assert!(folders(r#""libraryfolders" { "1" "relative\\path" }"#).is_empty());
+    }
+
+    #[test]
+    fn the_list_says_what_is_in_a_library_and_how_big_it_is() {
+        let text = r#""libraryfolders"
+        {
+            "0" { "path" "C:\\Steam" "totalsize" "0" "apps" { "228980" "358459219" "70" "589449723" } }
+            "1" { "path" "D:\\SteamLibrary" "apps" { "x" "1" "620" "big" "440" "25000000000" } }
+            "2" { "path" "E:\\Empty" }
+            "3" "F:\\Old"
+            "4" { "path" "relative" "apps" { "10" "1" } }
+        }"#;
+        let library = |folder: &str, games: &[(u32, u64)]| SteamLibrary {
+            folder: folder.into(),
+            games: games.iter().copied().collect(),
+        };
+        assert_eq!(
+            listed(text),
+            [
+                library(r"C:\Steam", &[(70, 589_449_723), (228_980, 358_459_219)]),
+                library(r"D:\SteamLibrary", &[(440, 25_000_000_000)]),
+                library(r"E:\Empty", &[]),
+                library(r"F:\Old", &[]),
+            ]
+        );
+        assert_eq!(listed("not a list"), []);
     }
 
     #[test]
@@ -431,6 +535,65 @@ mod tests {
         ] {
             assert!(game_from_manifest(&fs, text, &apps).is_none(), "{text:?}");
         }
+    }
+
+    #[test]
+    fn the_newest_version_is_here_or_steam_still_has_to_load_it() {
+        let steamapps = PathBuf::from(r"D:\SteamLibrary\steamapps");
+        let folder = steamapps.join("common").join("Soup");
+        let says = |newest, flags: u32, rest: &str| {
+            let text = format!(r#""AppState" {{ "appid" "70" "StateFlags" "{flags}" {rest} }}"#);
+            let fs = FakeFs::new().file(steamapps.join("appmanifest_70.acf"), &text);
+            newest_here(&fs, &folder, 70, newest)
+        };
+        let waiting = |bytes| Some(NewestHere::Waiting(bytes));
+        let part = r#""buildid" "8" "BytesToDownload" "3000" "BytesDownloaded" "1000""#;
+        assert_eq!(says(Some(9), 6, part), waiting(Some(2000)));
+        assert_eq!(
+            says(Some(9), 1030, part),
+            waiting(Some(2000)),
+            "it is being loaded"
+        );
+        assert_eq!(says(None, 6, part), waiting(Some(2000)));
+        assert_eq!(says(Some(8), 6, part), waiting(Some(2000)), "Steam knows");
+
+        // Steam can have the news and not have looked at the game yet, or have failed to load it.
+        assert_eq!(
+            says(Some(9), 4, part),
+            waiting(None),
+            "these numbers are of the last update"
+        );
+        assert_eq!(says(Some(8), 4, part), Some(NewestHere::Installed));
+        assert_eq!(
+            says(Some(7), 4, part),
+            Some(NewestHere::Installed),
+            "the news are old"
+        );
+        assert_eq!(says(None, 4, part), None, "nobody knows");
+        assert_eq!(says(Some(9), 4, ""), None);
+
+        assert_eq!(
+            says(None, 6, ""),
+            waiting(None),
+            "Steam does not say how much"
+        );
+        for numbers in [(0, 0), (3000, 3000), (10, 20)] {
+            let (all, done) = numbers;
+            let rest = format!(r#""BytesToDownload" "{all}" "BytesDownloaded" "{done}""#);
+            assert_eq!(says(None, 6, &rest), waiting(None), "{numbers:?}");
+        }
+
+        // Whoever tries out another version has another newest one.
+        let on = |branch: &str| format!(r#"{part} "UserConfig" {{ "BetaKey" "{branch}" }}"#);
+        for everybody in ["public", ""] {
+            assert_eq!(says(Some(9), 4, &on(everybody)), waiting(None));
+        }
+        assert_eq!(says(Some(9), 4, &on("try-out")), None);
+        assert_eq!(says(Some(9), 6, &on("try-out")), waiting(Some(2000)));
+
+        let gone = FakeFs::new();
+        assert_eq!(newest_here(&gone, &folder, 70, Some(9)), None, "no note");
+        assert_eq!(newest_here(&gone, Path::new("Soup"), 70, Some(9)), None);
     }
 
     #[test]

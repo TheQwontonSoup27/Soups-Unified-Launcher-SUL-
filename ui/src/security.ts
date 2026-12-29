@@ -34,7 +34,7 @@ export const CREDENTIALS: TrustRule = {
   id: "credentials",
   title: "Credentials",
   statement:
-    "SUL does not store passwords, tokens or API keys. To start a Steam game it asks the Steam app to open a steam://run address; it never handles your Steam login.",
+    "SUL does not store passwords, tokens or API keys. To start a Steam game, or to show Steam's own page about it, it asks the Steam app to open a steam:// address; it never handles your Steam login.",
   evidence:
     `Rule from decision 0003. On ${CHECKED_ON} the settings the window keeps were listed: theme and colours, background (and the picture you choose), display density, ` +
     "the Discord switch and the Discord small-image name. No credential is among them. Every place SUL's Rust code creates, moves or deletes a file was listed and " +

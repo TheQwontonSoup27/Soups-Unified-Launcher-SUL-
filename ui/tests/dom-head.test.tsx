@@ -4,7 +4,8 @@ import { beforeEach, describe, test } from "node:test";
 import { Drawer } from "../src/components/Drawer";
 import GameLibrary from "../src/views/GameLibrary";
 import { fakeCatalogue } from "./catalogue-fake";
-import { aLibrary, gogGame, steamGame } from "./fixtures";
+import type { FastDriveApi } from "../src/lib/fastDrive";
+import { GB, aLibrary, gogGame, steamGame } from "./fixtures";
 import { aFolder, fakeFolders } from "./folders-fake";
 import { fakeManager } from "./manager-fake";
 import { aView, fakePlay } from "./play-fake";
@@ -12,6 +13,10 @@ import { aView, fakePlay } from "./play-fake";
 beforeEach(() => resetBrowser());
 
 const GAMES = [steamGame, gogGame];
+const fastDriveApi: FastDriveApi = {
+  advice: async () => ({ drive: "C:", free: 80 * GB, kept_free: 50 * GB, fits: [{ game_id: steamGame.id, app_id: 553850, name: steamGame.name, size: 20 * GB, two_weeks: 90, last_day: "2026-03-05" }], too_big: [], makes_room: [] }),
+  show: async () => {},
+};
 const warmApi = { games: async () => [gogGame.id], view: async () => ({ state: "idle" as const }), start: async () => Promise.reject("not used"), stop: async () => Promise.reject("not used") };
 
 /** The page with everything on it that it can have. */
@@ -23,6 +28,7 @@ async function page(games = GAMES) {
       managerApi={fakeManager().api}
       playApi={fakePlay(aView([])).api}
       warmApi={warmApi}
+      fastDriveApi={fastDriveApi}
       foldersApi={fakeFolders([aFolder()]).api}
     />,
   );
@@ -49,7 +55,7 @@ describe("the Game Library page puts the games first", () => {
     const head = one(host, ".page-header");
     assert.equal(one(head, "h1").textContent, "Game Library");
     assert.deepEqual(words(head.querySelectorAll("button")), [
-      ...["Warm up 1 game", "Warm-up list", "Your folders (1)", "Scan for games"],
+      ...["Warm up 1 game", "Warm-up list", "Faster drive (1)", "Your folders (1)", "Scan for games"],
       ...["All games (2)", "GOG (1)", "Steam (1)"],
       ...["All games (2)", "RPG (1)", "Warm-up (1)"],
     ]);

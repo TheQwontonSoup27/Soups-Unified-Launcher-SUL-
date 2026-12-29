@@ -11,6 +11,7 @@ export const played = (id: string, minutes: number, extra: Partial<GameHours> = 
   this_month: 0,
   this_year: 0,
   last_day: "2026-12-01",
+  new_version: null,
   ...extra,
 });
 

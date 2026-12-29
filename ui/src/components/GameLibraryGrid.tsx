@@ -5,7 +5,7 @@ import { StatusBadge } from "./StatusBadge";
 import { WarmUp } from "./WarmUp";
 import { describeTally, type Tallies, type Tally } from "../lib/achievements";
 import type { Covers } from "../lib/covers";
-import { describeDay, describeTime, type GameHours } from "../lib/hours";
+import { describeDay, describeNewVersion, describeTime, type GameHours } from "../lib/hours";
 import { kindOf } from "../lib/kinds";
 import {
   pendingKey,
@@ -67,6 +67,7 @@ function GameCard({ game, state, actions, catalogue, warm, played, tally, covers
   const running = state.running.includes(game.id);
   const error = state.gameErrors[game.id];
   const notice = state.notices[game.id];
+  const newVersion = played && describeNewVersion(played);
   const warmUp = warm && isAbout(warm.state.now, game.id) ? warm.state.now : null;
   const warming = warmUp?.state === "reading";
 
@@ -92,6 +93,7 @@ function GameCard({ game, state, actions, catalogue, warm, played, tally, covers
               <StatusBadge status={game.headline} />
               <span className="tag">{kindOf(game)}</span>
               {game.adult && <span className="tag">18+</span>}
+              {newVersion && <span className="tag">{newVersion}</span>}
               {game.publisher && <span className="muted">{game.publisher}</span>}
               {!game.present && <span className="tag tag-warn">Not found on the last scan</span>}
               {categories.map((c) => (

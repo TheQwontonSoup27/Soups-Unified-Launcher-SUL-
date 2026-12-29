@@ -66,10 +66,31 @@ pub fn launch_url(app_id: u32) -> String {
     format!("steam://run/{app_id}")
 }
 
-/// The app id in `url` if, and only if, `url` is exactly what [`launch_url`] produces.
-fn app_id_of_launch_url(url: &str) -> Option<u32> {
-    let id: u32 = url.strip_prefix("steam://run/")?.parse().ok()?;
-    (launch_url(id) == url).then_some(id)
+/// What Steam can show of one of its games. Showing it changes nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SteamPage {
+    /// The owner can move the game to another drive there, and let Steam check its files.
+    Properties,
+    /// What is new in its last version.
+    News,
+}
+
+impl SteamPage {
+    fn url(self, app_id: u32) -> String {
+        let page = match self {
+            Self::Properties => "gameproperties",
+            Self::News => "updatenews",
+        };
+        format!("steam://{page}/{app_id}")
+    }
+}
+
+/// Whether `url` is exactly what [`launch_url`] or [`SteamPage`] makes.
+fn is_own_url(url: &str) -> bool {
+    let pages = [SteamPage::Properties, SteamPage::News];
+    let id = url.rsplit('/').next().and_then(|id| id.parse().ok());
+    id.is_some_and(|id| url == launch_url(id) || pages.iter().any(|page| url == page.url(id)))
 }
 
 /// Likely Steam install folders on Windows, used when the registry does not say where Steam is.
@@ -110,15 +131,17 @@ pub trait UrlOpener: Send + Sync {
 
 /// The real opener: `cmd /C start` on Windows, unsupported elsewhere.
 ///
-/// It only ever passes on the exact URL [`launch_url`] builds (digits only), so it cannot be used
+/// It only ever passes on the exact URLs [`launch_url`] and [`SteamPage`] build (digits only), so it cannot be used
 /// to run an arbitrary command line.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct SystemOpener;
 
 impl UrlOpener for SystemOpener {
     fn open(&self, url: &str) -> Result<()> {
-        if app_id_of_launch_url(url).is_none() {
-            return Err(Error::Invalid(format!("not a Steam launch URL: {url:?}")));
+        if !is_own_url(url) {
+            return Err(Error::Invalid(format!(
+                "not one of SUL's Steam URLs: {url:?}"
+            )));
         }
         open_with_shell(url)
     }
@@ -285,6 +308,13 @@ impl Default for SteamManager {
     }
 }
 
+fn a_game(app_id: u32) -> Result<u32> {
+    match app_id {
+        0 => Err(Error::Invalid("Steam app id 0 is not a game".to_owned())),
+        _ => Ok(app_id),
+    }
+}
+
 /// A poisoned lock only means another thread panicked while holding it; the data is still usable.
 pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
@@ -369,9 +399,7 @@ impl SteamManager {
     /// This asks; it does not wait for the game. Whether the game actually starts depends on Steam
     /// (ownership, installation, updates) and is not known here.
     pub fn launch(&self, app_id: u32) -> Result<LaunchRoute> {
-        if app_id == 0 {
-            return Err(Error::Invalid("Steam app id 0 is not a game".to_owned()));
-        }
+        let app_id = a_game(app_id)?;
         let _one_launch_at_a_time = lock(&self.inner.launching);
         let route = if self.client_running() {
             LaunchRoute::RunningClient
@@ -381,6 +409,11 @@ impl SteamManager {
         self.inner.opener.open(&launch_url(app_id))?;
         tracing::info!(app_id, ?route, "asked Steam to start a game");
         Ok(route)
+    }
+
+    /// Ask Steam to show one of its pages about a game.
+    pub fn show(&self, app_id: u32, page: SteamPage) -> Result<()> {
+        self.inner.opener.open(&page.url(a_game(app_id)?))
     }
 
     /// [`launch`](Self::launch) with the error as text, for callers that only show a message.
@@ -561,15 +594,32 @@ mod tests {
         assert_eq!(manager(true, &recorder).launch_steam_game(220), Ok(()));
     }
 
+    #[test]
+    fn steam_itself_shows_the_properties_and_the_news_of_a_game() {
+        let recorder = Arc::new(Recorder::default());
+        let steam = manager(true, &recorder);
+        steam.show(553850, SteamPage::Properties).unwrap();
+        steam.show(553850, SteamPage::News).unwrap();
+        let asked = ["steam://gameproperties/553850", "steam://updatenews/553850"];
+        assert_eq!(*recorder.urls.lock().unwrap(), asked);
+        let nothing = steam.show(0, SteamPage::News);
+        assert!(matches!(nothing, Err(Error::Invalid(_))));
+        assert_eq!(recorder.urls.lock().unwrap().len(), 2);
+    }
+
     // --- the real opener's guard ----------------------------------------
 
     #[test]
-    fn only_the_exact_launch_url_is_accepted() {
-        assert_eq!(app_id_of_launch_url("steam://run/1"), Some(1));
-        assert_eq!(
-            app_id_of_launch_url("steam://run/4294967295"),
-            Some(u32::MAX)
-        );
+    fn only_the_exact_urls_are_accepted() {
+        for good in [
+            "steam://run/1",
+            "steam://run/4294967295",
+            "steam://gameproperties/1",
+            "steam://gameproperties/4294967295",
+            "steam://updatenews/1",
+        ] {
+            assert!(is_own_url(good), "{good:?}");
+        }
         for bad in [
             "",
             "steam://run/",
@@ -581,13 +631,17 @@ mod tests {
             "steam://rungameid/12",
             "https://example.com/steam://run/12",
             " steam://run/12",
+            "steam://gameproperties/",
+            "steam://gameproperties/007",
+            "steam://gameproperties/12 & calc",
+            "steam://uninstall/12",
         ] {
-            assert_eq!(app_id_of_launch_url(bad), None, "{bad:?}");
+            assert!(!is_own_url(bad), "{bad:?}");
         }
     }
 
     #[test]
-    fn the_system_opener_refuses_anything_but_a_launch_url() {
+    fn the_system_opener_refuses_anything_but_these_urls() {
         for bad in ["calc.exe", "steam://run/1 & calc", "https://example.com"] {
             assert!(
                 matches!(SystemOpener.open(bad), Err(Error::Invalid(_))),

@@ -51,6 +51,10 @@ A row is not proof that a thing works or is safe: read its current documentation
 | Steamworks documentation, page "Library Assets" | Which pictures Steam has of a game, and their shapes | Valve's own page, read only |
 | `Nonary/Vibepollo` (pull request 555), `King4s/OptiScaler-GUI` (34) and `metalsharp/MetalSharp` (850) on GitHub | In which folder Steam keeps those pictures on a PC | MetalSharp: AGPL-3.0; of the other two not known. Only the folder's shape was read, nothing was copied |
 | Steamworks documentation, guide to achievements (`features/achievements/ach_guide`) | How Steam counts achievements that are hidden, taken back or sold apart, now and in its beta (D-215, D-218) | Valve's own page, read only |
+| Valve's developer wiki, page "Steam browser protocol" | Which `steam://` addresses open the properties of a game and Steam's news about it (D-220, D-221) | Valve's own page, read only |
+| `game-scanner` 1.0.4 on docs.rs | What the number `StateFlags` in Steam's note beside a game means (D-221) | Read only |
+| SteamDB's pages "Depots", and the notes on updates in `safwyls/winnow` and `gettakaro/connectors` on GitHub | Which of Steam's two times is the day on which everybody got a version (D-221) | Read only |
+| Naughty Dog's notes on patch 1.0.5.0 of The Last of Us Part I, WB Games' help page on mods in Hogwarts Legacy, and Microsoft's post "Introducing Advanced Shader Delivery" | What a player meets after an update: a slow first start, and mods that no longer fit (D-221) | Read only |
 | `MicrosoftEdge/WebView2Feedback` issue 5640 on GitHub | Why the page engine ignores its environment variable for programs run as administrator, as on GitHub's machine (`look-at-window.ps1`) | Read only |
 | Microsoft's page on `DWMWINDOWATTRIBUTE` (`DWMWA_CLOAK`), and Mozilla's bug 1824053, where Firefox does the same | How to leave a window out of the picture until it is painted (D-214) | Read only |
 | Microsoft's page on `SHELLEXECUTEINFOW`, and Mozilla's bug 1447080 (CVE-2018-5174) | How a program is opened like with a double-click, and why Windows must stay free to ask first (D-216) | Read only |

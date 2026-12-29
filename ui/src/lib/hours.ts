@@ -17,6 +17,8 @@ export interface GameHours {
   this_year: number;
   /** Like "2026-12-28". */
   last_day: string;
+  /** The day its newest version came out, when that was after it was last played. Only for games that are installed. */
+  new_version: string | null;
 }
 
 export interface Month {
@@ -74,7 +76,7 @@ export function tauriHoursApi(): HoursApi | null {
 }
 
 function expectHours(v: unknown): HoursView {
-  const areGames = (list: unknown) => isList(list, ["id", "minutes", "last_day"]);
+  const areGames = (list: unknown) => isList(list, ["id", "minutes", "last_day", "new_version"]);
   const view = v as HoursView;
   if (!has(v, ["problem", "since", "left_out"]) || !areGames(view.games) || !areGames(view.programs) || !isList(view.months, ["year", "month", "minutes"]) || !isList(view.years, ["year", "games"])) throw notUnderstood("hours");
   return view;
@@ -96,14 +98,23 @@ function dateOf(day: string): Date {
 
 export const writeDate = (day: string): string => dateOf(day).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" });
 
-export function describeDay(day: string, now = new Date()): string {
+/** When the day began that is so many days before this one. */
+const daysAgo = (days: number, now: Date): number => new Date(now.getFullYear(), now.getMonth(), now.getDate() - days).getTime();
+
+/** `write` is for the days that have no word of their own. */
+export function describeDay(day: string, now = new Date(), write = writeDate): string {
   const time = dateOf(day).getTime();
-  const daysAgo = (days: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - days).getTime();
-  return time === daysAgo(0) ? "today" : time === daysAgo(1) ? "yesterday" : writeDate(day);
+  return time === daysAgo(0, now) ? "today" : time === daysAgo(1, now) ? "yesterday" : write(day);
 }
 
 /** Without the year, for where that is said already. */
 export const writeDayOfYear = (day: string, month: "long" | "short"): string => dateOf(day).toLocaleDateString([], { day: "numeric", month });
+
+/** For the card of a game: a version it got since it was last played. After a month it is no news any more. */
+export function describeNewVersion({ new_version: day }: GameHours, now = new Date()): string | null {
+  if (day === null || dateOf(day).getTime() < daysAgo(30, now)) return null;
+  return `New version ${describeDay(day, now, (day) => writeDayOfYear(day, "short"))}`;
+}
 
 export function writeMonth({ year, month }: Pick<Month, "year" | "month">, style: "long" | "short"): string {
   return new Date(year, month - 1).toLocaleDateString([], style === "long" ? { month: "long", year: "numeric" } : { month: "short" });

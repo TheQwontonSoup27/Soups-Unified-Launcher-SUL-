@@ -17,6 +17,7 @@
 //! | The library as the UI uses it (scan, list, matrix, tick)                                              | [`service`]    |
 //! | Warming a game up: its files are read ahead of time, one game at a time                               | [`warm`]       |
 //! | Playing the games that no store starts, and knowing which of them run                                 | [`play`]       |
+//! | Which games are worth the fast drive                                                                  | [`fast_drive`] |
 //! | How long the games were played: Steam's totals, written down day by day                                | [`hours`]      |
 //! | Which achievements are unlocked, of all games together                                                | [`achievements`] |
 //! | Discord Rich Presence over local IPC (opt-in)                                                         | [`discord`]    |
@@ -29,6 +30,7 @@
 pub mod achievements;
 pub mod capability;
 pub mod discord;
+pub mod fast_drive;
 pub mod folders;
 pub mod fsys;
 pub mod hours;
