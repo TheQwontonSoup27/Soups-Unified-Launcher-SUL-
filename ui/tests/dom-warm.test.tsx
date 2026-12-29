@@ -165,8 +165,12 @@ describe("warming a game up from its card", () => {
   });
 });
 
-const list = (host: HTMLElement) => one(host, ".warm-list");
-const press = (host: HTMLElement, text: string) => click(withText(list(host), "button", text));
+/** The head of the page, with the button that warms the listed games up, and how that goes. */
+const head = (host: HTMLElement) => one(host, ".page-header");
+const press = (host: HTMLElement, text: string) => click(withText(head(host), "button", text));
+/** Opens the list, or closes it again. */
+const turn = (host: HTMLElement) => press(host, "Warm-up list");
+const list = (host: HTMLElement) => one(host, "section[aria-label='Warm-up list']");
 const boxes = (host: HTMLElement) => [...list(host).querySelectorAll<HTMLInputElement>("input[type=checkbox]")].map((box) => `${box.checked ? "x" : "-"} ${box.closest("label")?.textContent}`);
 const tick = (host: HTMLElement, name: string) => click(one(withText(list(host), "label", name), "input"));
 const PICKED = { [steamGame.id]: ["Warm-up"], [gogGame.id]: ["RPG"], [third.id]: ["RPG", "Warm-up"] };
@@ -175,21 +179,22 @@ describe("the warm-up list: several games with one button", () => {
   test("games are ticked once, and one button warms them all up", async () => {
     const [fake, catalogue] = [new FakeWarm(), fakeCatalogue(GAMES, { [third.id]: ["RPG"] })];
     const host = await page(fake, catalogue);
-    absent(list(host).querySelector("input"));
-    await press(host, "Choose games");
+    await turn(host);
     assert.deepEqual(boxes(host), ["- Helldivers 2", "- Beta"], "Alpha is on a solid drive");
-    const around = () => one(list(host), ".library-toolbar").textContent;
-    const before = around();
+    /** Everything on the page up to the last box. */
+    const above = () => host.innerHTML.slice(0, host.innerHTML.lastIndexOf("</fieldset>")).replaceAll(" checked=\"\"", "");
+    const before = above();
     await tick(host, HD);
     await tick(host, "Beta");
     assert.deepEqual(boxes(host), ["x Helldivers 2", "x Beta"]);
-    assert.equal(around(), before, "nothing moves under the mouse between two ticks");
+    assert.equal(above(), before, "nothing moves under the mouse between two ticks");
+    assert.ok(withText(list(host), "button", "Warm up 2 games"), "but the button is there, below the boxes");
     assert.deepEqual(catalogue.edits().at(-1)?.args, [third.id, ["RPG", "Warm-up"]]);
     assert.ok(!fake.calls.some((call) => call.startsWith("start")), "ticking starts nothing");
 
-    await press(host, "Done");
-    absent(list(host).querySelector("input"));
-    assert.match(list(host).textContent ?? "", /Helldivers 2, Beta/);
+    await turn(host);
+    absent(head(host).querySelector("input"));
+    assert.equal(withText(head(host), "button", "Warm up 2 games").title, "Helldivers 2, Beta");
     await press(host, "Warm up 2 games");
     assert.ok(fake.calls.includes(`start ${game_id},${third.id}`));
   });
@@ -197,82 +202,82 @@ describe("the warm-up list: several games with one button", () => {
   test("the ticks are kept, and a game can leave the list again", async () => {
     const catalogue = fakeCatalogue(GAMES, PICKED);
     const host = await page(new FakeWarm(), catalogue);
-    await press(host, "Change");
+    await turn(host);
     await tick(host, "Beta");
     assert.deepEqual(catalogue.edits().at(-1)?.args, [third.id, ["RPG"]]);
-    await press(host, "Done");
-    assert.ok(withText(list(host), "button", "Warm up 1 game"));
-    await press(host, "Change");
+    await turn(host);
+    assert.ok(withText(head(host), "button", "Warm up 1 game"));
+    await turn(host);
     await tick(host, HD);
-    await press(host, "Done");
-    assert.ok(withText(list(host), "button", "Choose games"));
-    assert.doesNotMatch(list(host).textContent ?? "", /Warm up \d/);
+    assert.doesNotMatch(head(host).textContent ?? "", /Warm up \d/);
+    await turn(host);
+    assert.doesNotMatch(head(host).textContent ?? "", /Warm up \d/);
   });
 
   test("while it reads, the list says how far each game is, and its button stops it", async () => {
     const games = [part(game_id, 2 * GB, 30 * GB, 5 * GB), part(third.id, GB, GB)];
     const fake = new FakeWarm({ state: "reading", games });
     const host = await page(fake, fakeCatalogue(GAMES, PICKED));
-    const text = list(host).textContent ?? "";
+    const text = head(host).textContent ?? "";
     assert.match(text, /Reading 2 games into free memory: 3\.0 GB of 31 GB/);
     assert.match(text, /Helldivers 2: 2\.0 GB of 35 GB/);
     assert.match(text, /Beta: all 1\.0 GB/);
-    assert.equal(one(list(host), "progress").getAttribute("max"), String(31 * GB));
+    assert.equal(one(head(host), "progress").getAttribute("max"), String(31 * GB));
     absent(card(host, HD).querySelector("progress"));
     assert.equal(button(host).textContent, "Warm up", "the game's own button is for that game alone");
 
-    await press(host, "Change");
+    await turn(host);
     await press(host, "Stop");
-    await press(host, "Done");
+    await turn(host);
     assert.ok(fake.calls.includes("stop"));
-    assert.match(list(host).textContent ?? "", /Stopped after 3\.0 GB/);
-    assert.ok(withText(list(host), "button", "Warm up 2 games"));
+    assert.match(head(host).textContent ?? "", /Stopped after 3\.0 GB/);
+    assert.ok(withText(head(host), "button", "Warm up 2 games"));
   });
 
   test("before it knows the files it says so, and lists no numbers", async () => {
     const host = await page(new FakeWarm({ state: "reading", games: [part(game_id), part(third.id)] }), fakeCatalogue(GAMES, PICKED));
-    assert.match(list(host).textContent ?? "", /Looking which files the games have/);
-    absent(list(host).querySelector("li"));
-    assert.equal(one(list(host), "progress").hasAttribute("value"), false);
+    assert.match(head(host).textContent ?? "", /Looking which files the games have/);
+    absent(head(host).querySelector("li"));
+    assert.equal(one(head(host), "progress").hasAttribute("value"), false);
   });
 
   test("at the end it says what each game has in memory and what to do when not everything fits", async () => {
     const games = [part(game_id, 11 * GB, 11 * GB, 24 * GB), part(third.id), part("gone-1", 5 * GB, 5 * GB)];
     const ready = { state: "ready", games, skipped: 0, first_speed: 35 * MB, speed_now: 3.5 * GB, ended_unix: 1_800_000_000 } as const;
     const host = await page(new FakeWarm(ready), fakeCatalogue(GAMES, PICKED));
-    const text = list(host).textContent ?? "";
+    const text = head(host).textContent ?? "";
     assert.match(text, /Ready to play. 16 GB was read into memory/);
     assert.match(text, /The other 24 GB did not fit. With fewer games in the list, more of each one fits./);
     assert.deepEqual(
-      [...list(host).querySelectorAll("li")].map((li) => li.textContent),
+      [...head(host).querySelectorAll("li")].map((li) => li.textContent),
       ["Helldivers 2: 11 GB of 35 GB", "Beta: no files found"],
       "a game that this page does not show is not named",
     );
   });
 
-  test("with one game in the list, the list still says how it goes", async () => {
+  test("with one game in the list, the head still says how it goes", async () => {
     const host = await page(new FakeWarm({ state: "reading", games: hd(GB, 2 * GB) }), fakeCatalogue(GAMES, { [game_id]: ["Warm-up"] }));
-    assert.match(list(host).textContent ?? "", /Reading the game into free memory: 1\.0 GB of 2\.0 GB/);
-    absent(list(host).querySelector("li"));
+    assert.match(head(host).textContent ?? "", /Reading the game into free memory: 1\.0 GB of 2\.0 GB/);
+    absent(head(host).querySelector("li"));
   });
 
   test("the warm-up of a game that is started from its card is not the list's", async () => {
     const host = await page(new FakeWarm({ state: "reading", games: hd(GB, 2 * GB) }), fakeCatalogue(GAMES, PICKED));
-    absent(list(host).querySelector("progress"));
-    assert.ok(withText(list(host), "button", "Warm up 2 games"));
+    absent(head(host).querySelector("progress"));
+    assert.ok(withText(head(host), "button", "Warm up 2 games"));
   });
 
-  test("a refusal is said in the list, and a tick that cannot be saved is said too", async () => {
+  test("a refusal is said in the head, and a tick that cannot be saved is said too", async () => {
     const [fake, catalogue] = [new FakeWarm(), fakeCatalogue(GAMES, PICKED)];
     fake.start = async () => {
       throw "the last scan did not find Beta";
     };
     const host = await page(fake, catalogue);
     await press(host, "Warm up 2 games");
-    assert.match(one(list(host), "[role=alert]").textContent ?? "", /did not find Beta/);
-    absent(list(host).querySelector("li"));
+    assert.match(one(head(host), "[role=alert]").textContent ?? "", /did not find Beta/);
+    absent(head(host).querySelector("li"));
 
-    await press(host, "Change");
+    await turn(host);
     catalogue.failNext("setCategories", "the disk is full");
     await tick(host, "Beta");
     assert.deepEqual(boxes(host), ["x Helldivers 2", "x Beta"]);
@@ -286,9 +291,9 @@ describe("the warm-up list: several games with one button", () => {
     const host = await page(fake, fakeCatalogue(all, { [game_id]: ["Warm-up"], [adultGame.id]: ["Warm-up"] }), all);
     const kind = (name: string) => click(withText(one(host, "section[aria-label='Filter by kind']"), "button", name));
     const givesAway = () => host.innerHTML.includes(adultGame.name) || host.innerHTML.includes(adultGame.install_dir);
-    await press(host, "Change");
+    await turn(host);
     assert.deepEqual(boxes(host), ["x Helldivers 2"]);
-    await press(host, "Done");
+    await turn(host);
     await press(host, "Warm up 1 game");
     assert.ok(fake.calls.includes(`start ${game_id}`), "the button warms up what it names and nothing else");
     await press(host, "Stop");
@@ -298,17 +303,32 @@ describe("the warm-up list: several games with one button", () => {
     await press(host, "Warm up 2 games");
     assert.ok(fake.calls.includes(`start ${ids}`));
     await kind("All games (2)");
-    assert.match(list(host).textContent ?? "", /Looking which files the games have/);
+    assert.match(head(host).textContent ?? "", /Looking which files the games have/);
     assert.ok(!givesAway());
 
     fake.now = { state: "failed", games: ids.map((id) => part(id)), message: `cannot open ${adultGame.install_dir}` };
     await pass(WARM_POLL_MS);
-    absent(list(host).querySelector("progress"));
+    absent(head(host).querySelector("progress"));
     assert.ok(!givesAway(), "nor does a failure tell its folder");
   });
 
+  test("a list that went away while it was open comes back closed, with its button", async () => {
+    const all = [steamGame, gogGame, adultGame];
+    const host = await page(new FakeWarm({ state: "idle" }, [adultGame.id]), fakeCatalogue(all, { [adultGame.id]: ["Warm-up"] }), all);
+    const kind = (name: string) => click(withText(one(host, "section[aria-label='Filter by kind']"), "button", name));
+    await kind("Card games 18+ (1)");
+    await turn(host);
+    await kind("All games (2)");
+    assert.doesNotMatch(head(host).textContent ?? "", /Warm-up list/);
+    await kind("Card games 18+ (1)");
+    absent(head(host).querySelector("section[aria-label='Warm-up list']"));
+    assert.ok(withText(head(host), "button", "Warm up 1 game"));
+  });
+
   test("there is no list when no game gains from it, or when SUL could not keep it", async () => {
-    absent((await page(new FakeWarm({ state: "idle" }, []), fakeCatalogue(GAMES))).querySelector(".warm-list"));
-    absent((await page(new FakeWarm())).querySelector(".warm-list"));
+    const says = async (page: Promise<HTMLElement>) => head(await page).textContent ?? "";
+    assert.match(await says(page(new FakeWarm(), fakeCatalogue(GAMES))), /Warm-up list/);
+    assert.doesNotMatch(await says(page(new FakeWarm({ state: "idle" }, []), fakeCatalogue(GAMES))), /Warm-up list/);
+    assert.doesNotMatch(await says(page(new FakeWarm())), /Warm-up list/);
   });
 });

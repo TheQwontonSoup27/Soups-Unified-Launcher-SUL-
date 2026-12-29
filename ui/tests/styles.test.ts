@@ -57,3 +57,24 @@ test("the window, the page before it is made and the opening picture have one co
   assert.ok(rule(".splash").includes(`background:${colour};`));
   assert.ok(rule("body:has(> #root:empty)").includes(`background:${colour};`));
 });
+
+test("what a game opens is a whole row below its card, and the cards beside it stay where they are", () => {
+  // Measured in a real browser at 1280, 1920 and 2560 px wide with 24 made-up games: no card beside or above the opened one moved, and
+  // the opened part was as wide as all the cards. Without `dense` the cards behind the opened one leave its row.
+  assert.match(rule(".game-entry"), /display:\s*contents/);
+  assert.match(rule(".game-open"), /grid-column:\s*1\s*\/\s*-1/);
+  assert.match(rule(".game-library-grid"), /grid-auto-flow:\s*dense/);
+});
+
+test("what a button in the head of the library opens has a row of its own below the buttons", () => {
+  assert.match(rule(".library-head > *"), /flex:\s*0 0 100%/);
+  assert.match(rule(".library-head > *"), /order:\s*2/);
+  assert.match(rule(".library-head > .btn"), /order:\s*0/);
+});
+
+test("the page glides to an opened game only for those who did not ask Windows for less movement", () => {
+  const [before, after, ...more] = css.split("scroll-behavior:");
+  assert.deepEqual(more, [], "one place");
+  assert.match(after!, /^smooth/);
+  assert.match(before!.slice(before!.lastIndexOf("@media")), /^@media \(prefers-reduced-motion: no-preference\) \{ \.content \{ $/);
+});

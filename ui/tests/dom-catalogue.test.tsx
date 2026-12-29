@@ -2,8 +2,9 @@ import { absent, click, installTauri, mount, one, resetBrowser, settle, submit, 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { beforeEach, describe, test } from "node:test";
+import { afterEach, beforeEach, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { useState } from "react";
 import { tauriCatalogueApi, type CatalogueView, type GameDetail } from "../src/lib/catalogue";
 import type { GameView, LibraryApi } from "../src/lib/library";
 import GameLibrary from "../src/views/GameLibrary";
@@ -29,10 +30,10 @@ const shown = (host: HTMLElement) => [...(host.querySelector("[aria-label='Your 
 const card = (host: HTMLElement, name: string) => withText(one(host, "[aria-label='Your games']"), "article h3", name).closest("article") as HTMLElement;
 const chips = (host: HTMLElement) => one(host, "section[aria-label='Filter by category']");
 const chip = (host: HTMLElement, text: string) => withText<HTMLButtonElement>(chips(host), "button", text);
-const detailsButton = (host: HTMLElement, name: string) => one<HTMLButtonElement>(card(host, name), `button[aria-label$='details of ${name}'], button[aria-label='Details of ${name}']`);
+const detailsButton = (host: HTMLElement, name: string) => one<HTMLButtonElement>(card(host, name), `button[aria-label='Details of ${name}']`);
 const panel = (host: HTMLElement, name: string) => one(host, `section[aria-label='Details of ${name}']`);
 const alertText = (host: HTMLElement) => [...host.querySelectorAll("[role=alert]")].map((e) => e.textContent).join(" | ");
-const summary = (host: HTMLElement) => one(host, "[aria-label=Scan] p[role=status]").textContent ?? "";
+const summary = (host: HTMLElement) => one(host, ".page-header > p[role=status]").textContent ?? "";
 const statusOf = (host: HTMLElement, name: string) => one(panel(host, name), "[role=status]").textContent ?? "";
 
 async function openDetails(host: HTMLElement, name: string) {
@@ -169,11 +170,17 @@ describe("a game's details, opened from its card", () => {
     await click(detailsButton(host, ALPHA));
     assert.match(statusOf(host, ALPHA), /Loading details/);
     assert.equal(detailsButton(host, ALPHA).getAttribute("aria-expanded"), "true");
-    assert.equal(detailsButton(host, ALPHA).textContent, "Hide details");
-    assert.ok(card(host, ALPHA).contains(panel(host, ALPHA)), "the details are inside the card");
+    assert.equal(detailsButton(host, ALPHA).textContent, "Details", "the text stays, so the card keeps its size");
+    assert.ok(card(host, ALPHA).contains(panel(host, ALPHA)), "the details belong to the game");
+    absent(one(card(host, ALPHA), ".game-card").querySelector(".game-detail"), "but they are not in its box, which stays as it is");
+    assert.ok(card(host, ALPHA).contains(one(host, ".game-card-open")), "only this card is marked");
     absent(host.querySelector(`section[aria-label='Details of ${HD}']`));
     release();
     await waitFor(() => !/Loading details/.test(panel(host, ALPHA).textContent ?? ""), "the details");
+
+    const [first, ...parts] = panel(host, ALPHA).children;
+    assert.match(first!.textContent ?? "", /^Now: Not running/, "what a player looks for comes first");
+    assert.deepEqual(parts.slice(0, 3).map((el) => el.getAttribute("aria-label")), ["Categories of this game", "Artwork of this game", "What SUL can do with this game"]);
 
     const text = panel(host, ALPHA).textContent ?? "";
     assert.match(text, /Adapter:\s*none registered/);
@@ -228,6 +235,79 @@ describe("a game's details, opened from its card", () => {
     await click(one(panel(host, HD), "button[aria-label='Close details']"));
     absent(host.querySelector("section[aria-label^='Details of']"));
     unmount();
+  });
+
+  describe("what it opens is below the card and can be long, so the page moves", () => {
+    /** Each time the page was moved: to which game, and how. */
+    const moved: string[] = [];
+    const real = HTMLElement.prototype.scrollIntoView;
+    beforeEach(() => {
+      moved.length = 0;
+      HTMLElement.prototype.scrollIntoView = function (how) {
+        moved.push(`${one(this, "h3").textContent}: ${(how as ScrollIntoViewOptions).block}`);
+      };
+    });
+    afterEach(() => {
+      HTMLElement.prototype.scrollIntoView = real;
+    });
+    const matrixButton = (host: HTMLElement, name: string) => withText(card(host, name), "button", "Compatibility");
+
+    test("opening brings the card to the top; opening more below it, or closing a part of it, moves nothing", async () => {
+      const { host, unmount } = await page();
+      await openDetails(host, ALPHA);
+      assert.deepEqual(moved.splice(0), ["Alpha: start"]);
+      await addCategory(host, ALPHA, "Co-op");
+      await click(matrixButton(host, ALPHA));
+      await click(detailsButton(host, ALPHA));
+      assert.deepEqual(moved, []);
+      await click(matrixButton(host, ALPHA));
+      await click(matrixButton(host, HD));
+      assert.deepEqual(moved, ["Alpha: nearest", `${HD}: start`]);
+      unmount();
+    });
+
+    test("Close is at the far end of the details, so closing brings the card back into the window", async () => {
+      const { host, unmount } = await page();
+      await openDetails(host, ALPHA);
+      moved.length = 0;
+      await click(one(panel(host, ALPHA), "button[aria-label='Close details']"));
+      assert.deepEqual(moved, ["Alpha: nearest"]);
+      unmount();
+    });
+
+    test("when a second game replaces the first, the page goes to the second only, wherever it stands", async () => {
+      const { host, unmount } = await page();
+      await openDetails(host, ALPHA);
+      await openDetails(host, HD);
+      await openDetails(host, ALPHA);
+      assert.deepEqual(moved, ["Alpha: start", `${HD}: start`, "Alpha: start"]);
+      unmount();
+    });
+
+    test("an open game that a search hid and shows again does not pull the page to it", async () => {
+      const [lib, fake] = [aLibrary(GAMES), fakeCatalogue(GAMES)];
+      function Page() {
+        const [query, setQuery] = useState("");
+        return (
+          <>
+            <button type="button" onClick={() => setQuery(query === "" ? "hell" : "")}>
+              Search
+            </button>
+            <GameLibrary api={lib} managerApi={null} playApi={null} catalogueApi={fake.api} query={query} />
+          </>
+        );
+      }
+      const { host, unmount } = await mount(<Page />);
+      await settle();
+      await openDetails(host, ALPHA);
+      moved.length = 0;
+      await click(withText(host, "button", "Search"));
+      assert.deepEqual(shown(host), [HD]);
+      await click(withText(host, "button", "Search"));
+      assert.ok(panel(host, ALPHA));
+      assert.deepEqual(moved, []);
+      unmount();
+    });
   });
 
   test("details that cannot be read are shown as an error, and Refresh tries again", async () => {

@@ -7,9 +7,9 @@ import { BUILD_STATE_LABEL } from "../lib/manager";
 import { describeLaunchState } from "../lib/playing";
 
 /**
- * Everything SUL knows about one game (spec 1.1), opened from the game's card: its builds and which one is active, its
- * adapter and the weakest capability label, whether it is running, plain notes about what is missing, and the owner's own
- * categories and artwork reference.
+ * Everything SUL knows about one game (spec 1.1), opened from the game's card. What a player looks for comes first: whether it is
+ * running, how long it was played and its achievements. Then, side by side, the owner's own categories, the picture, and the builds
+ * with the adapter, the weakest capability label and plain notes about what is missing.
  *
  * `onChooseProgram` asks for the program that starts it; without it, the game is one that Steam starts.
  *
@@ -49,56 +49,25 @@ export function GameDetailPanel({
           {state.detailError}
         </p>
       )}
-      <p className="muted" role="status" aria-live="polite">
-        {d === null && state.detailError === null ? "Loading details…" : busy ? "Saving…" : (state.notice ?? "")}
-      </p>
 
       {d !== null && (
         <>
-          <p>
-            <StatusBadge status={d.capability} /> <span className="muted">Weakest label of everything that applies to this game ({d.capability_label}).</span>
-          </p>
-          <p>
-            <strong>Adapter:</strong> {d.adapter ? `${d.adapter.id} ${d.adapter.version}` : "none registered"}
-          </p>
-          <p>
-            <strong>Now:</strong> {running ? "Running" : describeLaunchState(d.launch)}
-          </p>
-          {onChooseProgram && (
-            <button type="button" className="btn btn-ghost" onClick={onChooseProgram}>
-              Choose another program
-            </button>
-          )}
-          {hours && (
+          <div className="row">
             <p>
-              <strong>Played:</strong> {describeTime(hours.minutes)} in all, {describeTime(hours.two_weeks)} in the last two weeks. Since SUL counts: {describeTime(hours.this_month)} this month, {describeTime(hours.this_year)} this year.
+              <strong>Now:</strong> {running ? "Running" : describeLaunchState(d.launch)}
             </p>
-          )}
-          {achievements}
-
-          <div aria-label="Builds of this game">
-            <h4>Builds</h4>
-            {d.builds.length === 0 ? (
-              <p className="muted">None yet.</p>
-            ) : (
-              <ul className="trust-list">
-                {d.builds.map((b) => (
-                  <li key={b.build_id} aria-label={`Build ${b.build_id}`}>
-                    <span className="trust-title">{b.build_id}</span> <span className="tag">{b.slot}</span> <span className="tag">{b.managed ? "managed copy" : "install stays in place"}</span>{" "}
-                    {b.active && <span className="tag">active</span>} <span className="tag">{BUILD_STATE_LABEL[b.state]}</span>
-                  </li>
-                ))}
-              </ul>
+            {hours && (
+              <p>
+                <strong>Played:</strong> {describeTime(hours.minutes)} in all, {describeTime(hours.two_weeks)} in the last two weeks. Since SUL counts: {describeTime(hours.this_month)} this month, {describeTime(hours.this_year)} this year.
+              </p>
+            )}
+            {onChooseProgram && (
+              <button type="button" className="btn btn-ghost" onClick={onChooseProgram}>
+                Choose another program
+              </button>
             )}
           </div>
-
-          {d.notes.length > 0 && (
-            <ul className="muted" aria-label="Notes">
-              {d.notes.map((n, i) => (
-                <li key={i}>{n}</li>
-              ))}
-            </ul>
-          )}
+          {achievements}
 
           <div aria-label="Categories of this game">
             <h4>Categories</h4>
@@ -171,6 +140,37 @@ export function GameDetailPanel({
               )}
             </form>
           </div>
+
+          <div aria-label="What SUL can do with this game">
+            <div aria-label="Builds of this game">
+              <h4>Builds</h4>
+              {d.builds.length === 0 ? (
+                <p className="muted">None yet.</p>
+              ) : (
+                <ul className="trust-list">
+                  {d.builds.map((b) => (
+                    <li key={b.build_id} aria-label={`Build ${b.build_id}`}>
+                      <span className="trust-title">{b.build_id}</span> <span className="tag">{b.slot}</span> <span className="tag">{b.managed ? "managed copy" : "install stays in place"}</span>{" "}
+                      {b.active && <span className="tag">active</span>} <span className="tag">{BUILD_STATE_LABEL[b.state]}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+            <p>
+              <strong>Adapter:</strong> {d.adapter ? `${d.adapter.id} ${d.adapter.version}` : "none registered"}
+            </p>
+            <p>
+              <StatusBadge status={d.capability} /> <span className="muted">Weakest label of everything that applies to this game ({d.capability_label}).</span>
+            </p>
+            {d.notes.length > 0 && (
+              <ul className="muted" aria-label="Notes">
+                {d.notes.map((n, i) => (
+                  <li key={i}>{n}</li>
+                ))}
+              </ul>
+            )}
+          </div>
         </>
       )}
 
@@ -181,6 +181,9 @@ export function GameDetailPanel({
         <button type="button" className="btn btn-ghost" aria-label="Close details" onClick={() => controller.close()}>
           Close
         </button>
+        <p className="muted" role="status" aria-live="polite">
+          {d === null && state.detailError === null ? "Loading details…" : busy ? "Saving…" : (state.notice ?? "")}
+        </p>
       </div>
     </section>
   );

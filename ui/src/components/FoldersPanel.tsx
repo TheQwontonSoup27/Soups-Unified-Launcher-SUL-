@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, useSyncExternalStore, type FormEvent } from "react";
 import { Dialog } from "./Dialog";
+import { Drawer } from "./Drawer";
 import { FoldersController, tauriFoldersApi, type FolderView, type FoldersApi } from "../lib/folders";
 import { kindKey } from "../lib/kinds";
 import type { GameView } from "../lib/library";
@@ -7,9 +8,9 @@ import type { GameView } from "../lib/library";
 const describeGames = (n: number) => (n === 0 ? "No games found" : n === 1 ? "1 game found" : `${n} games found`);
 
 /**
- * The folders SUL searches because the owner said so. `api` is the backend to use; `undefined` means the real one and `null`
- * means none. `games` are the games the library lists: when they change, the folders are asked for again. After a change
- * `onChanged` has to scan. It gets the kind of an added folder, whose games the owner now wants to see.
+ * For the head of the library: the folders SUL searches because the owner said so. `api` is the backend to use; `undefined` means
+ * the real one and `null` means none. `games` are the games the library lists: when they change, the folders are asked for again.
+ * After a change `onChanged` has to scan. It gets the kind of an added folder, whose games the owner now wants to see.
  */
 export function FoldersPanel({ api, games, scanning, onChanged }: { api?: FoldersApi | null; games: GameView[]; scanning: boolean; onChanged: (kind?: string) => void }) {
   const controller = useMemo(() => new FoldersController(api === undefined ? tauriFoldersApi() : api), [api]);
@@ -38,11 +39,10 @@ export function FoldersPanel({ api, games, scanning, onChanged }: { api?: Folder
   };
 
   return (
-    <section className="card managed" aria-label="Folders with games">
-      <details>
-        <summary>{folders.length === 0 ? "Is a game missing? Add the folder it is in" : `Your folders with games (${folders.length})`}</summary>
+    <>
+      <Drawer label={folders.length === 0 ? "Add a folder" : `Your folders (${folders.length})`} title="Folders with games">
         <p className="muted">
-          SUL finds games from stores and in the usual places by itself. For games in another folder, paste the path of that folder here: in File Explorer, click the folder with the
+          Is a game missing? SUL finds games from stores and in the usual places by itself. For games in another folder, paste the path of that folder here: in File Explorer, click the folder with the
           right mouse button and choose “Copy as path”. One folder can hold many games. SUL only reads in it.
         </p>
         {error && (
@@ -82,7 +82,7 @@ export function FoldersPanel({ api, games, scanning, onChanged }: { api?: Folder
             Search this folder
           </button>
         </form>
-      </details>
+      </Drawer>
 
       {leaving && (
         <Dialog
@@ -105,6 +105,6 @@ export function FoldersPanel({ api, games, scanning, onChanged }: { api?: Folder
           </p>
         </Dialog>
       )}
-    </section>
+    </>
   );
 }

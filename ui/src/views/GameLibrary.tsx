@@ -6,7 +6,6 @@ import { FoldersPanel } from "../components/FoldersPanel";
 import { GameDetailPanel } from "../components/GameDetailPanel";
 import { GameLibraryGrid } from "../components/GameLibraryGrid";
 import { KindChips } from "../components/KindChips";
-import { PageHeader } from "../components/PageHeader";
 import { StatusBadge } from "../components/StatusBadge";
 import { ManagedBuildsPanel } from "../components/ManagedBuildsPanel";
 import { PlayPanel } from "../components/PlayPanel";
@@ -109,40 +108,33 @@ export default function GameLibrary({
 
   return (
     <>
-      <PageHeader title="Game Library" subtitle="One interface; game-specific capabilities are clearly labelled." />
-      <section className="hero card">
-        <p className="eyebrow">Your library, builds and mods</p>
-        <h2>Keep every game version under control.</h2>
-        <p className="muted">Original installs stay untouched. Changes are isolated, logged and reversible.</p>
-        <p className="muted">Emulated game profiles and the news feed are not built yet.</p>
-      </section>
-
-      <section className="card library-toolbar" aria-label="Scan">
-        <div>
-          <h3>Installed games</h3>
-          <p className="muted" role="status">
-            {!controller.hasBackend
-              ? "Browser preview: scanning needs the desktop app, so no games are listed."
-              : state.scanning
-                ? "Scanning the registry, Steam libraries, drives and your folders…"
-                : summary !== null
-                  ? summary + leftOut
-                  : (state.scanSummary ??
+      <header className="page-header library-head">
+        <h1>Game Library</h1>
+        <WarmList games={kinds.named} warm={{ controller: warm, state: warmState }} catalogue={{ controller: catalogue, view: cat.view }} />
+        <FoldersPanel
+          api={foldersApi === undefined && api !== undefined ? null : foldersApi}
+          games={state.games}
+          scanning={state.scanning}
+          onChanged={(kind) => void controller.scan().then(() => kind !== undefined && kinds.choose(kind))}
+        />
+        <button type="button" className="btn" disabled={!controller.hasBackend || state.scanning} aria-busy={state.scanning} onClick={() => void controller.scan()}>
+          {state.scanning ? "Scanning…" : "Scan for games"}
+        </button>
+        <p role="status">
+          {!controller.hasBackend
+            ? "Browser preview: scanning needs the desktop app, so no games are listed."
+            : state.scanning
+              ? "Scanning the registry, Steam libraries, drives and your folders…"
+              : summary !== null
+                ? summary + leftOut
+                : (state.scanSummary ??
                   (state.loaded && state.games.length === 0
                     ? "No games yet. Scan to find the ones installed on this computer."
                     : "Scans only read: nothing is installed, moved or changed."))}
-          </p>
-        </div>
-        <button
-          type="button"
-          className="btn"
-          disabled={!controller.hasBackend || state.scanning}
-          aria-busy={state.scanning}
-          onClick={() => void controller.scan()}
-        >
-          {state.scanning ? "Scanning…" : "Scan for games"}
-        </button>
-      </section>
+        </p>
+        <KindChips {...kinds} />
+        <CategoryChips view={categories} selected={category} total={kinds.shown.length} onSelect={(c) => catalogue.select(c)} />
+      </header>
       {state.error && (
         <p className="card matrix-error" role="alert">
           {state.error}
@@ -154,19 +146,6 @@ export default function GameLibrary({
           {cat.error}
         </p>
       )}
-
-      <FoldersPanel
-        api={foldersApi === undefined && api !== undefined ? null : foldersApi}
-        games={state.games}
-        scanning={state.scanning}
-        onChanged={(kind) => void controller.scan().then(() => kind !== undefined && kinds.choose(kind))}
-      />
-
-      <WarmList games={kinds.named} warm={{ controller: warm, state: warmState }} catalogue={{ controller: catalogue, view: cat.view }} />
-
-      <KindChips {...kinds} />
-
-      <CategoryChips view={categories} selected={category} total={kinds.shown.length} onSelect={(c) => catalogue.select(c)} />
 
       <GameLibraryGrid
         state={{ ...state, games: shown }}
@@ -200,6 +179,13 @@ export default function GameLibrary({
       />
 
       <WhichProgram controller={controller} state={state} />
+
+      <section className="card">
+        <p className="eyebrow">Your library, builds and mods</p>
+        <h2>Keep every game version under control.</h2>
+        <p className="muted">Original installs stay untouched. Changes are isolated, logged and reversible.</p>
+        <p className="muted">One interface; game-specific capabilities are clearly labelled. Emulated game profiles and the news feed are not built yet.</p>
+      </section>
 
       <ManagedBuildsPanel api={managerApi === undefined && api !== undefined ? null : managerApi} games={kinds.named} hidden={kinds.hidden} />
 

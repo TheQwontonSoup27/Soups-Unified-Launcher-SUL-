@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { CompatibilityMatrixOverlay } from "./CompatibilityMatrixOverlay";
 import { Cover } from "./Cover";
 import { StatusBadge } from "./StatusBadge";
@@ -70,100 +70,116 @@ function GameCard({ game, state, actions, catalogue, warm, played, tally, covers
   const warmUp = warm && isAbout(warm.state.now, game.id) ? warm.state.now : null;
   const warming = warmUp?.state === "reading";
 
-  return (
-    <article className={`card game-card${game.present ? "" : " game-card-missing"}`} aria-labelledby={`game-${game.id}`}>
-      <div className="game-card-top">
-        {covers && <Cover covers={covers} gameId={game.id} name={game.name} />}
-        <div className="game-card-about">
-          <h3 id={`game-${game.id}`}>{game.name}</h3>
-          <p className="game-meta">
-            <StatusBadge status={game.headline} />
-            <span className="tag">{kindOf(game)}</span>
-            {game.adult && <span className="tag">18+</span>}
-            {game.publisher && <span className="muted">{game.publisher}</span>}
-            {!game.present && <span className="tag tag-warn">Not found on the last scan</span>}
-            {categories.map((c) => (
-              <span key={c} className="tag" title="A category you gave this game">
-                {c}
-              </span>
-            ))}
-          </p>
-          <p className="game-path muted" title={game.install_dir}>
-            {game.install_dir}
-          </p>
-          {played && (
-            <p className="game-hint muted">
-              {describeTime(played.minutes)} played · last played {describeDay(played.last_day)}
-            </p>
-          )}
-          {tally && tally.unlocked > 0 && <p className="game-hint muted">{describeTally(tally)} achievements</p>}
-        </div>
-      </div>
+  // What a card opens is below its row and can be long. So opening brings the card to the top of the window, and closing brings it
+  // back into the window, unless another game was opened. A card that comes back opened, after a search, moves nothing.
+  const box = useRef<HTMLDivElement>(null);
+  const opened = open || detailsOpen;
+  const another = !opened && catalogue?.openId != null;
+  const was = useRef(opened);
+  useEffect(() => {
+    if (opened !== was.current && !another) box.current?.scrollIntoView({ block: opened ? "start" : "nearest" });
+    was.current = opened;
+  }, [opened, another]);
 
-      <div className="game-actions">
-        <button
-          type="button"
-          className="btn"
-          disabled={blocked !== null || starting || running}
-          aria-describedby={blocked !== null ? `play-hint-${game.id}` : undefined}
-          onClick={() => actions.play(game)}
-        >
-          {starting ? "Starting…" : running ? "Running" : "Play"}
-        </button>
-        {warm?.state.games.includes(game.id) && (
+  return (
+    <article className="game-entry" aria-labelledby={`game-${game.id}`}>
+      <div className={`card game-card${game.present ? "" : " game-card-missing"}${opened ? " game-card-open" : ""}`} ref={box}>
+        <div className="game-card-top">
+          {covers && <Cover covers={covers} gameId={game.id} name={game.name} />}
+          <div className="game-card-about">
+            <h3 id={`game-${game.id}`}>{game.name}</h3>
+            <p className="game-meta">
+              <StatusBadge status={game.headline} />
+              <span className="tag">{kindOf(game)}</span>
+              {game.adult && <span className="tag">18+</span>}
+              {game.publisher && <span className="muted">{game.publisher}</span>}
+              {!game.present && <span className="tag tag-warn">Not found on the last scan</span>}
+              {categories.map((c) => (
+                <span key={c} className="tag" title="A category you gave this game">
+                  {c}
+                </span>
+              ))}
+            </p>
+            <p className="game-path muted" title={game.install_dir}>
+              {game.install_dir}
+            </p>
+            {played && (
+              <p className="game-hint muted">
+                {describeTime(played.minutes)} played · last played {describeDay(played.last_day)}
+              </p>
+            )}
+            {tally && tally.unlocked > 0 && <p className="game-hint muted">{describeTally(tally)} achievements</p>}
+          </div>
+        </div>
+
+        <div className="game-actions">
+          <button
+            type="button"
+            className="btn"
+            disabled={blocked !== null || starting || running}
+            aria-describedby={blocked !== null ? `play-hint-${game.id}` : undefined}
+            onClick={() => actions.play(game)}
+          >
+            {starting ? "Starting…" : running ? "Running" : "Play"}
+          </button>
+          {warm?.state.games.includes(game.id) && (
+            <button
+              type="button"
+              className="btn btn-ghost"
+              aria-label={`${warming ? "Stop warming up" : "Warm up"} ${game.name}`}
+              title={warming ? undefined : "Reads the game into free memory before you play, so it does not have to wait for its drive. It changes no file."}
+              onClick={() => void (warming ? warm.controller.stop() : warm.controller.start([game.id]))}
+            >
+              {warming ? "Stop" : "Warm up"}
+            </button>
+          )}
           <button
             type="button"
             className="btn btn-ghost"
-            aria-label={`${warming ? "Stop warming up" : "Warm up"} ${game.name}`}
-            title={warming ? undefined : "Reads the game into free memory before you play, so it does not have to wait for its drive. It changes no file."}
-            onClick={() => void (warming ? warm.controller.stop() : warm.controller.start([game.id]))}
+            aria-expanded={open}
+            aria-controls={matrixId}
+            onClick={() => actions.toggleExpanded(game.id)}
           >
-            {warming ? "Stop" : "Warm up"}
+            Compatibility
           </button>
+          {catalogue && (
+            <button type="button" className="btn btn-ghost" aria-expanded={detailsOpen} aria-controls={detailsId} aria-label={`Details of ${game.name}`} onClick={() => catalogue.onToggleDetails(game)}>
+              Details
+            </button>
+          )}
+        </div>
+        {blocked !== null && (
+          <p className="game-hint muted" id={`play-hint-${game.id}`}>
+            {blocked}
+          </p>
         )}
-        <button
-          type="button"
-          className="btn btn-ghost"
-          aria-expanded={open}
-          aria-controls={matrixId}
-          onClick={() => actions.toggleExpanded(game.id)}
-        >
-          {open ? "Hide compatibility" : "Compatibility"}
-        </button>
-        {catalogue && (
-          <button type="button" className="btn btn-ghost" aria-expanded={detailsOpen} aria-controls={detailsId} aria-label={`${detailsOpen ? "Hide details of" : "Details of"} ${game.name}`} onClick={() => catalogue.onToggleDetails(game)}>
-            {detailsOpen ? "Hide details" : "Details"}
-          </button>
+        {warmUp && <WarmUp view={warmUp} />}
+        {notice && (
+          <p className="game-notice" role="status">
+            {notice}
+          </p>
+        )}
+        {error && !open && (
+          <p className="matrix-error" role="alert">
+            {error}
+          </p>
         )}
       </div>
-      {blocked !== null && (
-        <p className="game-hint muted" id={`play-hint-${game.id}`}>
-          {blocked}
-        </p>
-      )}
-      {warmUp && <WarmUp view={warmUp} />}
-      {notice && (
-        <p className="game-notice" role="status">
-          {notice}
-        </p>
-      )}
-      {error && !open && (
-        <p className="matrix-error" role="alert">
-          {error}
-        </p>
-      )}
 
-      {detailsOpen && catalogue && <div id={detailsId}>{catalogue.panel(game)}</div>}
-
-      {open && (
-        <CompatibilityMatrixOverlay
-          id={matrixId}
-          gameName={game.name}
-          matrix={state.matrices[game.id] ?? null}
-          error={error}
-          isPending={(feature) => state.pending[pendingKey(game.id, feature)] === true}
-          onToggle={(feature, enabled) => actions.setTick(game.id, feature, enabled)}
-        />
+      {opened && (
+        <div className="card game-open">
+          {open && (
+            <CompatibilityMatrixOverlay
+              id={matrixId}
+              gameName={game.name}
+              matrix={state.matrices[game.id] ?? null}
+              error={error}
+              isPending={(feature) => state.pending[pendingKey(game.id, feature)] === true}
+              onToggle={(feature, enabled) => actions.setTick(game.id, feature, enabled)}
+            />
+          )}
+          {detailsOpen && catalogue && <div id={detailsId}>{catalogue.panel(game)}</div>}
+        </div>
       )}
     </article>
   );

@@ -72,7 +72,7 @@ describe("the Game Library page, clicked through", () => {
     await settle();
     assert.deepEqual(calls, ["list", "running"]);
     assert.equal(host.querySelectorAll(".game-card").length, 1);
-    assert.match(one(host, "[aria-label=Scan] p[role=status]").textContent ?? "", /Scans only read/);
+    assert.match(one(host, ".page-header > p[role=status]").textContent ?? "", /Scans only read/);
     unmount();
   });
 
@@ -80,13 +80,13 @@ describe("the Game Library page, clicked through", () => {
     const { api, calls } = fakeBackend();
     const { host, unmount } = await mount(<GameLibrary api={api} />);
     await settle();
-    assert.match(one(host, "[aria-label=Scan] p[role=status]").textContent ?? "", /No games yet/);
+    assert.match(one(host, ".page-header > p[role=status]").textContent ?? "", /No games yet/);
     absent(host.querySelector("[aria-label='Your games']"));
 
     await click(withText(host, "button", "Scan for games"));
     assert.deepEqual(calls, ["list", "running", "scan"]);
     assert.equal(host.querySelectorAll(".game-card").length, 2);
-    assert.equal(one(host, "[aria-label=Scan] p[role=status]").textContent, "Found 2 games (2 new).");
+    assert.equal(one(host, ".page-header > p[role=status]").textContent, "Found 2 games (2 new).");
     unmount();
   });
 
@@ -107,7 +107,7 @@ describe("the Game Library page, clicked through", () => {
     assert.ok(calls.includes("tick steam-553850 mods true"));
     assert.equal(withText(card(host, "Helldivers 2"), "label span", "Mods").parentElement!.querySelector("input")!.checked, true);
 
-    await click(withText(card(host, "Helldivers 2"), "button", "Hide compatibility"));
+    await click(withText(card(host, "Helldivers 2"), "button", "Compatibility"));
     absent(card(host, "Helldivers 2").querySelector(".matrix"));
     unmount();
   });
@@ -306,7 +306,7 @@ describe("the real bridge to the desktop app", () => {
 });
 
 describe("the Game Library page, narrowed by the search", () => {
-  const status = (host: HTMLElement) => one(host, "[aria-label=Scan] p[role=status]").textContent;
+  const status = (host: HTMLElement) => one(host, ".page-header > p[role=status]").textContent;
   const shownGames = (host: HTMLElement) => [...host.querySelectorAll("[aria-label='Your games'] .game-card h3")].map((h) => h.textContent);
 
   test("only the matching games are shown, and the page says how many of how many", async () => {

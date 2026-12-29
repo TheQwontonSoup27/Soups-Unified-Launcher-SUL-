@@ -215,7 +215,7 @@ describe("the hours in the library", () => {
     assert.equal(fake.calls.length, 1, "asked once at the start");
     assert.match(card(host, steamGame.name).textContent ?? "", /100 h played · last played .*2024/);
 
-    await click(withText(one(host, "[aria-label=Scan]"), "button", "Scan for games"));
+    await click(withText(one(host, ".page-header"), "button", "Scan for games"));
     await settle();
     assert.equal(fake.calls.length, 2, "and again when a scan can have found others");
     assert.doesNotMatch(card(host, gogGame.name).textContent ?? "", /played/);

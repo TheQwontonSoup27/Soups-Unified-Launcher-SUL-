@@ -128,7 +128,7 @@ test("each scanned game gets its own card, side by side in one grid", () => {
     <GameLibraryGrid state={withState({ games: [steamGame, gogGame] })} actions={actions} />,
   );
   assert.equal((html.match(/<section class="game-library-grid"/g) ?? []).length, 1);
-  assert.equal((html.match(/<article class="card game-card/g) ?? []).length, 2);
+  assert.equal((html.match(/<article class="game-entry"/g) ?? []).length, 2);
   assert.match(html, /<h3 id="game-steam-553850">Helldivers 2<\/h3>/);
   assert.match(html, /<h3 id="game-gog-1">Alpha<\/h3>/);
   assert.match(html, /class="tag">Steam</);
@@ -178,7 +178,7 @@ test("the matrix opens inside its own card only", () => {
 
   assert.match(gogCard, /aria-expanded="true"[^>]*aria-controls="matrix-gog-1"/);
   assert.match(gogCard, /<section class="matrix" id="matrix-gog-1" aria-label="Compatibility matrix for Alpha"/);
-  assert.match(gogCard, />Hide compatibility<\/button>/);
+  assert.match(gogCard, />Compatibility<\/button>/, "the text stays, so the card keeps its size");
   assert.equal((gogCard.match(/<input type="checkbox"/g) ?? []).length, 8);
 });
 

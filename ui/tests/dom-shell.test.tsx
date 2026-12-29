@@ -172,7 +172,7 @@ describe("the search box", () => {
 
     await type(search(host), "alp");
     assert.deepEqual(shown(host), ["Alpha"]);
-    assert.equal(one(host, "[aria-label=Scan] p[role=status]").textContent, "Showing 1 of 2 games matching “alp”.");
+    assert.equal(one(host, ".page-header > p[role=status]").textContent, "Showing 1 of 2 games matching “alp”.");
 
     await type(search(host), "");
     assert.deepEqual(shown(host), ["Helldivers 2", "Alpha"]);

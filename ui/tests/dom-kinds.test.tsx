@@ -44,7 +44,7 @@ const row = (host: HTMLElement, label: string) => one(host, `section[aria-label=
 const buttons = (host: HTMLElement, label: string) => [...row(host, label).querySelectorAll("button")].map((b) => b.textContent);
 const KINDS = "Filter by kind";
 const press = (host: HTMLElement, button: string, label = KINDS) => click(withText(row(host, label), "button", button));
-const summary = (host: HTMLElement) => one(host, "[aria-label=Scan] p[role=status]").textContent ?? "";
+const summary = (host: HTMLElement) => one(host, ".page-header > p[role=status]").textContent ?? "";
 const folders = (host: HTMLElement) => one(host, "section[aria-label='Folders with games']");
 const form = (host: HTMLElement) => one<HTMLFormElement>(folders(host), "form");
 const field = (host: HTMLElement, label: string) => withText(form(host), "label", label).querySelector("input") as HTMLInputElement;
@@ -154,8 +154,15 @@ describe("kinds of games on the Game Library page, clicked through", () => {
 });
 
 describe("folders with games on the Game Library page, clicked through", () => {
+  /** The page with its folders opened. */
+  async function opened(button: string, props: Parameters<typeof page>[0]) {
+    const m = await page(props);
+    await click(withText(one(m.host, ".page-header"), "button", button));
+    return m;
+  }
+
   test("each folder is listed with its kind and how many games were found in it", async () => {
-    const { host, unmount } = await page({ foldersApi: fakeFolders([aFolder(), aFolder({ id: "2", path: "E:\\Mine\\Cards", kind: "Card games", adult: true, games: 0 })]).api });
+    const { host, unmount } = await opened("Your folders (2)", { foldersApi: fakeFolders([aFolder(), aFolder({ id: "2", path: "E:\\Mine\\Cards", kind: "Card games", adult: true, games: 0 })]).api });
     assert.deepEqual(
       [...folders(host).querySelectorAll("li")].map((li) => [li.querySelector("code")?.textContent, [...li.querySelectorAll(".tag")].map((t) => t.textContent), li.querySelector(".muted")?.textContent]),
       [
@@ -169,7 +176,7 @@ describe("folders with games on the Game Library page, clicked through", () => {
   test("adding a folder sends it, searches it and shows its games at once", async () => {
     const lib = library([steamGame], ALL);
     const fake = fakeFolders();
-    const { host, unmount } = await page({ api: lib.api, foldersApi: fake.api });
+    const { host, unmount } = await opened("Add a folder", { api: lib.api, foldersApi: fake.api });
     await type(field(host, "Folder"), "E:\\Mine\\Cards");
     await type(field(host, "Kind of games"), "card games");
     await click(one(form(host), "input[type=checkbox]"));
@@ -186,7 +193,7 @@ describe("folders with games on the Game Library page, clicked through", () => {
 
   test("a refused folder shows the reason and keeps what was typed, and nothing is searched", async () => {
     const lib = library();
-    const { host, unmount } = await page({ api: lib.api, foldersApi: { ...fakeFolders().api, add: async () => Promise.reject("there is no folder E:\\Nope") } });
+    const { host, unmount } = await opened("Add a folder", { api: lib.api, foldersApi: { ...fakeFolders().api, add: async () => Promise.reject("there is no folder E:\\Nope") } });
     await type(field(host, "Folder"), "E:\\Nope");
     await type(field(host, "Kind of games"), "Puzzle games");
     await submit(form(host));
@@ -199,7 +206,7 @@ describe("folders with games on the Game Library page, clicked through", () => {
   test("taking a folder out asks first and says that no file is touched; then its games are gone", async () => {
     const lib = library(ALL, [steamGame]);
     const fake = fakeFolders([aFolder()]);
-    const { host, unmount } = await page({ api: lib.api, foldersApi: fake.api });
+    const { host, unmount } = await opened("Your folders (1)", { api: lib.api, foldersApi: fake.api });
     const takeOut = () => click(one(folders(host), "button[aria-label='Take out E:\\\\Mine\\\\Puzzles']"));
     await takeOut();
     assert.match(one(host, "[role=dialog]").textContent ?? "", /E:\\Mine\\Puzzles.*Nothing on the drive is deleted, moved or changed/);
@@ -219,7 +226,7 @@ describe("folders with games on the Game Library page, clicked through", () => {
   });
 
   test("Change puts the folder into the form, where its kind can be corrected", async () => {
-    const { host, unmount } = await page({ foldersApi: fakeFolders([aFolder({ adult: true })]).api });
+    const { host, unmount } = await opened("Your folders (1)", { foldersApi: fakeFolders([aFolder({ adult: true })]).api });
     await click(one(folders(host), "button[aria-label='Change E:\\\\Mine\\\\Puzzles']"));
     assert.equal(field(host, "Folder").value, "E:\\Mine\\Puzzles");
     assert.equal(field(host, "Kind of games").value, "Puzzle games");
@@ -230,7 +237,7 @@ describe("folders with games on the Game Library page, clicked through", () => {
   test("without a backend there is no such panel, and a page with a pretend library does not reach for the real one", async () => {
     const tauri = installTauri(() => []);
     const { host, unmount } = await page();
-    absent(host.querySelector("section[aria-label='Folders with games']"));
+    assert.doesNotMatch(one(host, ".page-header").textContent ?? "", /folder/i);
     assert.deepEqual(tauri.calls, []);
     unmount();
     tauri.remove();
