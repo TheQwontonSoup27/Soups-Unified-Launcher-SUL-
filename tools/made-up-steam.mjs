@@ -1,0 +1,145 @@
+// Makes a made-up Steam, and a library of SUL with made-up games, to look at SUL without a real Steam or a real game.
+//
+//     node tools/made-up-steam.mjs FOLDER [HOW MANY MORE GAMES]
+//
+// FOLDER becomes a portable folder of SUL (start SUL with SUL_APP_ROOT=FOLDER) with a Steam folder inside. SUL finds that Steam on
+// Linux with ProgramFiles=FOLDER, and on Windows when the registry value SteamPath of HKCU\Software\Valve\Steam names it.
+// Every name, hour and picture is invented, and nothing outside FOLDER is touched. How Steam lays out its files: see LINKS.md.
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { crc32, deflateSync } from "node:zlib";
+
+const ACCOUNT = 1001;
+const DAY = 86_400;
+
+/** Games that SUL's library lists. `picture` says how Steam keeps the picture of each. */
+const LISTED = [
+  { app: 9000001, name: "Soup Quest", picture: "upright" },
+  { app: 9000002, name: "Ladle Racer", picture: "upright, one folder deeper" },
+  { app: 9000003, name: "Crouton Craft", picture: "wide" },
+  { app: 9000004, name: "Broth of War" },
+];
+/** What was played too and is not installed. `kind`: 1 is a game, 2 a program. `mark` 3 is Steam's "adults only". */
+const PLAYED = [
+  { app: 9000010, name: "The Last Noodle" },
+  { app: 9000011, name: "Spoon Simulator" },
+  { app: 9000012, name: "Minestrone Manor" },
+  { app: 9000013, name: "Return to Ramen" },
+  { app: 9000014, name: "Bisque Bay" },
+  { app: 9000015, name: "Chowder Champions" },
+  { app: 9000016, name: "Bubbling Wallpaper", kind: 2 },
+  { app: 9000017, name: "Not for the Dinner Table", mark: 3 },
+];
+
+/** Numbers that look random and are the same every time. */
+let seed = 4;
+function random(from, to) {
+  seed = (Math.imul(seed, 1_103_515_245) + 12_345) & 0x7fff_ffff;
+  return from + (seed % (to - from + 1));
+}
+
+/** A PNG of a colour that runs from `top` to `bottom`, with bubbles on it. */
+function picture(width, height, top, bottom) {
+  const bubbles = Array.from({ length: 7 }, () => [random(0, width), random(0, height), random(width / 20, width / 4)]);
+  const rows = Buffer.alloc((width * 3 + 1) * height);
+  for (let y = 0, at = 0; y < height; y++) {
+    at++; // each row begins with a 0: its colours are written out in full
+    for (let x = 0; x < width; x++) {
+      const edge = bubbles.some(([bx, by, r]) => Math.abs(Math.hypot(x - bx, y - by) - r) < 1.5);
+      for (let c = 0; c < 3; c++) rows[at++] = edge ? 255 : top[c] + ((bottom[c] - top[c]) * y) / height;
+    }
+  }
+  const chunk = (kind, data) => {
+    const body = Buffer.concat([Buffer.from(kind), data]);
+    return Buffer.concat([be32(data.length), body, be32(crc32(body))]);
+  };
+  const header = Buffer.concat([be32(width), be32(height), Buffer.from([8, 2, 0, 0, 0])]);
+  return Buffer.concat([Buffer.from("\x89PNG\r\n\x1a\n", "latin1"), chunk("IHDR", header), chunk("IDAT", deflateSync(rows)), chunk("IEND", Buffer.alloc(0))]);
+}
+
+const be32 = (n) => Buffer.from([n >>> 24, n >>> 16, n >>> 8, n]);
+const le32 = (...numbers) => Buffer.concat(numbers.map((n) => be32(n).reverse()));
+const text = (s) => Buffer.from(`${s}\0`);
+
+/** Which of Steam's 256 lists holds a game. */
+function listOf(app) {
+  let h = app ^ (app >>> 16);
+  h = Math.imul(h, 0x85ebca6b);
+  h ^= h >>> 13;
+  h = Math.imul(h, 0xc2b2ae35);
+  return ((h ^ (h >>> 16)) >>> 0) % 256;
+}
+
+/** One of Steam's lists: eleven numbers, the index, the words that serve as keys, and what is said about each game. */
+function steamList(number, apps) {
+  const KEYS = ["appinfo", "appid", "common", "name", "content_descriptors", "0"];
+  const [block, word, whole, end] = [0, 1, 2, 8].map((n) => Buffer.from([n]));
+  const about = apps.map(({ app, name, mark = 0 }) => {
+    const common = Buffer.concat([word, le32(3), text(name), block, le32(4), whole, le32(5, mark), end]);
+    return Buffer.concat([Buffer.alloc(20), block, le32(0), whole, le32(1, app), block, le32(2), common, end, end, end]);
+  });
+  let at = 0;
+  const index = apps.map(({ app, kind = 1 }, i) => {
+    const entry = [le32(app, at, about[i].length, 0, 1, 1), Buffer.alloc(29), le32(kind), Buffer.alloc(5), le32(0), Buffer.alloc(13), text("")];
+    at += about[i].length;
+    return Buffer.concat(entry);
+  });
+  const [indexed, keys] = [Buffer.concat(index), Buffer.concat(KEYS.map(text))];
+  const header = le32(0x0756442a, 1, number, 256, apps.length, indexed.length, KEYS.length, keys.length, at, 0, 0);
+  return Buffer.concat([header, indexed, keys, ...about]);
+}
+
+export function makeUpSteam(folder, more = 0) {
+  const put = (path, content) => {
+    mkdirSync(dirname(join(folder, path)), { recursive: true });
+    writeFileSync(join(folder, path), typeof content === "string" || Buffer.isBuffer(content) ? content : JSON.stringify(content));
+  };
+  const listed = [...LISTED, ...Array.from({ length: more }, (_, n) => ({ app: 9100000 + n, name: `Made-up game ${n + 1}` }))];
+  const id = ({ app }) => `steam-${app}`;
+
+  put("portable.marker", "");
+  put("data/library.json", {
+    schema: 1,
+    games: Object.fromEntries(listed.map((g) => [id(g), {
+      game: { id: id(g), name: g.name, install_dir: join(resolve(folder), "games", g.name), source: "steam", store_id: String(g.app), publisher: null },
+      matrix: { features: {} },
+      present: true,
+    }])),
+  });
+
+  // SUL has counted for half a year; Steam's own totals are a little ahead of what SUL wrote down.
+  const today = Math.floor(Date.now() / 1000 / DAY);
+  const counted = {};
+  const steamSays = [...LISTED, ...PLAYED].map((g, n) => {
+    let total = random(20, 20_000);
+    const days = [[today - 200, total]];
+    for (let back = 190; back > 1; back -= random(3, 21)) days.push([today - back, (total += random(5, 300))]);
+    counted[id(g)] = days;
+    return `"${g.app}" { "LastPlayed" "${days.at(-1)[0] * DAY + 64_800}" "Playtime" "${total + (n === 1 ? 30 : 0)}" "Playtime2wks" "${n < 6 ? random(1, 600) : 0}" }`;
+  });
+  put("data/play-time.json", { last: ACCOUNT, accounts: { [ACCOUNT]: { since: today - 190, looked: today - 1, games: counted } } });
+  put("Steam/config/loginusers.vdf", `"users" { "${76561197960265728n + BigInt(ACCOUNT)}" { "PersonaName" "Someone" "MostRecent" "1" "timestamp" "1" } }`);
+  put(`Steam/userdata/${ACCOUNT}/config/localconfig.vdf`, `"UserLocalConfigStore" { "Software" { "Valve" { "Steam" { "apps" { ${steamSays.join("\n")} } } } } }`);
+
+  const lists = Map.groupBy([...LISTED, ...PLAYED], ({ app }) => listOf(app));
+  for (const [number, apps] of lists) put(`Steam/appcache/appinfo/appinfo_${number.toString(16).padStart(2, "0")}.vdf`, steamList(number, apps));
+
+  const shapes = {
+    upright: ["library_600x900.jpg", 300, 450],
+    "upright, one folder deeper": [`${"ab".repeat(20)}/library_capsule.jpg`, 300, 450],
+    wide: ["header.jpg", 460, 215],
+  };
+  const colours = [[[20, 24, 60], [230, 170, 20]], [[5, 5, 10], [230, 90, 10]], [[180, 30, 40], [250, 200, 120]]];
+  for (const [n, g] of LISTED.filter((g) => g.picture).entries()) {
+    const [file, width, height] = shapes[g.picture];
+    put(`Steam/appcache/librarycache/${g.app}/${file}`, picture(width, height, ...colours[n]));
+  }
+  put("own-picture.png", picture(600, 900, [120, 10, 160], [40, 220, 220]));
+}
+
+if (process.argv[1] && import.meta.filename === resolve(process.argv[1])) {
+  const [folder, more = "0"] = process.argv.slice(2);
+  if (!folder) throw new Error("say which folder, for example: node tools/made-up-steam.mjs try-out");
+  makeUpSteam(folder, Number(more));
+  console.log(`made up: ${resolve(folder)}`);
+}

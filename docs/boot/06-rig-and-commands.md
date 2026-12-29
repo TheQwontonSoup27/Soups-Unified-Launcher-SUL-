@@ -27,7 +27,7 @@
 - In UI tests, always `await` clicks.
 - Tauri capabilities are least-privilege. Adding any plugin or permission is the owner's decision.
 
-**The cloud container** can build and test everything, `sul-tauri` and the UI included, and show the window (`tools/cloud-window.sh`, since 2026-12-29). It cannot run `cfg(windows)` code: only the rig and CI can. It can check that of two crates: `rustup target add x86_64-pc-windows-msvc`, then `cargo clippy --target x86_64-pc-windows-msvc -p sul-core -p sul-launcher --all-targets --locked`. Nothing has been run with a real game.
+**The cloud container** can build and test everything, `sul-tauri` and the UI included, and show the window (`MADE_UP=1 tools/cloud-window.sh`: made-up games). It cannot run `cfg(windows)` code: only the rig and CI can (CI's "Speed" writes pictures of the window into its log). It can lint it: `rustup target add x86_64-pc-windows-msvc`, then `CARGO_FEATURE_PURE=1 cargo clippy --target x86_64-pc-windows-msvc --workspace --all-targets --locked`.
 
 Full text: `CLAUDE.md` ("Verification Commands"); `HANDOFF.md` sections 4 and 5; `docs/SETUP-WINDOWS.md`.
 Next card: 07.

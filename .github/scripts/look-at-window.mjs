@@ -1,0 +1,107 @@
+// Looks into SUL's open window on GitHub's Windows machine, through the debugging port of its page engine. Started by
+// look-at-window.ps1, with the made-up Steam of tools/made-up-steam.mjs.
+//
+//     node .github/scripts/look-at-window.mjs PORT
+//
+// It checks that the made-up games, hours and pictures arrive on the page. It measures how long SUL's Rust side takes to answer the
+// page, over Tauri's own channel and, for comparison, as text, which Tauri falls back to when it cannot use the channel. And it
+// writes pictures of the window into the log as text: each line "PICTURE name part" holds the next part of a JPEG.
+const port = process.argv[2];
+
+async function pageOfSul() {
+  for (let i = 0; i < 120; i++) {
+    const pages = await fetch(`http://127.0.0.1:${port}/json/list`).then((r) => r.json()).catch(() => []);
+    const page = pages.find((p) => p.type === "page" && p.url.includes("tauri.localhost"));
+    if (page) return page.webSocketDebuggerUrl;
+    await sleep(500);
+  }
+  throw new Error("SUL's page did not appear on the debugging port");
+}
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+
+const socket = new WebSocket(await pageOfSul());
+await new Promise((open, fail) => ((socket.onopen = open), (socket.onerror = () => fail(new Error("no connection to the page")))));
+const answers = new Map();
+socket.onmessage = ({ data }) => {
+  const { id, result, error } = JSON.parse(data);
+  answers.get(id)?.(error ? Promise.reject(new Error(error.message)) : result);
+  answers.delete(id);
+};
+let asked = 0;
+const send = (method, params = {}) => new Promise((done) => (answers.set(++asked, done), socket.send(JSON.stringify({ id: asked, method, params }))));
+
+/** Runs `work` in SUL's page and gives its result. */
+async function inPage(work, ...args) {
+  const expression = `(${work})(...${JSON.stringify(args)})`;
+  const { result, exceptionDetails } = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
+  if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
+  return result.value;
+}
+async function until(what, work, ...args) {
+  for (let i = 0; i < 60; i++) {
+    const found = await inPage(work, ...args);
+    if (found) return found;
+    await sleep(500);
+  }
+  throw new Error(`waited 30 seconds in vain: ${what}`);
+}
+async function picture(name) {
+  const { data } = await send("Page.captureScreenshot", { format: "jpeg", quality: 70 });
+  for (const part of data.match(/.{1,4000}/g)) console.log(`PICTURE ${name} ${part}`);
+}
+const press = (words) => until(`a button "${words}"`, (words) => {
+  const button = [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === words);
+  button?.click();
+  return !!button;
+}, words);
+
+// 1. The library with its pictures.
+await until("the made-up games on the page", () => document.querySelectorAll(".game-card").length >= 4);
+await sleep(3000); // past the opening picture
+await picture("library-top.jpg");
+await inPage(() => document.querySelector(".game-card").scrollIntoView());
+const drawn = await until("three pictures on the cards", () => {
+  const sizes = [...document.querySelectorAll(".cover img")].filter((i) => i.complete).map((i) => `${i.naturalWidth}x${i.naturalHeight}`);
+  return sizes.length >= 3 && sizes;
+});
+await picture("library-cards.jpg");
+
+// 2. The hours.
+await press("General Playtime Tracker");
+const hours = await until("the table with the hours", () => {
+  const rows = document.querySelectorAll(".content table tbody tr").length;
+  return rows > 0 && `${rows} games with hours`;
+});
+await sleep(500);
+await picture("hours.jpg");
+
+// 3. How long an answer takes.
+const asks = [["app_info", {}, 200], ["list_games", {}, 60], ["hours_view", { utcOffsetMinutes: 0 }, 30], ["game_cover", { gameId: "steam-9000001" }, 60]];
+const time = () => inPage(async (asks) => {
+  const lines = [];
+  for (const [name, args, times] of asks) {
+    const took = [];
+    let answer;
+    for (let i = 0; i < times; i++) {
+      const start = performance.now();
+      answer = await window.__TAURI_INTERNALS__.invoke(name, args);
+      took.push(performance.now() - start);
+    }
+    took.sort((a, b) => a - b);
+    const kind = answer instanceof ArrayBuffer ? `a file of ${answer.byteLength} bytes` : `${JSON.stringify(answer).length} characters`;
+    lines.push({ name, kind, middle: took[times >> 1], slow: took[Math.floor(times * 0.95)] });
+  }
+  return lines;
+}, asks);
+const channel = await time();
+await inPage(async () => {
+  window.fetch = () => Promise.reject(new TypeError("shut, to compare"));
+  await window.__TAURI_INTERNALS__.invoke("app_info", {});
+});
+const asText = await time();
+
+const ms = (n) => n.toFixed(2);
+const table = channel.map((c, i) => `${c.name}: ${ms(c.middle)} ms (slowest ones ${ms(c.slow)}), ${c.kind}; as text ${ms(asText[i].middle)} ms (${ms(asText[i].slow)}), ${asText[i].kind}`);
+console.log(`::notice title=SUL's window with made-up games::Pictures drawn: ${drawn.join(", ")}. ${hours}.%0AOne question to the Rust side and its answer, in the middle:%0A${table.join("%0A")}`);
+socket.close();
+if (!channel.at(-1).kind.startsWith("a file")) throw new Error("a picture did not arrive as a file: the page cannot use Tauri's channel");

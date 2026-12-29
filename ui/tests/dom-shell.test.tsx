@@ -121,6 +121,14 @@ describe("navigation", () => {
     unmount();
   });
 
+  test("a page opens at its top, however far down the page before it was read", async () => {
+    const { host, unmount } = await mount(<App splashMs={0} />);
+    one(host, ".content").scrollTop = 700;
+    await click(nav(host, "General Playtime Tracker"));
+    assert.equal(one(host, ".content").scrollTop, 0);
+    unmount();
+  });
+
   test("the placeholder pages say so", async () => {
     const { host, unmount } = await mount(<App splashMs={0} />);
     await click(nav(host, "Emulation"));

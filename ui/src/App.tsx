@@ -64,7 +64,8 @@ function Shell({ splashMs }: { splashMs: number }) {
       <div className="shell" inert={splash}>
         <TitleBar />
         <Sidebar active={view} onSelect={setView} query={query} onSearch={search} />
-        <main className="content">
+        {/* A new `main` for each page: it opens at its top, not as far down as the page before it. */}
+        <main className="content" key={view}>
           {renderView(view, query, hours, covers)}
           <footer className="status">
             {info

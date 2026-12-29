@@ -1,12 +1,15 @@
 name: Speed
-# Slower measurements that are not needed on every push: whether the window flashes white at the start, what it costs, how fast
-# files are copied and what warming a game up saves. They inform and never judge SUL. Started by hand (Actions, Speed, Run workflow), or by a push that changes the measuring tools themselves.
+# Slower measurements that are not needed on every push: what the window looks like with made-up games and how long an answer from
+# the Rust side takes, whether the window flashes white at the start, what it costs, how fast files are copied and what warming a
+# game up saves. They inform and never judge SUL, except that made-up games and pictures have to arrive on the page. Started by hand (Actions, Speed, Run workflow), or by a push that changes the measuring tools themselves.
 on:
   workflow_dispatch:
   push:
     branches: [main]
     paths:
       - .github/workflows/speed.yml
+      - .github/scripts/look-at-window.*
+      - tools/made-up-steam.mjs
       - .github/scripts/first-frames.ps1
       - .github/scripts/window-cost.ps1
       - src-tauri/examples/window_cost.rs
@@ -41,11 +44,17 @@ jobs:
         shell: pwsh
         timeout-minutes: 5
         run: ./.github/scripts/open-window.ps1 -Exe target\try\sul-tauri.exe
+      - name: look into the window
+        shell: pwsh
+        timeout-minutes: 5
+        run: ./.github/scripts/look-at-window.ps1 -Exe target\try\sul-tauri.exe
       - name: the first moment of the window
+        if: ${{ !cancelled() }}
         shell: pwsh
         timeout-minutes: 4
         run: ./.github/scripts/first-frames.ps1 -Exe target\try\sul-tauri.exe
       - name: what the window costs
+        if: ${{ !cancelled() }}
         shell: pwsh
         timeout-minutes: 6
         run: ./.github/scripts/window-cost.ps1 -Exe target\try\examples\window_cost.exe
