@@ -1,12 +1,13 @@
 name: Speed
-# Slower measurements that are not needed on every push: what SUL's window costs, how fast files are copied and what warming a
-# game up saves. They inform and never judge SUL. Started by hand (Actions, Speed, Run workflow), or by a push that changes the measuring tools themselves.
+# Slower measurements that are not needed on every push: whether the window flashes white at the start, what it costs, how fast
+# files are copied and what warming a game up saves. They inform and never judge SUL. Started by hand (Actions, Speed, Run workflow), or by a push that changes the measuring tools themselves.
 on:
   workflow_dispatch:
   push:
     branches: [main]
     paths:
       - .github/workflows/speed.yml
+      - .github/scripts/first-frames.ps1
       - .github/scripts/window-cost.ps1
       - src-tauri/examples/window_cost.rs
       - crates/sul-core/examples/copy_speed.rs
@@ -39,6 +40,10 @@ jobs:
         shell: pwsh
         timeout-minutes: 5
         run: ./.github/scripts/open-window.ps1 -Exe target\try\sul-tauri.exe
+      - name: the first moment of the window
+        shell: pwsh
+        timeout-minutes: 4
+        run: ./.github/scripts/first-frames.ps1 -Exe target\try\sul-tauri.exe
       - name: what the window costs
         shell: pwsh
         timeout-minutes: 6
