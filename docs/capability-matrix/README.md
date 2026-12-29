@@ -9,6 +9,8 @@ Note, 2026-11-21: the crate `sul-core` that the rows below name was split into f
 
 Note, 2026-11-23: the last part of that note is out of date. `manifest` and the trust checks have left `sul-core` too (decision 0011, D-154): manifests, integrity checks, the act-without-asking rule (`trust::policy`) and webhook-address checking are in `sul-trust`; the quarantine is in `sul-quarantine` (still not encrypted); package scanning is in `sul-mod`. Rows that name `sul-core` for those keep the crate name that was true on their test date; no evidence date changed.
 
+Note, 2026-12-29 (D-202): where a row says "designed only" and names a task card from T-001 to T-036, the rules on that card now exist as tested code in SUL's crates. Nothing in the app uses them yet, so every status stays as it is. The app's window was opened for the first time that day (in Claude's Linux workspace; the Windows check runs on every push).
+
 Reset on 2026-10-26: the earlier rows cited a GitHub Actions run on the code that Step 1.5 replaced, so that evidence no longer applies.
 Evidence below is the Linux-container runs of 2026-10-26 plus GitHub Actions run 40276520399 (commit 04c968f, windows-latest: fmt,
 clippy, `cargo test -p sul-core`, UI typecheck/tests/build, Tauri wrapper clippy/tests all passed; per-test output not read).

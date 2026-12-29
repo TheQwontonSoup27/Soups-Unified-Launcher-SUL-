@@ -1,6 +1,6 @@
 # Card 05: open items, and what to do next
 
-**Nothing is queued.** Do not start work on your own. Ask the owner which option below to take up, one question at a time. The only thing to do without asking is the check at the bottom.
+**The queue is `docs/BUILD-ORDER.md` (D-202): take its first unfinished step.** The options below are outside it and wait for the owner.
 
 **Open questions for the owner.**
 1. How should Soup Code versions be tested before the own compiler exists? Either they are written now and compared only once a compiler exists, or a small first compiler is built early so they can be benchmarked sooner.
@@ -11,10 +11,7 @@
 6. Is the new local Flint also the starting point for the own coding AI, or only the model that continues this project? (The owner said it takes over; he did not say more.)
 7. Repository licence: still none (all rights reserved). He decides when there is a complete working application.
 8. Older open items are in `docs/session-log/05-known-gaps-p1.md` onward and `06-proposals-p1.md`. Read them only if the owner asks.
-9. Do the two local coders work one at a time (my default, D-186) or can both run at once?
-10. May the local coders push to `main` themselves (my default: only if the harness allows it; until the tiers are enforced each push asks you), or do they only commit and you push?
-11. Which tasks go to Flint 1.1 and which to Inkling 2 Mini? (My default: you choose on each task card.)
-12. Which exact builds will you use (file name, quantization, SHA-256)? I recorded the names as you wrote them (card 11b).
+9 to 12 (how the local coders share work, push, split tasks and which builds they are): paused with them (D-202; the text is in this file's history).
 13. Clipping (D-188, D-192): all answered; default keys are my proposal. Overlay, voice, Steam, Discord and background tools (D-190 to D-198) need his PC or GitHub account (notes 0032 to 0039, open lists). Next to hash out: other incomplete features.
 
 **Options on the table.**
@@ -28,7 +25,7 @@
 1. `git status --short` and `git log --oneline -3`. The tree should be clean.
 2. The latest Windows CI result for the branch: `gh run list -R TheQwontonSoup27/soups-unified-launcher-sul- --branch main --limit 3` (works without a login because the repository is public). The latest green run is `2345a33`, all five jobs.
 3. On the owner's rig, run `cargo xtask config-check`. It should end with "config-check: OK". This proves the harness can run commands there.
-4. Report the result to the owner in plain words and ask which option he wants.
+4. Go on with the build order.
 
 Full text: `docs/SESSION_STATE.md` (the update at the top); `docs/decisions/0030-...` section 7 (open points).
 Next card: 06.

@@ -9,7 +9,7 @@ You are taking over SUL (Soup's Unified Launcher). The window is about 32,000 to
 4. **Do not guess.** If the cards do not say, ask the owner, one short question at a time.
 5. **Say what was tested and what was not.** Never report a result that did not happen.
 6. **Until the harness enforces the agent tiers** (card 07), every write, delete, push and network call is "stop and ask".
-7. **Do nothing unasked.** Nothing is queued (card 05).
+7. **The queue is `docs/BUILD-ORDER.md`** (D-202). Do nothing outside it unasked.
 
 ## Budget (a guess: characters divided by 3.5 is tokens; measure with your real tokenizer)
 Notes 1,000 tokens; the baton and the log front page 2,000 (read once, then notes); one card up to 1,200 (4,000 characters); one file window up to 1,000 (3,500); command output up to 1,000 (3,000). That leaves about 8,000 for thinking and answering. If it does not fit, tell the owner: the caps can be lowered.
@@ -28,7 +28,7 @@ First `docs/handoff/BATON.md` (2,000 characters or less), then the log front pag
 | [07](07-agents-and-harness-rules.md) | Agent tiers, scope lock, protecting the text read | 3,500 |
 | [08](08-how-to-read-big-files.md) | Reading big files in small windows | 3,791 |
 | [09](09-repo-map.md) | Every important file with its size | 3,035 |
-| [10a](10a-recent-decisions.md) | D-160 to D-201 with line numbers | 3,998 |
+| [10a](10a-recent-decisions.md) | D-160 to D-202 with line numbers | 3,998 |
 | [10b](10b-decision-notes.md) | Decision notes 0020 to 0041 | 3,300 |
 | [11](11-the-local-model.md) | Flint 1.0 research, fit on the rig | 3,867 |
 | [11b](11b-the-two-coders.md) | Flint 1.1 and Inkling 2 Mini facts | 2,392 |

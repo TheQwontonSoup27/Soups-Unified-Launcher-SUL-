@@ -27,7 +27,7 @@
 - In UI tests, always `await` clicks.
 - Tauri capabilities are least-privilege. Adding any plugin or permission is the owner's decision.
 
-**What the cloud container could not do** (so these are checks only the rig and CI can do): compile or lint `cfg(windows)` code, build `sul-tauri`, run the UI checks, open the app in a window. Nothing has ever been run in a real Tauri window with a real game.
+**The cloud container** can build and test everything, `sul-tauri` and the UI included, and show the window (`tools/cloud-window.sh`, since 2026-12-29). It cannot compile or run `cfg(windows)` code: only the rig and CI can. Nothing has been run with a real game.
 
 Full text: `CLAUDE.md` ("Verification Commands"); `HANDOFF.md` sections 4 and 5; `docs/SETUP-WINDOWS.md`.
 Next card: 07.

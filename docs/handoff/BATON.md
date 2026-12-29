@@ -2,9 +2,10 @@
 
 Overwrite this file at every stop (card 13a). Keep it under 2,000 characters.
 
-- **Holder:** released (session 0006, Claude, 2026-12-29).
-- **Last session:** 0006: Helium joins, with its skills and handoff in the shared repository (D-200); repository rechecked (D-201). 0005 and 0004: one shared link list (D-199); search it with its `tools/find.py`. 0003: designs D-188 to D-198, `crates/sul-clip`, cards T-001 to T-036.
-- **State:** `main` is the only branch. Code: `sul-clip` only. Last full local run (0006): 1,348 passed, 0 failed (without `sul-tauri`). Windows CI: all five jobs green for 32f4674 (run 52458641357).
-- **Next:** (1) Look in the shared repository's `helium/returned/` for a packet. (2) Ask the owner which incomplete feature to hash out next (matrix "Not investigated": Helldivers 2 mods, builds, game adapters; open items: notes 0037 to 0041). (3) Needs his PC or GitHub account: overlay, voice, Steam and Discord checks; release key; model speeds; the private save repository; the lutcore measurement (0038 B-2); his OK for the kimi-k3-in-c tests (0039 K-2). (4) Cards T-001 to T-036 wait under "Next" (T-010 is replaced by T-023); only the owner moves one to Now.
-- **Unverified:** the harness does not yet enforce the agent tiers (card 07). Assumed where the owner skipped: editor scope and storage order (note 0031 section 3). Helldivers 2 uses Easy Anti-Cheat; whether it is kernel-level was not confirmed.
-- **Gotchas:** to run the link check, clone the shared repository beside this one. A shallow clone needs `git fetch --unshallow origin` before a push (card 06). If `doc_caps` fails, its message says what to do. Edit `SUL-ARCHITECTURE.md` only in place (the chapter index uses line numbers). Fetch before numbering a decision: another session may have used the number.
+- **Holder:** released (session 0007, Claude, 2026-12-29).
+- **Last session:** 0007: Claude programs SUL alone (D-202). Build order written; cards T-001 to T-036 built as tested rules (eight new crates); SUL's window opened for the first time; a Windows check opens it on every push.
+- **State:** `main` is the only branch. Last full local run: 1,743 passed, 0 failed (app shell included); UI 601. Windows CI: read the result of the 2026-12-29 push (session 0007).
+- **Next:** `docs/BUILD-ORDER.md`. (1) Ask the owner how `tools/run-sul.ps1` went on his PC and fix what he found. (2) Step 2, his hours: read Steam's own files (`localconfig.vdf`) with `sul-stats`, keep a daily count, build the Playtime page. Ask him for one real file first, or read it through the linked computer with his yes: its shape was never checked against a real one.
+- **Waits for the owner:** the Claude Project (`docs/CLAUDE-PROJECT.md`); the Helldivers 2 design talk (step 4); release key; the private save repository.
+- **Unverified:** everything on his PC. Helldivers 2 uses Easy Anti-Cheat; whether it is kernel-level was not confirmed.
+- **Gotchas:** to see the window in the cloud, install the packages named in `tools/cloud-window.sh`. For the link check, clone the shared repository beside this one. If `doc_caps` fails, its message says what to do. Edit `SUL-ARCHITECTURE.md` only in place. Fetch before numbering a decision.
