@@ -38,6 +38,7 @@ const SCANNED_CRATES: &[&str] = &[
     "sul-core",
     "sul-trust",
     "sul-quarantine",
+    "sul-stats",
     "sul-launcher",
     "sul-builds",
     "sul-mod",
@@ -266,6 +267,7 @@ fn the_scan_covers_the_source_it_is_meant_to() {
         "crates/sul-core/src/logging.rs",
         // One file from each of the other crates the old `sul-core` was split into.
         "crates/sul-trust/src/webhook.rs",
+        "crates/sul-stats/src/book.rs",
         "crates/sul-launcher/src/steam.rs",
         "crates/sul-builds/src/process.rs",
         "crates/sul-mod/src/mods/deploy.rs",

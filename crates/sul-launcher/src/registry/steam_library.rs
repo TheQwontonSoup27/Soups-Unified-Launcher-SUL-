@@ -57,7 +57,7 @@ fn steam_roots<R: RegistryAccess + ?Sized>(registry: &R) -> Result<Vec<PathBuf>>
 
 /// The Steam install folders to start from: the ones the registry names, or, when none of
 /// those exists (a missing or stale registry entry), the standard install locations.
-fn start_folders<R, F>(registry: &R, fs: &F) -> Result<Vec<PathBuf>>
+pub(super) fn start_folders<R, F>(registry: &R, fs: &F) -> Result<Vec<PathBuf>>
 where
     R: RegistryAccess + ?Sized,
     F: FileSystem + ?Sized,

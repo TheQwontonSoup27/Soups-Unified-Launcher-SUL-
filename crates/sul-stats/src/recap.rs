@@ -3,11 +3,11 @@
 
 use std::collections::BTreeMap;
 
-/// One game's total playtime as it stood on one day.
+/// One game's total playtime as it stood on one day. `G` is what names the game: a Steam number or SUL's own id.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Snapshot {
+pub struct Snapshot<G> {
     pub day: u32,
-    pub appid: u32,
+    pub game: G,
     pub minutes_total: u32,
 }
 
@@ -42,14 +42,18 @@ pub fn days_from_civil(year: u32, month: u32, day: u32) -> Option<u32> {
 /// Minutes played per game from `from_day` to `to_day`, both included. The starting total is the latest one taken
 /// before `from_day`; a game first seen inside the span counts from its first snapshot, so its earlier play is not
 /// known and not counted. A total that went down counts as no play.
-pub fn played_in(snaps: &[Snapshot], from_day: u32, to_day: u32) -> BTreeMap<u32, u32> {
-    let mut by_app: BTreeMap<u32, BTreeMap<u32, u32>> = BTreeMap::new();
+pub fn played_in<G: Copy + Ord>(
+    snaps: &[Snapshot<G>],
+    from_day: u32,
+    to_day: u32,
+) -> BTreeMap<G, u32> {
+    let mut by_game: BTreeMap<G, BTreeMap<u32, u32>> = BTreeMap::new();
     for s in snaps {
-        let e = by_app.entry(s.appid).or_default().entry(s.day).or_insert(0);
+        let e = by_game.entry(s.game).or_default().entry(s.day).or_insert(0);
         *e = (*e).max(s.minutes_total);
     }
     let mut out = BTreeMap::new();
-    for (appid, days) in &by_app {
+    for (game, days) in &by_game {
         let end = days.range(..=to_day).next_back().map(|(_, m)| *m);
         let start = days
             .range(..from_day)
@@ -59,7 +63,7 @@ pub fn played_in(snaps: &[Snapshot], from_day: u32, to_day: u32) -> BTreeMap<u32
         if let (Some(end), Some(start)) = (end, start) {
             let gained = end.saturating_sub(start);
             if gained > 0 {
-                out.insert(*appid, gained);
+                out.insert(*game, gained);
             }
         }
     }
@@ -67,7 +71,7 @@ pub fn played_in(snaps: &[Snapshot], from_day: u32, to_day: u32) -> BTreeMap<u32
 }
 
 /// Minutes played in each month of `year`, all games together (index 0 is January).
-pub fn by_month(snaps: &[Snapshot], year: u32) -> [u32; 12] {
+pub fn by_month<G: Copy + Ord>(snaps: &[Snapshot<G>], year: u32) -> [u32; 12] {
     let mut out = [0u32; 12];
     for (i, slot) in out.iter_mut().enumerate() {
         let m = i as u32 + 1;
@@ -81,7 +85,9 @@ pub fn by_month(snaps: &[Snapshot], year: u32) -> [u32; 12] {
         ) else {
             continue;
         };
-        *slot = played_in(snaps, from, next - 1).values().sum();
+        *slot = played_in(snaps, from, next - 1)
+            .into_values()
+            .fold(0, u32::saturating_add);
     }
     out
 }
@@ -90,10 +96,10 @@ pub fn by_month(snaps: &[Snapshot], year: u32) -> [u32; 12] {
 mod tests {
     use super::*;
 
-    fn s(day: u32, appid: u32, minutes_total: u32) -> Snapshot {
+    fn s(day: u32, game: u32, minutes_total: u32) -> Snapshot<u32> {
         Snapshot {
             day,
-            appid,
+            game,
             minutes_total,
         }
     }
@@ -138,7 +144,7 @@ mod tests {
         ] {
             assert_eq!(days_from_civil(y, m, d), None, "{y}-{m}-{d}");
         }
-        assert_eq!(by_month(&[], u32::MAX), [0; 12]);
+        assert_eq!(by_month::<u32>(&[], u32::MAX), [0; 12]);
     }
 
     #[test]
@@ -217,7 +223,7 @@ mod tests {
 
     #[test]
     fn a_year_with_no_snapshots_is_all_zero() {
-        assert_eq!(by_month(&[], 2026), [0; 12]);
+        assert_eq!(by_month::<u32>(&[], 2026), [0; 12]);
         assert_eq!(by_month(&[s(5, 1, 5)], 2026), [0; 12]);
     }
 }

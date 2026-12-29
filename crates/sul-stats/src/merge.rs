@@ -3,11 +3,13 @@
 use crate::steam::Owned;
 use std::collections::BTreeMap;
 
-/// What Steam's own files on the PC held for one installed game. Either number may be missing.
+/// What Steam's own files on the PC held for one game. Any of the numbers may be missing.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LocalGame {
     pub appid: u32,
     pub minutes_total: Option<u32>,
+    /// Play in the two weeks before Steam last wrote the file.
+    pub minutes_2w: Option<u32>,
     pub last_played: Option<u64>,
 }
 
@@ -29,7 +31,7 @@ pub struct Numbers {
 
 /// One row per game in either list, sorted by app id. Playtime only ever grows, and the files can be ahead of the web
 /// service (a game played a minute ago), so the larger total wins; the later last-played time wins; the two-week figure
-/// comes from the web service only.
+/// comes from the web service where it has the game, because a file keeps an old one until Steam writes it again.
 pub fn merge(local: &[LocalGame], web: &[Owned]) -> Vec<Numbers> {
     let mut rows: BTreeMap<u32, Numbers> = BTreeMap::new();
     for l in local {
@@ -38,7 +40,7 @@ pub fn merge(local: &[LocalGame], web: &[Owned]) -> Vec<Numbers> {
             Numbers {
                 appid: l.appid,
                 minutes_total: l.minutes_total.unwrap_or(0),
-                minutes_2w: 0,
+                minutes_2w: l.minutes_2w.unwrap_or(0),
                 last_played: l.last_played,
                 source: Source::Local,
             },
@@ -87,8 +89,19 @@ mod tests {
         LocalGame {
             appid,
             minutes_total: total,
+            minutes_2w: None,
             last_played: last,
         }
+    }
+
+    #[test]
+    fn the_files_two_weeks_count_only_where_the_web_service_says_nothing() {
+        let with = |appid| LocalGame {
+            minutes_2w: Some(30),
+            ..local(appid, Some(100), None)
+        };
+        let m = merge(&[with(1), with(2)], &[web(1, 100, 4, None)]);
+        assert_eq!((m[0].minutes_2w, m[1].minutes_2w), (4, 30));
     }
 
     #[test]

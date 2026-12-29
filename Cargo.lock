@@ -3873,6 +3873,7 @@ dependencies = [
  "serde_json",
  "steamworks",
  "sul-core",
+ "sul-stats",
  "tempfile",
  "tracing",
  "tracing-subscriber",
@@ -3968,6 +3969,7 @@ dependencies = [
 name = "sul-stats"
 version = "0.1.0"
 dependencies = [
+ "serde",
  "serde_json",
  "thiserror 2.0.21",
 ]
@@ -3983,6 +3985,7 @@ dependencies = [
  "sul-core",
  "sul-launcher",
  "sul-mod",
+ "sul-stats",
  "sul-trust",
  "tauri",
  "tauri-build",

@@ -176,8 +176,8 @@ pub(crate) fn unix_now() -> u64 {
         .map_or(0, |d| d.as_secs())
 }
 
-/// Move an unreadable library file out of the way, keeping its bytes.
-fn quarantine(path: &Path) -> Result<PathBuf> {
+/// Move an unreadable file of SUL's own out of the way, keeping its bytes.
+pub(crate) fn quarantine(path: &Path) -> Result<PathBuf> {
     let mut aside = path.as_os_str().to_owned();
     aside.push(format!(".corrupt-{}", unix_now()));
     let aside = PathBuf::from(aside);

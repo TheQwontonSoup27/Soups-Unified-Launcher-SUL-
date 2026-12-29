@@ -21,6 +21,7 @@ mod drives;
 mod gog;
 pub mod paths;
 mod search;
+mod steam_hours;
 mod steam_library;
 mod title;
 mod uninstall;
@@ -33,6 +34,7 @@ use serde::{Deserialize, Serialize};
 
 pub use access::{Hive, KeyPath, RawKey, RegValue, RegistryAccess, View};
 pub use drives::{DriveLister, StaticDrives};
+pub use steam_hours::{NoHours, SteamHours, system_hours};
 
 #[cfg(windows)]
 pub use access::WindowsRegistry;

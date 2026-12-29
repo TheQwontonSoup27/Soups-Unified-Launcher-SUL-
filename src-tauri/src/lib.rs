@@ -139,6 +139,8 @@ fn handlers<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Sen
         commands::warm_view,
         commands::warm_start,
         commands::warm_stop,
+        commands::hours_view,
+        commands::hours_forget,
         commands::folders_view,
         commands::folders_add,
         commands::folders_remove,

@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
-use sul_launcher::registry::{GameScanner, GameSource, InstalledGame};
+use sul_launcher::registry::{GameScanner, GameSource, InstalledGame, NoHours, SteamHours};
 use sul_launcher::service::LibraryService;
 use sul_launcher::steam::{ClientProbe, SteamManager, UrlOpener};
 use tauri::ipc::{CallbackFn, InvokeBody};
@@ -22,6 +22,7 @@ use sul_builds::adapters::{AdapterRegistry, GameAdapter, LaunchPlan, ModLayout, 
 use sul_builds::process::{Child, ExitInfo, ProcessLauncher, ProcessSpec};
 use sul_builds::roots::DiskSpace;
 use sul_launcher::capability::CapabilityEntry;
+use sul_stats::LocalGame;
 
 use crate::{DiscordState, commands::AppState, handlers};
 
@@ -155,13 +156,14 @@ fn shell_with(
     let opened = Opened::default();
     let launched = Launched::default();
     let steam = SteamManager::with_parts(Box::new(SteamClosed), Box::new(opened.clone()));
-    let (app, webview) = window(AppState::with_parts_and_launcher(
+    let state = AppState::with_parts_and_launcher(
         &file,
         steam,
         Box::new(Plenty),
         adapters,
         Box::new(launched.clone()),
-    ));
+    );
+    let (app, webview) = window(state.with_hours_of(steam_counted));
     Shell {
         webview,
         opened,
@@ -169,6 +171,21 @@ fn shell_with(
         _app: app,
         _dir: dir,
     }
+}
+
+/// What Steam counted, so that no test reads the Steam of the PC it runs on.
+fn steam_counted() -> Result<SteamHours, NoHours> {
+    let game = |appid, minutes, two_weeks| LocalGame {
+        appid,
+        minutes_total: Some(minutes),
+        minutes_2w: two_weeks,
+        last_played: Some(1_760_000_000), // 9 October 2025, 08:53 UTC
+    };
+    Ok(SteamHours {
+        account: 1001,
+        name: Some("One".into()),
+        games: vec![game(480, 30, None), game(553_850, 6000, Some(120))],
+    })
 }
 
 /// The app with the real command list and a window that asks `state`.
@@ -254,6 +271,8 @@ fn every_command_the_page_knows_is_reachable() {
         ("warm_view", json!({})),
         ("warm_start", json!({ "gameIds": ["x"] })),
         ("warm_stop", json!({})),
+        ("hours_view", json!({ "utcOffsetMinutes": 0 })),
+        ("hours_forget", json!({})),
         ("folders_view", json!({})),
         (
             "folders_add",
@@ -898,6 +917,44 @@ fn the_page_can_warm_up_games_and_stop() {
     assert_eq!(view.unwrap()["games"][0]["game_id"], "gog-1");
     let view = shell.call("warm_stop", json!({}));
     assert_eq!(view.unwrap()["games"][0]["game_id"], "gog-1");
+}
+
+/// What is counted is tested where that is written (`sul_launcher::hours`). Here: that the page gets it, in the shape it reads.
+#[test]
+fn the_page_gets_the_hours_and_can_delete_them() {
+    let shell = shell(steam_and_gog());
+    let at = |offset| shell.call("hours_view", json!({ "utcOffsetMinutes": offset }));
+    let view = at(0).unwrap();
+    assert_eq!(
+        keys(&view),
+        ["account", "games", "left_out", "months", "problem", "since"]
+    );
+    assert_eq!(
+        (&view["problem"], &view["account"]),
+        (&json!(null), &json!("One"))
+    );
+    assert_eq!(view["months"].as_array().unwrap().len(), 12);
+    assert_eq!(keys(&view["months"][11]), ["minutes", "month", "year"]);
+    assert_eq!(
+        view["games"],
+        json!([
+            {
+                "id": "steam-553850", "name": "Helldivers 2", "minutes": 6000, "two_weeks": 120,
+                "this_month": 0, "this_year": 0, "last_day": "2025-10-09",
+            },
+            {
+                "id": "steam-480", "name": null, "minutes": 30, "two_weeks": 0,
+                "this_month": 0, "this_year": 0, "last_day": "2025-10-09",
+            },
+        ])
+    );
+    let kept = || std::fs::read_to_string(shell._dir.path().join("play-time.json")).unwrap();
+    assert!(kept().contains("steam-480"));
+    assert_eq!(shell.call("hours_forget", json!({})).unwrap(), json!(null));
+    assert!(!kept().contains("steam-480"));
+
+    // Nine hours further west it was still the evening before.
+    assert_eq!(at(-540).unwrap()["games"][0]["last_day"], "2025-10-08");
 }
 
 #[test]

@@ -16,9 +16,10 @@
 //! | The persisted library: scan results plus each game's ticks                                            | [`library`]    |
 //! | The library as the UI uses it (scan, list, matrix, tick)                                              | [`service`]    |
 //! | Warming a game up: its files are read ahead of time, one game at a time                               | [`warm`]       |
+//! | How long the games were played: Steam's totals, written down day by day                                | [`hours`]      |
 //! | Discord Rich Presence over local IPC (opt-in)                                                         | [`discord`]    |
 //!
-//! Depends on `sul-core` only. The optional `steam` feature turns on the real Steamworks bindings.
+//! Depends on `sul-core`, and on `sul-stats` for the rules of the hours. The optional `steam` feature turns on the real Steamworks bindings.
 //!
 //! Not to be confused with the spec's `sul-compat`, which resolves configuration conflicts (Ch. 1 §5); [`matrix`] is a
 //! per-game table of ticks and is a different thing.
@@ -27,6 +28,7 @@ pub mod capability;
 pub mod discord;
 pub mod folders;
 pub mod fsys;
+pub mod hours;
 pub mod library;
 pub mod matrix;
 pub mod registry;

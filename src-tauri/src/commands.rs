@@ -22,7 +22,8 @@ use sul_builds::process::{ProcessLauncher, StdLauncher};
 use sul_builds::roots::{DiskSpace, RootKind, SystemDiskSpace};
 use sul_core::Error;
 use sul_launcher::fsys::StdFs;
-use sul_launcher::registry::{GameScanner, system_scanner};
+use sul_launcher::hours::{Clock, HoursService, HoursView};
+use sul_launcher::registry::{GameScanner, NoHours, SteamHours, system_hours, system_scanner};
 use sul_launcher::service::{FolderView, GameView, LibraryService, MatrixView, ScanView};
 use sul_launcher::steam::SteamManager;
 use sul_launcher::warm::{WarmView, Warmer, Why, helps};
@@ -35,6 +36,9 @@ use tauri::State;
 /// A part of SUL, or why it could not be opened. It is opened once, by whoever needs it first; everyone else waits for that.
 type Opened<T> = Arc<LazyLock<Result<T, String>, Box<dyn FnOnce() -> Result<T, String> + Send>>>;
 
+/// What Steam counted, or why that is not known.
+type HoursOf = Arc<dyn Fn() -> Result<SteamHours, NoHours> + Send + Sync>;
+
 /// What the commands share, built once at startup. Cloning is cheap and every clone shares the
 /// same library and Steam manager, which is how a command hands it to the blocking thread pool.
 #[derive(Clone)]
@@ -46,6 +50,10 @@ pub struct AppState {
     manager: Opened<ManagerService>,
     steam: SteamManager,
     warmer: Warmer,
+    /// The hours the owner played, kept beside the library file.
+    hours: Opened<HoursService>,
+    /// Asks Steam's files on this PC.
+    hours_of: HoursOf,
 }
 
 impl AppState {
@@ -92,6 +100,7 @@ impl AppState {
             .parent()
             .unwrap_or_else(|| Path::new("."))
             .join(STATE_FOLDER);
+        let hours_file = library_file.with_file_name("play-time.json");
         let library_file = library_file.to_owned();
         let library: Opened<LibraryService> = Arc::new(LazyLock::new(Box::new(move || {
             LibraryService::open(library_file)
@@ -112,6 +121,11 @@ impl AppState {
             manager,
             warmer: Warmer::system(steam.clone()),
             steam,
+            hours: Arc::new(LazyLock::new(Box::new(move || {
+                HoursService::open(hours_file)
+                    .map_err(|e| format!("the saved hours could not be opened: {e}"))
+            }))),
+            hours_of: Arc::new(system_hours),
         };
         let opening = state.clone();
         std::thread::spawn(move || {
@@ -121,6 +135,18 @@ impl AppState {
             tracing::info!("the build manager is open");
         });
         state
+    }
+
+    /// As it was, but Steam's files are not asked: `hours_of` answers for them.
+    #[cfg(test)]
+    pub(crate) fn with_hours_of(
+        self,
+        hours_of: impl Fn() -> Result<SteamHours, NoHours> + Send + Sync + 'static,
+    ) -> Self {
+        Self {
+            hours_of: Arc::new(hours_of),
+            ..self
+        }
     }
 
     fn library(&self) -> Result<&LibraryService, String> {
@@ -216,6 +242,10 @@ impl AppState {
     fn launch(&self, app_id: u32) -> Result<(), String> {
         self.warmer.stop(Why::GameStarted);
         self.steam.launch_steam_game(app_id)
+    }
+
+    fn hours(&self) -> Result<&HoursService, String> {
+        (**self.hours).as_ref().map_err(Clone::clone)
     }
 
     fn warm_up(&self, game_ids: &[String]) -> Result<WarmView, String> {
@@ -328,6 +358,33 @@ pub async fn warm_start(
 pub async fn warm_stop(state: State<'_, AppState>) -> Result<WarmView, String> {
     state.warmer.stop(Why::Asked);
     Ok(state.warmer.view())
+}
+
+// ---------------------------------------------------------------------------------------------
+// The hours the owner played
+// ---------------------------------------------------------------------------------------------
+
+/// How long the games were played. Asking also writes today's totals down, and the months come from those, so the page asks once at
+/// every start. `utc_offset_minutes` is how far the owner's clock is ahead of UTC.
+#[tauri::command]
+pub async fn hours_view(
+    utc_offset_minutes: i32,
+    state: State<'_, AppState>,
+) -> Result<HoursView, String> {
+    let app = state.inner().clone();
+    blocking(move || {
+        let steam = (app.hours_of)();
+        let now = Clock::now(utc_offset_minutes);
+        Ok(app.hours()?.look(steam, &app.games()?, now))
+    })
+    .await
+}
+
+/// Delete everything SUL wrote down about the hours. Steam's own files stay as they are.
+#[tauri::command]
+pub async fn hours_forget(state: State<'_, AppState>) -> Result<(), String> {
+    let app = state.inner().clone();
+    blocking(move || app.hours()?.forget().map_err(|e| e.to_string())).await
 }
 
 // ---------------------------------------------------------------------------------------------
