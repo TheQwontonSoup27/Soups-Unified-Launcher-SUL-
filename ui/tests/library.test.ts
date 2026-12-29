@@ -14,7 +14,7 @@ import {
   type MatrixView,
   type ScanView,
 } from "../src/lib/library";
-import { gogGame, matrixFor, steamGame } from "./fixtures";
+import { adultGame, gogGame, matrixFor, steamGame } from "./fixtures";
 
 class FakeApi implements LibraryApi {
   games: GameView[] = [steamGame, gogGame];
@@ -158,6 +158,9 @@ test("scan summaries and Play reasons read plainly", () => {
   assert.equal(describeScan(view({})), "Found 1 game.");
   assert.equal(describeScan(view({ games: [steamGame, gogGame], added: 1, returned: 1, missing: 3 })), "Found 2 games (1 new, 1 back, 3 no longer found).");
   assert.equal(describeScan(view({ games: [{ ...steamGame, present: false }] })), "Found 0 games.");
+  // Otherwise the owner counts fewer games on the page than the scan said.
+  const adults = [adultGame, { ...adultGame, id: "x" }, { ...adultGame, id: "gone", present: false }];
+  assert.equal(describeScan(view({ games: [steamGame, ...adults], added: 2 })), "Found 3 games (2 new). Marked 18+ and shown only while their button is pressed: 2.");
 
   assert.equal(playBlockedReason(steamGame), null);
   assert.match(playBlockedReason(gogGame)!, /Only Steam games/);

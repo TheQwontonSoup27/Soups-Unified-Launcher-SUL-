@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { TitleBar } from "../src/components/TitleBar";
 import { setPresence } from "../src/discord";
 import { getAppInfo, getInvoker } from "../src/lib/backend";
+import { tauriFoldersApi } from "../src/lib/folders";
 import { tauriLibraryApi } from "../src/lib/library";
 import { tauriWarmApi } from "../src/lib/warm";
 
@@ -73,6 +74,10 @@ describe("commands the UI sends", () => {
     await warm.view();
     await warm.start("g");
     await warm.stop();
+    const folders = tauriFoldersApi()!;
+    await folders.view();
+    await folders.add("E:\\Mine", "Puzzle games", false);
+    await folders.remove("folder-1");
     await getAppInfo();
     await setPresence(true, getInvoker(), "corner");
     const { host, unmount } = await mount(<TitleBar />);
@@ -87,7 +92,7 @@ describe("commands the UI sends", () => {
   test("every app command the UI sends is registered in src-tauri", async () => {
     const registered = new Set(registeredCommands());
     const sent = (await everythingTheUiSends()).map((c) => c.cmd).filter((c) => !c.startsWith("plugin:"));
-    assert.deepEqual([...new Set(sent)].sort(), ["app_info", "discord_set_enabled", "get_game_matrix", "launch_game_command", "list_games", "scan_games_command", "update_feature_tick", "warm_games", "warm_start", "warm_stop", "warm_view"]);
+    assert.deepEqual([...new Set(sent)].sort(), ["app_info", "discord_set_enabled", "folders_add", "folders_remove", "folders_view", "get_game_matrix", "launch_game_command", "list_games", "scan_games_command", "update_feature_tick", "warm_games", "warm_start", "warm_stop", "warm_view"]);
     for (const cmd of new Set(sent)) assert.ok(registered.has(cmd), `${cmd} is sent by the UI but not registered`);
   });
 

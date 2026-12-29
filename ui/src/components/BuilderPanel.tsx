@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore, type Dispatch, type SetStateAction } from "react";
 import { Dialog } from "./Dialog";
 import { StatusBadge } from "./StatusBadge";
+import { NOTHING_HIDDEN, withoutGames } from "../lib/kinds";
 import type { GameView } from "../lib/library";
 import { formatSize, modKey, type ModView, type VerifyReport } from "../lib/mods";
 import {
@@ -41,15 +42,17 @@ function List({ items, label, className }: { items: string[]; label: string; cla
 
 /**
  * The mod builder and patches (spec 2.2 and 2.3). `api` is the backend to use; `undefined` means the real one and `null`
- * means none (a plain browser, or a test). `games` are the games the library lists, for their names.
+ * means none (a plain browser, or a test). `games` are the games the library lists, for their names, and `hidden` the ones
+ * that nothing here may name now.
  *
  * A recipe is only a description: saving one reads and writes nothing but the recipe list. Previewing a run writes
  * nothing. Building the run is asked about first, and the core plans again when it runs, so whatever this page sends it
  * will not build a blocked plan. A run is built into a workspace folder in the mod library, never into a game.
  */
-export function BuilderPanel({ api, games }: { api?: BuilderApi | null; games: GameView[] }) {
+export function BuilderPanel({ api, games, hidden = NOTHING_HIDDEN }: { api?: BuilderApi | null; games: GameView[]; hidden?: GameView[] }) {
   const controller = useMemo(() => new BuilderController(api === undefined ? tauriBuilderApi() : api), [api]);
-  const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
+  const all = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
+  const state = useMemo(() => withoutGames(all, hidden), [all, hidden]);
   const view = state.view;
   const busy = state.busy !== null;
   // The recipe being written lives here, so "Change…" on a saved recipe can fill it in.

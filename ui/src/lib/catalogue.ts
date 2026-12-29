@@ -142,6 +142,17 @@ export function findCategory(view: CatalogueView | null, name: string | null): C
   return view.categories.find((c) => sameCategory(c.name, name)) ?? null;
 }
 
+/** The categories as they are among these games only, without those that none of them carries. */
+export function categoriesAmong(view: CatalogueView | null, games: GameView[]): CatalogueView | null {
+  if (view === null) return null;
+  const ids = new Set(games.map((g) => g.id));
+  const categories = view.categories.map((c) => {
+    const game_ids = c.game_ids.filter((id) => ids.has(id));
+    return { ...c, game_ids, count: game_ids.length };
+  });
+  return { ...view, categories: categories.filter((c) => c.count > 0) };
+}
+
 /** The games that carry the chosen category, in the order given. No choice shows every game. */
 export function applyCategory(games: GameView[], view: CatalogueView | null, selected: string | null): GameView[] {
   if (selected === null) return games;

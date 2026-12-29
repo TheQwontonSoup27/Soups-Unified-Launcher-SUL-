@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Dialog } from "./Dialog";
 import { StatusBadge } from "./StatusBadge";
+import { NOTHING_HIDDEN, withoutGames } from "../lib/kinds";
 import type { GameView } from "../lib/library";
 import {
   BUILD_STATE_LABEL,
@@ -31,14 +32,16 @@ type Confirm =
 
 /**
  * Library folders and managed builds (spec 1.2, 1.3, 1.5). `api` is the backend to use; `undefined` means the real
- * one and `null` means none (a plain browser, or a test). `games` are the games the library lists.
+ * one and `null` means none (a plain browser, or a test). `games` are the games the library lists, and `hidden` the ones
+ * that nothing here may name now.
  *
  * Every action that copies or removes something from SUL's list asks first. The question is not the safety check:
  * the core refuses unsafe actions whatever this page sends.
  */
-export function ManagedBuildsPanel({ api, games }: { api?: ManagerApi | null; games: GameView[] }) {
+export function ManagedBuildsPanel({ api, games, hidden = NOTHING_HIDDEN }: { api?: ManagerApi | null; games: GameView[]; hidden?: GameView[] }) {
   const controller = useMemo(() => new ManagerController(api === undefined ? tauriManagerApi() : api), [api]);
-  const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
+  const all = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
+  const state = useMemo(() => withoutGames(all, hidden), [all, hidden]);
   const view = state.view;
   const busy = state.busy !== null;
 

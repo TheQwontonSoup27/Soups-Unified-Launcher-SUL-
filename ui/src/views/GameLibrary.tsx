@@ -1,13 +1,17 @@
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { MOCK_CAPABILITIES, STATUS_HELP, STATUS_ORDER, weakestStatus } from "../capabilities";
 import { CategoryChips } from "../components/CategoryChips";
+import { FoldersPanel } from "../components/FoldersPanel";
 import { GameDetailPanel } from "../components/GameDetailPanel";
 import { GameLibraryGrid } from "../components/GameLibraryGrid";
+import { KindChips } from "../components/KindChips";
 import { PageHeader } from "../components/PageHeader";
 import { StatusBadge } from "../components/StatusBadge";
 import { ManagedBuildsPanel } from "../components/ManagedBuildsPanel";
 import { PlayPanel } from "../components/PlayPanel";
-import { CatalogueController, applyCategory, categoriesOf, filterSummary, tauriCatalogueApi, type CatalogueApi } from "../lib/catalogue";
+import { CatalogueController, applyCategory, categoriesAmong, categoriesOf, filterSummary, findCategory, tauriCatalogueApi, type CatalogueApi } from "../lib/catalogue";
+import type { FoldersApi } from "../lib/folders";
+import { useKind } from "../lib/kinds";
 import { LibraryController, filterGames, tauriLibraryApi, type LibraryApi } from "../lib/library";
 import type { ManagerApi } from "../lib/manager";
 import type { PlayApi } from "../lib/playing";
@@ -27,8 +31,8 @@ function headline(game: string): Status {
  * typed in the sidebar's search box: only the games that match it are shown. `managerApi` is the backend of the
  * folders-and-builds panel and `playApi` the backend of the Play panel; when a test hands the page a fake library
  * backend and no manager or play backend, that panel gets none rather than reaching for the real one. `catalogueApi` is the
- * backend of the categories and the game details and `warmApi` the one of the warm-up, treated the same way. `warmMs` is how
- * often a warm-up is asked how far it is.
+ * backend of the categories and the game details, `warmApi` the one of the warm-up and `foldersApi` the one of the folders the
+ * owner added, treated the same way. `warmMs` is how often a warm-up is asked how far it is.
  */
 export default function GameLibrary({
   api,
@@ -36,6 +40,7 @@ export default function GameLibrary({
   playApi,
   catalogueApi,
   warmApi,
+  foldersApi,
   warmMs = 1000,
   query = "",
 }: {
@@ -44,6 +49,7 @@ export default function GameLibrary({
   playApi?: PlayApi | null;
   catalogueApi?: CatalogueApi | null;
   warmApi?: WarmApi | null;
+  foldersApi?: FoldersApi | null;
   warmMs?: number;
   query?: string;
 }) {
@@ -53,8 +59,12 @@ export default function GameLibrary({
   const cat = useSyncExternalStore(catalogue.subscribe, catalogue.getSnapshot, catalogue.getSnapshot);
   const warm = useMemo(() => new WarmController(warmApi === undefined ? (api === undefined ? tauriWarmApi() : null) : warmApi), [warmApi, api]);
   const warmState = useSyncExternalStore(warm.subscribe, warm.getSnapshot, warm.getSnapshot);
-  const shown = useMemo(() => applyCategory(filterGames(state.games, query), cat.view, cat.selected), [state.games, query, cat.view, cat.selected]);
-  const summary = state.games.length > 0 ? filterSummary(query, cat.selected, shown.length, state.games.length) : null;
+  const kinds = useKind(state.games);
+  const categories = useMemo(() => categoriesAmong(cat.view, kinds.shown), [cat.view, kinds.shown]);
+  const category = findCategory(categories, cat.selected)?.name ?? null;
+  const shown = useMemo(() => applyCategory(filterGames(kinds.shown, query), categories, category), [kinds.shown, query, categories, category]);
+  const summary = state.games.length > 0 ? filterSummary(query, category, shown.length, kinds.shown.length) : null;
+  const leftOut = shown.length === 0 && query.trim() !== "" && kinds.hidden.length > 0 ? " Games marked 18+ are searched only while their button is pressed." : "";
 
   useEffect(() => {
     void controller.load();
@@ -91,9 +101,9 @@ export default function GameLibrary({
             {!controller.hasBackend
               ? "Browser preview: scanning needs the desktop app, so no games are listed."
               : state.scanning
-                ? "Scanning the registry, Steam libraries and drives…"
+                ? "Scanning the registry, Steam libraries, drives and your folders…"
                 : summary !== null
-                  ? summary
+                  ? summary + leftOut
                   : (state.scanSummary ??
                   (state.loaded && state.games.length === 0
                     ? "No games yet. Scan to find the ones installed on this computer."
@@ -122,7 +132,16 @@ export default function GameLibrary({
         </p>
       )}
 
-      <CategoryChips view={cat.view} selected={cat.selected} total={state.games.length} onSelect={(c) => catalogue.select(c)} />
+      <FoldersPanel
+        api={foldersApi === undefined && api !== undefined ? null : foldersApi}
+        games={state.games}
+        scanning={state.scanning}
+        onChanged={(kind) => void controller.scan().then(() => kind !== undefined && kinds.choose(kind))}
+      />
+
+      <KindChips {...kinds} />
+
+      <CategoryChips view={categories} selected={category} total={kinds.shown.length} onSelect={(c) => catalogue.select(c)} />
 
       <GameLibraryGrid
         state={{ ...state, games: shown }}
@@ -140,9 +159,9 @@ export default function GameLibrary({
         }
       />
 
-      <ManagedBuildsPanel api={managerApi === undefined && api !== undefined ? null : managerApi} games={state.games} />
+      <ManagedBuildsPanel api={managerApi === undefined && api !== undefined ? null : managerApi} games={kinds.named} hidden={kinds.hidden} />
 
-      <PlayPanel api={playApi === undefined && api !== undefined ? null : playApi} games={state.games} />
+      <PlayPanel api={playApi === undefined && api !== undefined ? null : playApi} games={kinds.named} hidden={kinds.hidden} />
 
       <section className="card">
         <h3>Planned game adapters</h3>

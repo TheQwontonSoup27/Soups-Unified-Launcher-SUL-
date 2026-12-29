@@ -1,12 +1,13 @@
-import { absent, click, installTauri, mount, one, resetBrowser, settle, waitFor, type Mounted } from "./dom";
+import { absent, click, installTauri, mount, one, resetBrowser, settle, waitFor, withText, type Mounted } from "./dom";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import type { ReactElement } from "react";
+import { useState, type ReactElement } from "react";
 import { PlayPanel } from "../src/components/PlayPanel";
 import GameLibrary from "../src/views/GameLibrary";
+import type { GameView } from "../src/lib/library";
 import { tauriPlayApi, type LaunchRecord } from "../src/lib/playing";
 import { gogGame, steamGame } from "./fixtures";
 import { aBuild, aRefusal, aView, fakePlay } from "./play-fake";
@@ -187,6 +188,32 @@ describe("following a running game", () => {
     assert.match(history(host).textContent ?? "", /1 launch ended while this page was open/);
     assert.equal(play(host).disabled, false, "Play is available again");
     assert.ok(fake.calls.filter((c) => c.op === "refresh").length >= 2);
+  });
+
+  test("a running game that is hidden meanwhile is still asked about, but its end is not named", async () => {
+    const fake = fakePlay();
+    function Page() {
+      const [hidden, hide] = useState<GameView[]>([]);
+      return (
+        <>
+          <button onClick={() => hide(hidden.length === 0 ? [gogGame] : [])}>Switch</button>
+          <PlayPanel api={fake.api} games={GAMES} hidden={hidden} pollMs={20} />
+        </>
+      );
+    }
+    const { host } = await mountTracked(<Page />);
+    await settle();
+    fake.endsAfter(GOG, 1, 0);
+    await click(play(host));
+    const change = () => click(withText(host, "button", "Switch"));
+    await change();
+    assert.ok(!host.innerHTML.includes(GOG));
+    await waitFor(() => fake.calls.filter((c) => c.op === "refresh").length >= 2, "the end to be noticed");
+    await settle();
+    assert.ok(!host.innerHTML.includes(GOG));
+    await change();
+    assert.match(status(host), new RegExp(`Build ${BUILD} ended normally\\.`));
+    assert.match(history(host).textContent ?? "", /ended normally/);
   });
 
   test("a failed exit is shown with its code and without a guessed cause", async () => {

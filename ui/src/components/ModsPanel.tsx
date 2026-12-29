@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Dialog } from "./Dialog";
 import { StatusBadge } from "./StatusBadge";
+import { NOTHING_HIDDEN, withoutGames } from "../lib/kinds";
 import type { GameView } from "../lib/library";
 import { slugId } from "../lib/manager";
 import {
@@ -60,14 +61,16 @@ function Problems({ problems }: { problems: Problem[] }) {
 
 /**
  * Mods and profiles (spec 2.1). `api` is the backend to use; `undefined` means the real one and `null` means none (a
- * plain browser, or a test). `games` are the games the library lists, for their names and to choose a game.
+ * plain browser, or a test). `games` are the games the library lists, for their names and to choose a game, and `hidden`
+ * the ones that nothing here may name now.
  *
  * Deploy, purge and undo show what they would do and wait for a confirmation. The question is not the safety check:
  * the core plans again when it runs, and refuses anything unsafe whatever this page sends.
  */
-export function ModsPanel({ api, games }: { api?: ModsApi | null; games: GameView[] }) {
+export function ModsPanel({ api, games, hidden = NOTHING_HIDDEN }: { api?: ModsApi | null; games: GameView[]; hidden?: GameView[] }) {
   const controller = useMemo(() => new ModsController(api === undefined ? tauriModsApi() : api), [api]);
-  const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
+  const all = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
+  const state = useMemo(() => withoutGames(all, hidden), [all, hidden]);
   const view = state.view;
   const busy = state.busy !== null;
 

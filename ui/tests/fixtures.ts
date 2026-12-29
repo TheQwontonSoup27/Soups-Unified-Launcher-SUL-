@@ -10,6 +10,8 @@ export const steamGame: GameView = {
   steam_app_id: 553850,
   present: true,
   headline: "not_investigated",
+  kind: null,
+  adult: false,
 };
 
 export const gogGame: GameView = {
@@ -22,7 +24,26 @@ export const gogGame: GameView = {
   steam_app_id: null,
   present: true,
   headline: "unsupported",
+  kind: null,
+  adult: false,
 };
+
+/** Two games of folders the owner added, one of them for adults. */
+export const puzzleGame: GameView = {
+  id: "lib-puzzle-1",
+  name: "Puzzle One",
+  install_dir: "E:\\Mine\\Puzzles\\PuzzleOne-1.0-pc",
+  source: "folder",
+  store_id: null,
+  publisher: null,
+  steam_app_id: null,
+  present: true,
+  headline: "unsupported",
+  kind: "Puzzle games",
+  adult: false,
+};
+
+export const adultGame: GameView = { ...puzzleGame, id: "lib-grown-up-1", name: "Grown Up", install_dir: "E:\\Mine\\Cards\\GrownUp-1.0-pc", kind: "Card games", adult: true };
 
 export const FEATURES: Array<[FeatureId, string]> = [
   ["save_isolation", "Save isolation"],

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { StatusBadge } from "./StatusBadge";
+import { NOTHING_HIDDEN, withoutGames } from "../lib/kinds";
 import type { GameView } from "../lib/library";
 import { BUILD_STATE_LABEL } from "../lib/manager";
 import {
@@ -23,18 +24,20 @@ const nameOf = (games: GameView[], id: string) => games.find((g) => g.id === id)
 
 /**
  * Play a build SUL manages (spec 1.4). `api` is the backend to use; `undefined` means the real one and `null` means
- * none (a plain browser, or a test). `games` are the games the library lists, for their names.
+ * none (a plain browser, or a test). `games` are the games the library lists, for their names, and `hidden` the
+ * ones that nothing here may name now.
  *
  * Starting is one press, with nothing to confirm: it only starts the program the game's adapter names inside a build
  * that was checked, and it changes no file. The core refuses everything else and its sentence is shown as is. The
  * Steam Play button on each game card is a separate thing and is not changed by this panel.
  */
-export function PlayPanel({ api, games, pollMs = POLL_MS }: { api?: PlayApi | null; games: GameView[]; pollMs?: number }) {
+export function PlayPanel({ api, games, hidden = NOTHING_HIDDEN, pollMs = POLL_MS }: { api?: PlayApi | null; games: GameView[]; hidden?: GameView[]; pollMs?: number }) {
   const controller = useMemo(() => new PlayController(api === undefined ? tauriPlayApi() : api), [api]);
-  const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
+  const all = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
+  const state = useMemo(() => withoutGames(all, hidden), [all, hidden]);
   const view = state.view;
   const busy = state.busy !== null;
-  const running = view?.games.some((g) => g.state.state === "running") ?? false;
+  const running = all.view?.games.some((g) => g.state.state === "running") ?? false;
   const [capture, setCapture] = useState(false);
 
   useEffect(() => {

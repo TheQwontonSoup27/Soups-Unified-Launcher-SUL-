@@ -2,8 +2,8 @@ import type { ReactNode } from "react";
 import { CompatibilityMatrixOverlay } from "./CompatibilityMatrixOverlay";
 import { StatusBadge } from "./StatusBadge";
 import { WarmUp } from "./WarmUp";
+import { kindOf } from "../lib/kinds";
 import {
-  SOURCE_LABEL,
   pendingKey,
   playBlockedReason,
   type GameView,
@@ -65,7 +65,8 @@ function GameCard({ game, state, actions, catalogue, warm }: { game: GameView } 
         <StatusBadge status={game.headline} />
       </header>
       <p className="game-meta">
-        <span className="tag">{SOURCE_LABEL[game.source]}</span>
+        <span className="tag">{kindOf(game)}</span>
+        {game.adult && <span className="tag">18+</span>}
         {game.publisher && <span className="muted">{game.publisher}</span>}
         {!game.present && <span className="tag tag-warn">Not found on the last scan</span>}
         {categories.map((c) => (

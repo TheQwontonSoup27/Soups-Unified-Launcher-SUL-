@@ -6,7 +6,7 @@ import type { Status } from "../types";
 // that pins these names.
 // ---------------------------------------------------------------------------
 
-export type GameSource = "steam" | "gog" | "registry" | "drive_scan" | "emulated" | "manual";
+export type GameSource = "steam" | "gog" | "registry" | "drive_scan" | "folder" | "emulated" | "manual";
 
 export type Compatibility = "unverified" | "compatible" | "incompatible" | "not_applicable";
 
@@ -32,6 +32,10 @@ export interface GameView {
   /** Whether the most recent scan found the game. */
   present: boolean;
   headline: Status;
+  /** The kind of games of the added folder it lies in, in the owner's words. */
+  kind: string | null;
+  /** It lies in a folder of games for adults: show it only while its kind is chosen (`lib/kinds.ts`). */
+  adult: boolean;
 }
 
 export interface ScanView {
@@ -117,6 +121,7 @@ export const SOURCE_LABEL: Record<GameSource, string> = {
   gog: "GOG",
   registry: "Installed program",
   drive_scan: "Found on a drive",
+  folder: "In your folder",
   emulated: "Emulated",
   manual: "Added manually",
 };
@@ -133,25 +138,28 @@ export function playBlockedReason(game: GameView): string | null {
 }
 
 export function describeScan(scan: ScanView): string {
-  const found = scan.games.filter((g) => g.present).length;
+  const present = scan.games.filter((g) => g.present);
+  const found = present.length;
+  const adults = present.filter((g) => g.adult).length;
   const parts: string[] = [];
   if (scan.added > 0) parts.push(`${scan.added} new`);
   if (scan.returned > 0) parts.push(`${scan.returned} back`);
   if (scan.missing > 0) parts.push(`${scan.missing} no longer found`);
   const noun = found === 1 ? "game" : "games";
-  return parts.length > 0 ? `Found ${found} ${noun} (${parts.join(", ")}).` : `Found ${found} ${noun}.`;
+  const kept = adults > 0 ? ` Marked 18+ and shown only while their button is pressed: ${adults}.` : "";
+  return `Found ${found} ${noun}${parts.length > 0 ? ` (${parts.join(", ")})` : ""}.${kept}`;
 }
 
 /**
  * The games that match a search. Every word typed must appear, in any order and in any case, in the
- * game's name, its publisher or the label of where it was found ("Steam", "GOG"...). An empty
+ * game's name, its publisher, its kind or the label of where it was found ("Steam", "GOG"...). An empty
  * search matches everything.
  */
 export function filterGames(games: GameView[], query: string): GameView[] {
   const words = query.toLowerCase().split(/\s+/).filter((word) => word !== "");
   if (words.length === 0) return games;
   return games.filter((game) => {
-    const text = `${game.name} ${game.publisher ?? ""} ${SOURCE_LABEL[game.source]}`.toLowerCase();
+    const text = `${game.name} ${game.publisher ?? ""} ${game.kind ?? ""} ${SOURCE_LABEL[game.source]}`.toLowerCase();
     return words.every((word) => text.includes(word));
   });
 }
