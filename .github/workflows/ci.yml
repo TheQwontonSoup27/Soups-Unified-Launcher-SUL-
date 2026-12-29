@@ -161,6 +161,11 @@ jobs:
             $code = $LASTEXITCODE
           }
           if ($code -ne 0) { ./.github/scripts/surface-failure.ps1 check.log, test.log; exit $code }
+      # The owner's script with stand-ins for npm and cargo, in a second: it finds the program wherever Rust builds it, and says so
+      # while SUL is open. The real build follows below.
+      - name: check tools/run-sul.ps1
+        shell: powershell
+        run: .\.github\scripts\test-run-sul.ps1
       # clippy only type-checks the app binary, so nothing above links it. build.rs hands the Common
       # Controls v6 manifest to the linker instead of to tauri-build; link the real binary and check
       # that the manifest is in it. (The test executable proves it for itself: it only starts with it.)

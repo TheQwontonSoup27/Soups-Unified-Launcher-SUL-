@@ -3,7 +3,8 @@
 #     powershell -ExecutionPolicy Bypass -File .\tools\run-sul.ps1
 #
 # The first build takes several minutes; later ones are much shorter. It builds at low priority, so the PC stays usable.
-# It installs nothing on the PC and changes nothing outside this folder. SUL itself keeps its settings in your AppData folder.
+# It installs no programs. It writes only in this folder and in the folders where npm and Rust keep their downloads and builds. SUL
+# itself keeps its settings in your AppData folder.
 #
 # -NoStart       build only, do not open SUL
 # -BuildProfile  "try" (default: quick to build, runs at close to full speed), "dev" (slowest to run) or "release"
@@ -28,6 +29,8 @@ function Step([string]$Name, [scriptblock]$Work) {
 
 if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) { Stop-With 'Rust is not installed. See step 1 in docs\SETUP-WINDOWS.md.' }
 if (-not (Get-Command npm -ErrorAction SilentlyContinue)) { Stop-With 'Node.js is not installed. See step 3 in docs\SETUP-WINDOWS.md.' }
+# Windows cannot replace a program that is open, and a second SUL would only bring the window of the first one forward.
+if (Get-Process -Name sul-tauri -ErrorAction SilentlyContinue) { Stop-With 'SUL is open. Close its window, then run this again.' }
 
 # Programs started from here inherit "below normal", so a game or browser goes first.
 $me = Get-Process -Id $PID
@@ -44,7 +47,9 @@ finally {
 }
 
 $folder = if ($BuildProfile -eq 'dev') { 'debug' } else { $BuildProfile }
-$exe = Join-Path (Get-Location) "target\$folder\sul-tauri.exe"
+# Rust can be told to build somewhere else (CARGO_TARGET_DIR, or its own settings), so ask it where instead of assuming.
+$target = (cargo metadata --quiet --format-version 1 --no-deps --locked | ConvertFrom-Json).target_directory
+$exe = Join-Path $target "$folder\sul-tauri.exe"
 if (-not (Test-Path $exe)) { Stop-With "$exe was not built." }
 Write-Host ''
 Write-Host "Built: $exe" -ForegroundColor Green
