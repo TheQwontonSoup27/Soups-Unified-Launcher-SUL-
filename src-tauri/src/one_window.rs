@@ -30,7 +30,7 @@ fn name(portable: Option<&Path>) -> String {
 }
 
 #[cfg(windows)]
-pub use windows_impl::{Bell, Claim, claim};
+pub use windows_impl::{Claim, claim};
 
 #[cfg(windows)]
 mod windows_impl {

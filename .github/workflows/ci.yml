@@ -52,8 +52,10 @@ jobs:
         shell: pwsh
         continue-on-error: true
         run: |
-          $said = cargo run -q -p sul-trust --example verify_speed -- target\debug\deps
+          $ErrorActionPreference = 'Continue'
+          $said = @(cargo run -q -p sul-trust --example verify_speed -- target\debug\deps 2>&1 | ForEach-Object { "$_" } | Select-Object -Last 12)
           Write-Host "::notice title=File check speed::$($said -join '%0A')"
+          exit 0
       - name: xtask gates
         shell: pwsh
         run: |
