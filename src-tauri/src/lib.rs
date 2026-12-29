@@ -231,7 +231,6 @@ pub fn run() {
                 tracing::warn!(path = %dir.display(), %error, "cannot create the data folder");
             }
             app.manage(commands::AppState::open(&dir.join("library.json")));
-            tracing::info!("the library is open");
             Ok(())
         })
         .invoke_handler(handlers())

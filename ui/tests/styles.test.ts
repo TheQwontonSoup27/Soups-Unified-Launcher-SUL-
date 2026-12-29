@@ -48,3 +48,12 @@ test("a long preview scrolls inside its dialog so the buttons stay on screen, an
 test("the steps of a saved recipe are a plain numbered list without the dividers of the list around them", () => {
   assert.match(rule(".trust-list .steps li"), /border-bottom:\s*0/);
 });
+
+test("the window, the page before it is made and the opening picture have one colour, so nothing flashes at the start", () => {
+  // Seen on film (2026-12-29): without the first two a start went white, green, purple; with them it is purple from the first moment.
+  const config = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "..", "src-tauri", "tauri.conf.json"), "utf8"));
+  const colour = config.app.windows[0].backgroundColor;
+  assert.match(colour, /^#[0-9a-f]{6}$/);
+  assert.ok(rule(".splash").includes(`background:${colour};`));
+  assert.ok(rule("body:has(> #root:empty)").includes(`background:${colour};`));
+});

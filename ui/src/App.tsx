@@ -41,11 +41,12 @@ function Shell({ splashMs }: { splashMs: number }) {
     getAppInfo().then(setInfo).catch(console.error);
   }, []);
 
-  if (splash) return <Splash ms={splashMs} onDone={done} />;
+  // The page is made behind the opening picture, so the games are already there when it leaves.
   return (
     <>
+      {splash && <Splash ms={splashMs} onDone={done} />}
       <BackgroundLayer />
-      <div className="shell">
+      <div className="shell" inert={splash}>
         <TitleBar />
         <Sidebar active={view} onSelect={setView} query={query} onSearch={search} />
         <main className="content">
@@ -61,7 +62,8 @@ function Shell({ splashMs }: { splashMs: number }) {
   );
 }
 
-export function App({ splashMs = 1800 }: { splashMs?: number }) {
+/** `splashMs` is how long the opening picture stays: just longer than its logo takes to come up. */
+export function App({ splashMs = 800 }: { splashMs?: number }) {
   return (
     <SettingsProvider>
       <DensityProvider>

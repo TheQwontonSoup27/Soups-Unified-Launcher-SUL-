@@ -7,7 +7,7 @@
 //! Errors reach the webview as plain text, which the UI shows as is.
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 use sul_app::manager::{
     BuildSource, BuilderView, BuiltView, CatalogueView, Deployed, Edited, GameRef, LaunchView,
@@ -29,15 +29,18 @@ use sul_mod::mods::deploy::{DeployPlan, PurgePlan};
 use sul_trust::manifest::{Variant, VerifyReport};
 use tauri::State;
 
+/// A part of SUL, or why it could not be opened. It is opened once, by whoever needs it first; everyone else waits for that.
+type Opened<T> = Arc<LazyLock<Result<T, String>, Box<dyn FnOnce() -> Result<T, String> + Send>>>;
+
 /// What the commands share, built once at startup. Cloning is cheap and every clone shares the
 /// same library and Steam manager, which is how a command hands it to the blocking thread pool.
 #[derive(Clone)]
 pub struct AppState {
     /// The library, or why it could not be opened. The app still starts without it, and each
     /// command then reports the reason instead of the whole app failing.
-    library: Result<Arc<LibraryService>, String>,
+    library: Opened<LibraryService>,
     /// Library folders and managed builds (old spec Module 1; no counterpart in the new spec, `docs/decisions/0009` row B), kept in `managed/` beside the library file.
-    manager: Result<Arc<ManagerService>, String>,
+    manager: Opened<ManagerService>,
     steam: SteamManager,
 }
 
@@ -74,45 +77,54 @@ impl AppState {
         })
     }
 
-    fn assemble(
+    /// Opens the library and then the manager on a thread of their own and returns at once, so nothing here holds up the window:
+    /// protecting the games' folders can wait seconds for a hard disk that first has to start turning.
+    pub(crate) fn assemble(
         library_file: &Path,
         steam: SteamManager,
-        open_manager: impl FnOnce(&Path) -> sul_core::Result<ManagerService>,
+        open_manager: impl FnOnce(&Path) -> sul_core::Result<ManagerService> + Send + 'static,
     ) -> Self {
-        let library = LibraryService::open(library_file)
-            .map(Arc::new)
-            .map_err(|e| format!("the game library could not be opened: {e}"));
         let state_dir = library_file
             .parent()
             .unwrap_or_else(|| Path::new("."))
             .join(STATE_FOLDER);
-        let manager = open_manager(&state_dir)
-            .map(Arc::new)
-            .map_err(|e| format!("the build manager could not be opened: {e}"));
+        let library_file = library_file.to_owned();
+        let library: Opened<LibraryService> = Arc::new(LazyLock::new(Box::new(move || {
+            LibraryService::open(library_file)
+                .map_err(|e| format!("the game library could not be opened: {e}"))
+        })));
+        let games = library.clone();
+        let manager: Opened<ManagerService> = Arc::new(LazyLock::new(Box::new(move || {
+            let manager = open_manager(&state_dir)
+                .map_err(|e| format!("the build manager could not be opened: {e}"))?;
+            // Before anyone can use the manager.
+            if let Ok(library) = &**games {
+                protect_installs(library, &manager);
+            }
+            Ok(manager)
+        })));
         let state = Self {
             library,
             manager,
             steam,
         };
-        state.protect_library_installs();
+        let opening = state.clone();
+        std::thread::spawn(move || {
+            LazyLock::force(&opening.library);
+            tracing::info!("the library is open");
+            LazyLock::force(&opening.manager);
+            tracing::info!("the build manager is open");
+        });
         state
     }
 
-    fn manager(&self) -> Result<&ManagerService, String> {
-        self.manager.as_deref().map_err(Clone::clone)
+    fn library(&self) -> Result<&LibraryService, String> {
+        (**self.library).as_ref().map_err(Clone::clone)
     }
 
-    /// Tell the build manager which folders the library lists as installs, so they are protected before
-    /// anything is read or written near them. Runs at start-up and after every scan.
-    fn protect_library_installs(&self) {
-        if let (Ok(library), Ok(manager)) = (self.library(), self.manager()) {
-            let dirs: Vec<PathBuf> = library
-                .games()
-                .iter()
-                .map(|g| PathBuf::from(&g.install_dir))
-                .collect();
-            let _ = manager.protect_installs(&dirs);
-        }
+    /// Waits while the manager is still being opened, so call it on the blocking pool.
+    fn manager(&self) -> Result<&ManagerService, String> {
+        (**self.manager).as_ref().map_err(Clone::clone)
     }
 
     /// The folder and name of a game the last scan found: what an import or a register-in-place is given.
@@ -145,10 +157,6 @@ impl AppState {
         })
     }
 
-    fn library(&self) -> Result<&LibraryService, String> {
-        self.library.as_deref().map_err(Clone::clone)
-    }
-
     fn games(&self) -> Result<Vec<GameView>, String> {
         Ok(self.library()?.games())
     }
@@ -176,8 +184,11 @@ impl AppState {
     /// Scan with `scanner`, then protect every install folder the library now lists (a game found by this scan
     /// is protected before anything is built near it). The real scan is [`scan`](Self::scan); tests give their own.
     pub(crate) fn scan_with(&self, scanner: &dyn GameScanner) -> Result<ScanView, String> {
-        let scan = self.library()?.scan(scanner).map_err(|e| e.to_string())?;
-        self.protect_library_installs();
+        let library = self.library()?;
+        let scan = library.scan(scanner).map_err(|e| e.to_string())?;
+        if let Ok(manager) = self.manager() {
+            protect_installs(library, manager);
+        }
         Ok(scan)
     }
 
@@ -194,6 +205,17 @@ impl AppState {
     fn launch(&self, app_id: u32) -> Result<(), String> {
         self.steam.launch_steam_game(app_id)
     }
+}
+
+/// Tell the build manager which folders the library lists as installs, so they are protected before anything is read or written
+/// near them. Done before the manager is given out, and after every scan.
+fn protect_installs(library: &LibraryService, manager: &ManagerService) {
+    let dirs: Vec<PathBuf> = library
+        .games()
+        .into_iter()
+        .map(|g| PathBuf::from(g.install_dir))
+        .collect();
+    let _ = manager.protect_installs(&dirs);
 }
 
 /// Run `work` on the blocking thread pool so a slow scan or a file write cannot freeze the window.
@@ -261,7 +283,8 @@ pub async fn launch_game_command(app_id: u32, state: State<'_, AppState>) -> Res
 /// The library folders, managed builds, active slots, old copies and operations that never finished.
 #[tauri::command]
 pub async fn manager_view(state: State<'_, AppState>) -> Result<ManagerView, String> {
-    state.manager()?.view().map_err(|e| e.to_string())
+    let app = state.inner().clone();
+    blocking(move || app.manager()?.view().map_err(|e| e.to_string())).await
 }
 
 /// Register a folder as a library folder. `kind` is `builds` or `mods`. The folder must exist.
@@ -858,6 +881,9 @@ pub async fn catalogue_set_artwork(
 #[cfg(test)]
 mod tests {
     use std::sync::Mutex;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::mpsc::channel;
+    use std::time::Duration;
 
     use sul_launcher::steam::{ClientProbe, UrlOpener};
 
@@ -886,6 +912,33 @@ mod tests {
         let steam = SteamManager::with_parts(Box::new(Closed), Box::new(opened.clone()));
         let state = AppState::with_steam(&dir.path().join("library.json"), steam);
         (dir, state)
+    }
+
+    /// The games' folders can be on a hard disk that first has to start turning, which takes seconds.
+    #[test]
+    fn the_games_are_there_while_the_manager_is_still_being_opened() {
+        let dir = tempfile::tempdir().unwrap();
+        let (go, wait) = channel::<()>();
+        let turning = Arc::new(AtomicBool::new(false));
+        let state = AppState::assemble(
+            &dir.path().join("library.json"),
+            SteamManager::with_parts(Box::new(Closed), Box::new(Opened::default())),
+            {
+                let turning = turning.clone();
+                move |dir: &Path| {
+                    let _ = wait.recv_timeout(Duration::from_secs(5));
+                    turning.store(true, Ordering::SeqCst);
+                    ManagerService::open(dir)
+                }
+            },
+        );
+        assert!(state.games().unwrap().is_empty());
+        assert!(
+            !turning.load(Ordering::SeqCst),
+            "the games had to wait for the manager"
+        );
+        go.send(()).unwrap();
+        assert!(state.manager().unwrap().view().is_ok());
     }
 
     #[test]

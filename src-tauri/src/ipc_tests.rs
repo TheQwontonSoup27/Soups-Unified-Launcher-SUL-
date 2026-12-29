@@ -155,21 +155,13 @@ fn shell_with(
     let opened = Opened::default();
     let launched = Launched::default();
     let steam = SteamManager::with_parts(Box::new(SteamClosed), Box::new(opened.clone()));
-    let app = mock_builder()
-        .manage(DiscordState::default())
-        .manage(AppState::with_parts_and_launcher(
-            &file,
-            steam,
-            Box::new(Plenty),
-            adapters,
-            Box::new(launched.clone()),
-        ))
-        .invoke_handler(handlers())
-        .build(mock_context(noop_assets()))
-        .expect("the mock app builds");
-    let webview = tauri::WebviewWindowBuilder::new(&app, "main", Default::default())
-        .build()
-        .unwrap();
+    let (app, webview) = window(AppState::with_parts_and_launcher(
+        &file,
+        steam,
+        Box::new(Plenty),
+        adapters,
+        Box::new(launched.clone()),
+    ));
     Shell {
         webview,
         opened,
@@ -179,26 +171,48 @@ fn shell_with(
     }
 }
 
+/// The app with the real command list and a window that asks `state`.
+fn window(state: AppState) -> (tauri::App<MockRuntime>, tauri::WebviewWindow<MockRuntime>) {
+    let app = mock_builder()
+        .manage(DiscordState::default())
+        .manage(state)
+        .invoke_handler(handlers())
+        .build(mock_context(noop_assets()))
+        .expect("the mock app builds");
+    let webview = tauri::WebviewWindowBuilder::new(&app, "main", Default::default())
+        .build()
+        .unwrap();
+    (app, webview)
+}
+
 impl Shell {
-    /// `Ok` is what the page's `invoke` resolves with; `Err` is what it rejects with.
     fn call(&self, cmd: &str, args: Value) -> Result<Value, Value> {
-        let request = InvokeRequest {
-            cmd: cmd.into(),
-            callback: CallbackFn(0),
-            error: CallbackFn(1),
-            url: if cfg!(windows) {
-                "http://tauri.localhost"
-            } else {
-                "tauri://localhost"
-            }
-            .parse()
-            .unwrap(),
-            body: InvokeBody::Json(args),
-            headers: Default::default(),
-            invoke_key: INVOKE_KEY.to_string(),
-        };
-        get_ipc_response(&self.webview, request).map(|body| body.deserialize().unwrap())
+        call(&self.webview, cmd, args)
     }
+}
+
+/// `Ok` is what the page's `invoke` resolves with; `Err` is what it rejects with.
+fn call(
+    webview: &tauri::WebviewWindow<MockRuntime>,
+    cmd: &str,
+    args: Value,
+) -> Result<Value, Value> {
+    let request = InvokeRequest {
+        cmd: cmd.into(),
+        callback: CallbackFn(0),
+        error: CallbackFn(1),
+        url: if cfg!(windows) {
+            "http://tauri.localhost"
+        } else {
+            "tauri://localhost"
+        }
+        .parse()
+        .unwrap(),
+        body: InvokeBody::Json(args),
+        headers: Default::default(),
+        invoke_key: INVOKE_KEY.to_string(),
+    };
+    get_ipc_response(webview, request).map(|body| body.deserialize().unwrap())
 }
 
 fn keys(value: &Value) -> Vec<&str> {
@@ -373,6 +387,56 @@ fn app_info_has_the_fields_and_vocabulary_the_page_reads() {
     assert_eq!(info["version"], env!("CARGO_PKG_VERSION"));
     assert!(["standard", "portable"].contains(&info["install_mode"].as_str().unwrap()));
     assert!(!info["app_root"].as_str().unwrap().is_empty());
+}
+
+/// At the start, and while a long job runs, the pages that show builds, mods and tools have to wait. Everything else must not.
+#[test]
+fn questions_that_wait_for_the_manager_do_not_hold_up_the_list_of_games() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::time::Duration;
+
+    let dir = tempfile::tempdir().unwrap();
+    let (go, wait) = std::sync::mpsc::channel::<()>();
+    let opening = Arc::new(AtomicBool::new(true));
+    let (_app, webview) = window(AppState::assemble(
+        &dir.path().join("library.json"),
+        SteamManager::with_parts(Box::new(SteamClosed), Box::new(Opened::default())),
+        {
+            let opening = opening.clone();
+            move |dir: &std::path::Path| {
+                let _ = wait.recv_timeout(Duration::from_secs(5));
+                opening.store(false, Ordering::SeqCst);
+                sul_app::manager::ManagerService::open(dir)
+            }
+        },
+    ));
+    // Each question more often than the app has threads for quick answers, so that one kind alone would use them all up.
+    let threads = std::thread::available_parallelism().map_or(4, usize::from);
+    let mut asked = Vec::new();
+    for cmd in [
+        "manager_view",
+        "mods_view",
+        "builder_view",
+        "tools_view",
+        "launch_view",
+    ] {
+        for _ in 0..=threads {
+            let webview = webview.clone();
+            asked.push(std::thread::spawn(move || {
+                call(&webview, cmd, json!({})).unwrap()
+            }));
+        }
+    }
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(call(&webview, "list_games", json!({})).unwrap(), json!([]));
+    assert!(
+        opening.load(Ordering::SeqCst),
+        "the games had to wait for the manager"
+    );
+    go.send(()).unwrap();
+    for question in asked {
+        question.join().unwrap();
+    }
 }
 
 #[test]

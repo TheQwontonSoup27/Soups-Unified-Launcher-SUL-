@@ -3,6 +3,8 @@
 * { box-sizing: border-box; }
 html, body { margin:0; height:100%; }
 body { background:var(--bg); color:var(--text); font:15px/1.5 system-ui, "Segoe UI", sans-serif; overflow-x:hidden; }
+/* Until the page is made it has the colour of the window (tauri.conf.json) and of the opening picture, so nothing flashes. */
+body:has(> #root:empty) { background:#4d10b6; }
 button, input { font:inherit; }
 button:focus-visible, input:focus-visible { outline:3px solid #fff; outline-offset:2px; box-shadow:0 0 0 5px #000; }
 

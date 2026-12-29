@@ -32,10 +32,30 @@ describe("splash", () => {
     assert.equal(splash.getAttribute("role"), "img");
     assert.equal(splash.getAttribute("aria-label"), "Soups Unified Launcher, Team27");
     assert.equal(one(splash, "img").getAttribute("src"), "logo.png");
-    absent(host.querySelector(".shell"));
+    assert.ok(one(host, ".shell").inert, "what is behind the logo cannot be reached with the keyboard or a screen reader yet");
     await click(splash);
     absent(host.querySelector(".splash"));
-    assert.ok(host.querySelector(".shell"));
+    assert.equal(one(host, ".shell").inert, false);
+    unmount();
+  });
+
+  test("the games are loaded behind the logo, so they are there when it leaves", async () => {
+    tauri = installTauri((cmd) => (cmd === "list_games" ? [steamGame, gogGame] : null));
+    const { host, unmount } = await mount(<App splashMs={60000} />);
+    await settle();
+    assert.ok(host.querySelector(".splash"));
+    assert.equal(host.querySelectorAll(".game-card").length, 2);
+    await click(one(host, ".splash"));
+    assert.equal(tauri.calls.filter((c) => c.cmd === "list_games").length, 1, "they are not asked for again");
+    unmount();
+  });
+
+  test("it stays 0.8 seconds, long enough for the logo to come up", async () => {
+    const { host, unmount } = await mount(<App />);
+    await wait(650);
+    assert.ok(host.querySelector(".splash"), "still there after 0.65 s");
+    await wait(300);
+    absent(host.querySelector(".splash"), "gone after 0.95 s");
     unmount();
   });
 

@@ -62,10 +62,9 @@ test("embedded module pages carry no page header", () => {
 });
 
 test("splash shows the logo first when enabled", () => {
-  const html = renderToString(<App splashMs={1800} />);
+  const html = renderToString(<App />);
   assert.match(html, /class="splash"/);
   assert.match(html, /logo\.png/);
-  assert.ok(!html.includes("Keep every game version"));
 });
 
 test("shell shows the title bar with the app icon", () => {
