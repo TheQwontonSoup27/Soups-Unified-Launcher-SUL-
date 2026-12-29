@@ -1,7 +1,12 @@
-import { useEffect, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { Cover } from "../components/Cover";
+import { MonthColumns } from "../components/MonthColumns";
 import { PageHeader } from "../components/PageHeader";
+import { YearRecap } from "../components/YearRecap";
 import { describeTally, shareOf, type Tallies } from "../lib/achievements";
-import { describeDay, describeTime, nameOf, sortGames, writeDate, writeMonth, type GameHours, type HoursController, type HoursView, type Month, type SortBy } from "../lib/hours";
+import type { Covers } from "../lib/covers";
+import { describeDay, describeTime, nameOf, sortGames, writeDate, type GameHours, type HoursController, type HoursView, type SortBy } from "../lib/hours";
+import { share } from "../lib/share";
 
 const FEW = 10;
 const COLUMNS: Array<[SortBy, string]> = [
@@ -11,12 +16,10 @@ const COLUMNS: Array<[SortBy, string]> = [
   ["achievements", "Achievements"],
 ];
 
-/** How long a bar is, as a part of the longest one. */
-const share = (part: number, longest: number) => ({ "--share": longest === 0 ? 0 : part / longest }) as CSSProperties;
 const sum = (numbers: number[]) => numbers.reduce((all, n) => all + n, 0);
 
-/** How long the games were played. `hours` is the one controller of the whole app. */
-export default function PlaytimeTracker({ hours }: { hours: HoursController }) {
+/** How long the games were played. `hours` and `covers` are the app's one controller of the hours and its one store of the pictures. */
+export default function PlaytimeTracker({ hours, covers }: { hours: HoursController; covers?: Covers }) {
   const { view, tallies, error } = useSyncExternalStore(hours.subscribe, hours.getSnapshot, hours.getSnapshot);
 
   useEffect(() => {
@@ -48,7 +51,8 @@ export default function PlaytimeTracker({ hours }: { hours: HoursController }) {
         <>
           <Totals view={view} />
           <Months view={view} />
-          <Games games={view.games} tallies={tallies} programs={view.programs} leftOut={view.left_out} />
+          <YearRecap view={view} tallies={tallies} covers={covers} />
+          <Games view={view} tallies={tallies} covers={covers} />
         </>
       )}
       {view !== null && view.since !== null && <Kept onDelete={() => void hours.forget()} />}
@@ -84,22 +88,10 @@ function Totals({ view }: { view: HoursView }) {
 }
 
 function Months({ view: { months, since } }: { view: HoursView }) {
-  const longest = Math.max(...months.map((m) => m.minutes ?? 0));
-  const text = (m: Month) => (m.minutes === null ? "not known" : describeTime(m.minutes));
   return (
     <section className="card" aria-label="Month by month">
       <h3>Month by month</h3>
-      <ol className="months">
-        {months.map((m) => (
-          <li key={`${m.year}-${m.month}`} title={`${writeMonth(m, "long")}: ${text(m)}`}>
-            <span className="month-column">
-              <span>{m.minutes === null ? "–" : text(m)}</span>
-              {m.minutes !== null && <span className="month-bar" style={share(m.minutes, longest)} />}
-            </span>
-            <span className="muted">{writeMonth(m, "short")}</span>
-          </li>
-        ))}
-      </ol>
+      <MonthColumns months={months.map((m) => ({ ...m, value: m.minutes }))} write={describeTime} />
       {since !== null && months.some((m) => m.minutes === null) && (
         <p className="muted">SUL has counted since {writeDate(since)}. Steam keeps only totals, so what you played in the months before (–) cannot be told apart.</p>
       )}
@@ -107,7 +99,7 @@ function Months({ view: { months, since } }: { view: HoursView }) {
   );
 }
 
-function Games({ games, tallies, programs, leftOut }: { games: GameHours[]; tallies: Tallies; programs: GameHours[]; leftOut: number }) {
+function Games({ view: { games, programs, left_out: leftOut }, tallies, covers }: { view: HoursView; tallies: Tallies; covers?: Covers }) {
   const [by, setBy] = useState<SortBy>("minutes");
   const [all, setAll] = useState(false);
   // A date has no length, so then the bars stay those of all the time.
@@ -134,8 +126,13 @@ function Games({ games, tallies, programs, leftOut }: { games: GameHours[]; tall
           {(all ? sorted : sorted.slice(0, FEW)).map((g) => (
             <tr key={g.id}>
               <th scope="row">
-                {nameOf(g)}
-                <span className="share-bar" style={share(drawn(g), longest)} />
+                <div className="hours-game">
+                  {covers && <Cover covers={covers} gameId={g.id} name={nameOf(g)} />}
+                  <span>
+                    {nameOf(g)}
+                    <span className="share-bar" style={share(drawn(g), longest)} />
+                  </span>
+                </div>
               </th>
               <td>{describeTime(g.minutes)}</td>
               <td>{g.two_weeks > 0 && describeTime(g.two_weeks)}</td>

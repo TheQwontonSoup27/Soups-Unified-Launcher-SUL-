@@ -322,14 +322,17 @@ impl AppState {
         self.library()?.programs(&StdFs, &game.id).map_err(told)
     }
 
-    /// The picture the owner chose for a game, or else the one Steam has.
+    /// The picture the owner chose for a game, or else the one Steam has. A game from Steam need not be in the library for it.
     fn cover(&self, game_id: &str) -> Result<Option<Vec<u8>>, String> {
-        let game = self.game(game_id)?;
+        let app = match paths::steam_app(game_id) {
+            Some(app) => Some(app),
+            None => self.game(game_id)?.steam_app_id,
+        };
         let chosen = || {
             let file = self.manager().ok()?.artwork_of(game_id).ok()??;
             pictures::read(&file)
         };
-        let of_steam = || (**self.pictures).as_ref().ok()?.of(game.steam_app_id?);
+        let of_steam = || (**self.pictures).as_ref().ok()?.of(app?);
         Ok(chosen().or_else(of_steam))
     }
 

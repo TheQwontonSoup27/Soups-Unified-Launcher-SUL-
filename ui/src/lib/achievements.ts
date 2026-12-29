@@ -28,6 +28,8 @@ export interface Tally {
   /** Both without what is sold apart. */
   total: number;
   unlocked: number;
+  /** When the last one was unlocked, in Unix seconds. Null when some are left, or when Steam does not know all the days. */
+  finished: number | null;
   /** All that are unlocked, the newest first. */
   list: Array<{ name: string; when: number | null }>;
 }
@@ -36,7 +38,7 @@ export interface Tally {
 export type Tallies = Record<string, Tally>;
 
 export function expectTallies(v: unknown): Tallies {
-  const isTally = (t: unknown) => has(t, ["total", "unlocked", "list"]) && isList((t as Tally).list, ["name", "when"]);
+  const isTally = (t: unknown) => has(t, ["total", "unlocked", "finished", "list"]) && isList((t as Tally).list, ["name", "when"]);
   if (!has(v, []) || Array.isArray(v) || !Object.values(v as Tallies).every(isTally)) throw notUnderstood("achievements");
   return v as Tallies;
 }

@@ -26,6 +26,7 @@ export const hoursView = (extra: Partial<HoursView> = {}): HoursView => ({
   games: [],
   programs: [],
   months: months2026(0),
+  years: [{ year: 2026, games: {} }],
   left_out: 0,
   ...extra,
 });
@@ -33,10 +34,11 @@ export const hoursView = (extra: Partial<HoursView> = {}): HoursView => ({
 /** When a day begins on this computer, in Unix seconds. */
 export const at = (year: number, month: number, day: number, hour = 12) => new Date(year, month - 1, day, hour).getTime() / 1000;
 
-/** What is unlocked is given with its name and its time; `open` says how many are not. */
+/** What is unlocked is given with its name and its time, the newest first; `open` says how many are not. */
 export const tally = (unlocked: Array<[string, number | null]>, open = 0): Tally => ({
   total: unlocked.length + open,
   unlocked: unlocked.length,
+  finished: open > 0 ? null : (unlocked[0]?.[1] ?? null),
   list: unlocked.map(([name, when]) => ({ name, when })),
 });
 

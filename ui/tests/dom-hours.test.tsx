@@ -2,11 +2,13 @@ import { absent, act, click, installTauri, mount, one, resetBrowser, settle, wit
 import assert from "node:assert/strict";
 import { beforeEach, describe, test } from "node:test";
 import App from "../src/App";
+import type { Covers } from "../src/lib/covers";
 import { HoursController, type HoursView } from "../src/lib/hours";
 import type { GameView, LibraryApi } from "../src/lib/library";
 import GameLibrary from "../src/views/GameLibrary";
 import PlaytimeTracker from "../src/views/PlaytimeTracker";
 import { fakeCatalogue } from "./catalogue-fake";
+import { fakeCovers, fakePictures, watcherOf } from "./covers-fake";
 import { aLibrary, gogGame, steamGame } from "./fixtures";
 import { fakeHours, hoursView, months2026, played } from "./hours-fake";
 
@@ -18,8 +20,8 @@ const GAMES = [
   played("steam-9", 45, { name: "Beta", two_weeks: 45, last_day: "2026-12-29" }),
 ];
 
-async function page(view: Partial<HoursView> = {}, fake = fakeHours(hoursView({ games: GAMES, ...view }))) {
-  const { host, unmount } = await mount(<PlaytimeTracker hours={new HoursController(fake.api)} />);
+async function page(view: Partial<HoursView> = {}, fake = fakeHours(hoursView({ games: GAMES, ...view })), covers?: Covers) {
+  const { host, unmount } = await mount(<PlaytimeTracker hours={new HoursController(fake.api)} covers={covers} />);
   await settle();
   return { host, unmount, fake };
 }
@@ -63,6 +65,8 @@ describe("the page with the hours", () => {
 
     const year = await page({ since: "2025-06-01", months: months2026(...Array<number>(12).fill(0)) });
     assert.doesNotMatch(section(year.host, "Month by month").textContent ?? "", /Steam keeps only totals/, "nothing is unknown");
+    const bars = [...section(year.host, "Month by month").querySelectorAll(".month-bar")];
+    assert.deepEqual(bars.map(share), Array(12).fill("0"), "and nothing was played");
     year.unmount();
     const first = await page({ since: "2026-12-01" });
     assert.match(figures(first.host)[2]!, /^This month/, "counted from its first day");
@@ -84,6 +88,21 @@ describe("the page with the hours", () => {
     assert.deepEqual(longest(), [1, 45 / 95, 0], "the bars show the times the list is sorted by");
     await click(head("In all"));
     assert.deepEqual(names(host), ["Helldivers 2", "Steam game 480", "Beta"]);
+    unmount();
+  });
+
+  test("a picture stands beside the name of each game, also in the year, and each is read once", async () => {
+    fakePictures();
+    const { covers, asked } = fakeCovers({ "steam-480": 7 });
+    const fake = fakeHours(hoursView({ games: GAMES, years: [{ year: 2026, games: { "steam-480": 5 } }] }));
+    const { host, unmount } = await page({}, fake, covers);
+    const pictures = [...host.querySelectorAll(".cover")];
+    assert.equal(section(host, "Games").querySelectorAll("th[scope=row] .cover").length, 3);
+    assert.equal(section(host, "Your year").querySelectorAll("li .cover").length, 1);
+    for (const picture of pictures) await watcherOf(picture).see(true);
+    assert.deepEqual([...asked].sort(), ["steam-480", "steam-553850", "steam-9"]);
+    assert.deepEqual([...host.querySelectorAll(".cover img")].map((img) => img.getAttribute("src")), ["blob:7", "blob:7"]);
+    assert.deepEqual(names(host), ["HHelldivers 2", "Steam game 480", "BBeta"], "without a picture there is the first letter");
     unmount();
   });
 
@@ -245,7 +264,7 @@ describe("the hours in the library", () => {
       await act(async () => void window.dispatchEvent(new Event("focus")));
       assert.equal(asked(), 1);
       await click(withText(one(host, ".sidebar"), "button", "General Playtime Tracker"));
-      assert.ok(host.querySelector(".hours-table"), "the page has the hours at once");
+      assert.ok(host.querySelector(".hours-table .cover"), "the page has the hours at once, and the app's pictures");
       unmount();
     } finally {
       tauri.remove();

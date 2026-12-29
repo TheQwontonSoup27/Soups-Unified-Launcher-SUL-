@@ -21,8 +21,8 @@ const LISTED = [
 ];
 /** What was played too and is not installed. `kind`: 1 is a game, 2 a program. `mark` 3 is Steam's "adults only". */
 const PLAYED = [
-  { app: 9000010, name: "The Last Noodle" },
-  { app: 9000011, name: "Spoon Simulator" },
+  { app: 9000010, name: "The Last Noodle", picture: "upright" },
+  { app: 9000011, name: "Spoon Simulator", picture: "wide" },
   { app: 9000012, name: "Minestrone Manor" },
   { app: 9000013, name: "Return to Ramen" },
   { app: 9000014, name: "Bisque Bay" },
@@ -191,8 +191,8 @@ export function makeUpSteam(folder, more = 0) {
     "upright, one folder deeper": [`${"ab".repeat(20)}/library_capsule.jpg`, 300, 450],
     wide: ["header.jpg", 460, 215],
   };
-  const colours = [[[20, 24, 60], [230, 170, 20]], [[5, 5, 10], [230, 90, 10]], [[180, 30, 40], [250, 200, 120]]];
-  for (const [n, g] of LISTED.filter((g) => g.picture).entries()) {
+  const colours = [[[20, 24, 60], [230, 170, 20]], [[5, 5, 10], [230, 90, 10]], [[180, 30, 40], [250, 200, 120]], [[90, 60, 20], [240, 230, 190]], [[10, 60, 80], [190, 220, 230]]];
+  for (const [n, g] of [...LISTED, ...PLAYED].filter((g) => g.picture).entries()) {
     const [file, width, height] = shapes[g.picture];
     put(`Steam/appcache/librarycache/${g.app}/${file}`, picture(width, height, ...colours[n]));
   }

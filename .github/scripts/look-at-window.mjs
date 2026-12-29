@@ -84,6 +84,13 @@ const hours = await until("the table with the hours", () => {
 });
 await sleep(500);
 await picture("hours.jpg");
+await until("the year, with a picture or a letter for each game", () => {
+  const year = document.querySelector("[aria-label='Your year']");
+  year?.scrollIntoView();
+  const covers = [...(year?.querySelectorAll(".cover") ?? [])];
+  return covers.length > 0 && covers.every((c) => c.textContent !== "" || c.querySelector("img")?.complete);
+});
+await picture("year.jpg");
 
 // 3. How long an answer takes.
 const asks = [["app_info", {}, 200], ["list_games", {}, 60], ["hours_view", { utcOffsetMinutes: 0 }, 30], ["achievements_view", {}, 30], ["achievements_of", { gameId: "steam-9000001" }, 60], ["game_cover", { gameId: "steam-9000001" }, 60]];

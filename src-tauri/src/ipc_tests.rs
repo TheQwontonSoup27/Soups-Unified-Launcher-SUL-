@@ -1033,7 +1033,7 @@ fn the_page_gets_the_hours_and_can_delete_them() {
     assert_eq!(
         keys(&view),
         [
-            "account", "games", "left_out", "months", "problem", "programs", "since"
+            "account", "games", "left_out", "months", "problem", "programs", "since", "years"
         ]
     );
     assert_eq!(
@@ -1042,6 +1042,7 @@ fn the_page_gets_the_hours_and_can_delete_them() {
     );
     assert_eq!(view["months"].as_array().unwrap().len(), 12);
     assert_eq!(keys(&view["months"][11]), ["minutes", "month", "year"]);
+    assert_eq!(keys(&view["years"][0]), ["games", "year"]);
     assert_eq!(
         view["games"],
         json!([
@@ -1079,7 +1080,7 @@ fn the_page_gets_the_achievements_and_can_delete_them() {
 
     let shell = shell_in(dir, steam_and_gog());
     let expected = json!({
-        "steam-480": { "total": 2, "unlocked": 1, "list": [{ "name": "SPOON", "when": 5 }] },
+        "steam-480": { "total": 2, "unlocked": 1, "finished": null, "list": [{ "name": "SPOON", "when": 5 }] },
     });
     let view = || shell.call("achievements_view", json!({})).unwrap();
     assert_eq!(view(), expected);
@@ -1110,9 +1111,11 @@ fn the_page_gets_the_achievements_and_can_delete_them() {
 #[test]
 fn the_page_gets_the_picture_of_a_game_as_it_is() {
     let dir = tempfile::tempdir().unwrap();
-    let kept = dir.path().join("Steam/appcache/librarycache/553850");
-    std::fs::create_dir_all(&kept).unwrap();
-    std::fs::write(kept.join("header.jpg"), b"\xFF\xD8\xFF by Steam").unwrap();
+    for app in ["553850", "480"] {
+        let kept = dir.path().join("Steam/appcache/librarycache").join(app);
+        std::fs::create_dir_all(&kept).unwrap();
+        std::fs::write(kept.join("header.jpg"), b"\xFF\xD8\xFF by Steam").unwrap();
+    }
     let own = dir.path().join("own.png");
     std::fs::write(&own, b"\x89PNG\r\n\x1a\n by the owner").unwrap();
 
@@ -1136,8 +1139,14 @@ fn the_page_gets_the_picture_of_a_game_as_it_is() {
     assert!(cover("steam-553850").ends_with("by Steam"));
     assert_eq!(cover("gog-1"), "");
 
-    let unknown = shell.call("game_cover", json!({ "gameId": "steam-480" }));
-    assert_eq!(unknown, Err(json!("the library has no game \"steam-480\"")));
+    // The pages about the hours show games too that are not installed.
+    assert!(cover("steam-480").ends_with("by Steam"));
+    assert_eq!(cover("steam-20"), "");
+    for id in ["480", "steam-../480", "gog-2"] {
+        let unknown = shell.call("game_cover", json!({ "gameId": id }));
+        let why = format!("the library has no game {id:?}");
+        assert_eq!(unknown, Err(json!(why)));
+    }
 }
 
 #[test]

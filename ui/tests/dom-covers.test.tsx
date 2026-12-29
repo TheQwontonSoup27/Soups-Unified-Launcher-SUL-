@@ -3,57 +3,21 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { App } from "../src/App";
 import { Cover } from "../src/components/Cover";
-import { Covers, type CoversApi } from "../src/lib/covers";
+import type { Covers } from "../src/lib/covers";
 import type { GameView } from "../src/lib/library";
 import GameLibrary from "../src/views/GameLibrary";
 import { fakeCatalogue } from "./catalogue-fake";
+import { FakeWatcher, fakeCovers, fakePictures, watcherOf } from "./covers-fake";
 import { aLibrary, gogGame, steamGame } from "./fixtures";
 
-/** What watches whether a card is near the window. The test says when it is. */
-class FakeWatcher {
-  static all: FakeWatcher[] = [];
-  watched: Element | null = null;
-  constructor(
-    private readonly tell: (seen: Array<{ isIntersecting: boolean }>) => void,
-    readonly options: { root?: Element | null; rootMargin?: string },
-  ) {
-    FakeWatcher.all.push(this);
-  }
-  observe = (el: Element) => void (this.watched = el);
-  disconnect = () => void (this.watched = null);
-  async see(isIntersecting: boolean) {
-    await act(async () => this.tell([{ isIntersecting }]));
-    await settle();
-  }
-}
-
-const realWatcher = globalThis.IntersectionObserver;
 const pages: Mounted[] = [];
 beforeEach(() => {
   resetBrowser();
-  FakeWatcher.all = [];
-  globalThis.IntersectionObserver = FakeWatcher as unknown as typeof IntersectionObserver;
-  URL.createObjectURL = (file) => `blob:${(file as Blob).size}`;
-  URL.revokeObjectURL = () => {};
+  fakePictures();
 });
-afterEach(() => {
-  pages.splice(0).forEach((page) => page.unmount());
-  globalThis.IntersectionObserver = realWatcher;
-});
+afterEach(() => pages.splice(0).forEach((page) => page.unmount()));
 
 const GAMES = [steamGame, gogGame];
-
-/** `sizes` says how large the picture of each game is; its address then ends in that number. */
-function fakeCovers(sizes: Record<string, number>) {
-  const asked: string[] = [];
-  const api: CoversApi = {
-    async cover(id) {
-      asked.push(id);
-      return new ArrayBuffer(sizes[id] ?? 0);
-    },
-  };
-  return { asked, sizes, covers: new Covers(api) };
-}
 
 async function show(covers: Covers | undefined, catalogue = fakeCatalogue(GAMES)) {
   const page = await mount(<GameLibrary api={aLibrary(GAMES)} managerApi={null} playApi={null} catalogueApi={catalogue.api} warmApi={null} covers={covers} />);
@@ -64,14 +28,14 @@ async function show(covers: Covers | undefined, catalogue = fakeCatalogue(GAMES)
 
 const card = (host: HTMLElement, game: GameView) => withText(one(host, "[aria-label='Your games']"), "article h3", game.name).closest("article") as HTMLElement;
 const cover = (host: HTMLElement, game: GameView) => one(card(host, game), ".cover");
-const comesNear = (host: HTMLElement, game: GameView) => FakeWatcher.all.find((w) => w.watched === cover(host, game))!.see(true);
+const comesNear = (host: HTMLElement, game: GameView) => watcherOf(cover(host, game)).see(true);
 
 describe("the pictures on the cards", () => {
   test("a card asks for its picture when it comes near the window, and shows it", async () => {
     const { covers, asked } = fakeCovers({ [steamGame.id]: 7 });
     const host = await show(covers);
     assert.deepEqual(asked, []);
-    const watcher = FakeWatcher.all.find((w) => w.watched === cover(host, steamGame))!;
+    const watcher = watcherOf(cover(host, steamGame));
     await watcher.see(false);
     assert.deepEqual(asked, []);
     await watcher.see(true);
@@ -98,7 +62,7 @@ describe("the pictures on the cards", () => {
 
   test("a card that is gone is not watched any longer", async () => {
     const host = await show(fakeCovers({}).covers);
-    const watcher = FakeWatcher.all.find((w) => w.watched === cover(host, steamGame))!;
+    const watcher = watcherOf(cover(host, steamGame));
     pages.pop()!.unmount();
     assert.equal(watcher.watched, null);
   });

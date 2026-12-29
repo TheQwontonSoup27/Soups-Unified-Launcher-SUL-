@@ -27,6 +27,13 @@ export interface Month {
   minutes: number | null;
 }
 
+/** What was played in one year, as far as SUL knows it. */
+export interface Year {
+  year: number;
+  /** Minutes by the games' ids. */
+  games: Record<string, number>;
+}
+
 export interface HoursView {
   /** Why there are no new numbers from Steam. What SUL knew before is still here. */
   problem: string | null;
@@ -38,6 +45,8 @@ export interface HoursView {
   programs: GameHours[];
   /** Twelve, this month last. */
   months: Month[];
+  /** Since SUL counts, this year last. */
+  years: Year[];
   /** How many games for adults are left out. */
   left_out: number;
 }
@@ -67,7 +76,7 @@ export function tauriHoursApi(): HoursApi | null {
 function expectHours(v: unknown): HoursView {
   const areGames = (list: unknown) => isList(list, ["id", "minutes", "last_day"]);
   const view = v as HoursView;
-  if (!has(v, ["problem", "since", "left_out"]) || !areGames(view.games) || !areGames(view.programs) || !isList(view.months, ["year", "month", "minutes"])) throw notUnderstood("hours");
+  if (!has(v, ["problem", "since", "left_out"]) || !areGames(view.games) || !areGames(view.programs) || !isList(view.months, ["year", "month", "minutes"]) || !isList(view.years, ["year", "games"])) throw notUnderstood("hours");
   return view;
 }
 
@@ -93,7 +102,10 @@ export function describeDay(day: string, now = new Date()): string {
   return time === daysAgo(0) ? "today" : time === daysAgo(1) ? "yesterday" : writeDate(day);
 }
 
-export function writeMonth({ year, month }: Month, style: "long" | "short"): string {
+/** Without the year, for where that is said already. */
+export const writeDayOfYear = (day: string, month: "long" | "short"): string => dateOf(day).toLocaleDateString([], { day: "numeric", month });
+
+export function writeMonth({ year, month }: Pick<Month, "year" | "month">, style: "long" | "short"): string {
   return new Date(year, month - 1).toLocaleDateString([], style === "long" ? { month: "long", year: "numeric" } : { month: "short" });
 }
 

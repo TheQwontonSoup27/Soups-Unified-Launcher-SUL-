@@ -30,6 +30,8 @@ pub struct HoursView {
     pub programs: Vec<GameHours>,
     /// The last twelve months, this one last.
     pub months: Vec<Month>,
+    /// The years since SUL began to write the totals down, this one last.
+    pub years: Vec<Year>,
     /// How many games are left out because the owner or Steam marked them for adults.
     pub left_out: usize,
 }
@@ -60,6 +62,14 @@ pub struct Month {
     pub month: u32,
     /// `None` when SUL cannot know: it had not begun to write the totals down.
     pub minutes: Option<u32>,
+}
+
+/// One year of play, game by game, as far as SUL knows it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Year {
+    pub year: u32,
+    /// Minutes of every game that was played, by its id in the library.
+    pub games: BTreeMap<String, u32>,
 }
 
 /// The clock on the owner's wall.
@@ -181,6 +191,7 @@ impl Books {
             games: named(&shown),
             programs: named(&programs),
             months: last_twelve(&shown, today),
+            years: years(&shown, today),
             left_out: book.totals().filter(|(id, ..)| adult(id)).count(),
         }
     }
@@ -232,6 +243,23 @@ fn last_twelve(book: &Book, today: u32) -> Vec<Month> {
         .skip(this_month as usize)
         .take(12)
         .collect()
+}
+
+fn years(book: &Book, today: u32) -> Vec<Year> {
+    let year = |day| civil(day).0;
+    let known = book.since().map(|since| year(since)..=year(today));
+    let begins = |year| days_from_civil(year, 1, 1).unwrap_or(0);
+    let of = |year| {
+        let played = book.played(begins(year), begins(year + 1).saturating_sub(1));
+        let games = played
+            .into_iter()
+            .map(|(id, minutes)| (id.to_owned(), minutes));
+        Year {
+            year,
+            games: games.collect(),
+        }
+    };
+    known.into_iter().flatten().map(of).collect()
 }
 
 fn date(day: u32) -> String {
@@ -375,6 +403,36 @@ mod tests {
         let later = look(1200, noon(2027, 2, 1), noon(2027, 2, 2));
         let game = &later.games[0];
         assert_eq!((game.this_month, game.this_year), (70, 100));
+    }
+
+    #[test]
+    fn every_year_since_sul_counts_has_its_own_hours() {
+        let dir = tempfile::tempdir().unwrap();
+        let empty = service(dir.path()).look(Err(NoHours::NoSteam), &[], clock(noon(2026, 12, 1)));
+        assert_eq!(empty.years, [], "it has not begun to count");
+
+        let hours = service(dir.path());
+        let at = |ten, twenty, when| {
+            let games = vec![game(10, ten, when), game(20, twenty, noon(2025, 5, 5))];
+            hours.look(steam(games), &[], clock(when))
+        };
+        let year = |year, games: &[(&str, u32)]| Year {
+            year,
+            games: games.iter().map(|(id, m)| (id.to_string(), *m)).collect(),
+        };
+        let first = at(1000, 50, noon(2026, 12, 29));
+        assert_eq!(first.years, [year(2026, &[])]);
+        at(1100, 50, noon(2026, 12, 31));
+        at(1130, 50, noon(2027, 1, 1));
+        at(1135, 50, noon(2027, 12, 31));
+        let last = at(1235, 50, noon(2029, 2, 1));
+        let expected = [
+            year(2026, &[("steam-10", 100)]),
+            year(2027, &[("steam-10", 35)]),
+            year(2028, &[]),
+            year(2029, &[("steam-10", 100)]),
+        ];
+        assert_eq!(last.years, expected);
     }
 
     /// Two hours after midnight in London it is still yesterday evening in Toronto.
@@ -527,6 +585,8 @@ mod tests {
         let program = &view.programs[0];
         assert_eq!(program.name.as_deref(), Some("Wallpapers"));
         assert_eq!((program.minutes, program.this_month), (10_000, 1000));
+        let games: Vec<_> = view.years[0].games.keys().collect();
+        assert_eq!(games, ["steam-10"]);
         assert_eq!(known(&view), [(12, Some(10))]);
         assert_eq!(view.left_out, 0);
     }

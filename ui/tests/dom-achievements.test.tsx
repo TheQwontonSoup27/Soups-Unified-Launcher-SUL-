@@ -90,7 +90,7 @@ describe("the achievements in the details of a game", () => {
     assert.equal(items(list(host, "Unlocked"))[0]![0], "Spoon");
     assert.match(host.textContent ?? "", /Steam has no list for this game on this PC any more/);
     unmount();
-    const apart = await details([], { total: 0, unlocked: 0, list: [{ name: "Hot", when: null }] });
+    const apart = await details([], { ...tally([["Hot", null]]), total: 0, unlocked: 0 });
     assert.equal(one(apart.host, ".share-bar").style.getPropertyValue("--share"), "0", "only what is sold apart was unlocked");
     apart.unmount();
   });

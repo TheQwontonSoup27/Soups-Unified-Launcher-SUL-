@@ -137,7 +137,7 @@ fn sets(schema: &[u8], own: &[u8]) -> Option<Vec<AchievementSet>> {
                 made.name
             },
             about: Some(made.about).filter(|about| !about.is_empty()),
-            when: own.times.get(&at).copied(),
+            when: own.times.get(&at).copied().filter(|when| *when > 0),
             progress: so_far.map(|so_far| (made.goal.min(*so_far), made.goal)),
         });
     }
@@ -516,6 +516,14 @@ mod tests {
         };
         assert_eq!(set.unlocked[1], expected);
         assert_eq!((set.open[0].when, &set.open[0].about), (None, &None));
+    }
+
+    /// Steam did not always write the day down.
+    #[test]
+    fn one_without_a_day_is_unlocked_all_the_same() {
+        let set = only_set(&[at("Old Spoon", 0), at("Night Soup", 5)]);
+        let said: Vec<_> = set.unlocked.iter().map(|a| (&*a.name, a.when)).collect();
+        assert_eq!(said, [("Night Soup", Some(5)), ("Old Spoon", None)]);
     }
 
     #[test]

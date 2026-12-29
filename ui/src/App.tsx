@@ -20,7 +20,7 @@ import SettingsView from "./views/SettingsView";
 function renderView(view: ViewId, query: string, hours: HoursController, covers: Covers | undefined) {
   if (view === "library") return <GameLibrary query={query} hours={hours} covers={covers} />;
   if (view === "settings") return <SettingsView />;
-  if (view === "playtime") return <PlaytimeTracker hours={hours} />;
+  if (view === "playtime") return <PlaytimeTracker hours={hours} covers={covers} />;
   if (view === "module:diagnostics") return <DiagnosticsView />;
   if (view === "module:mods") return <ModsView />;
   return renderModule(view.slice("module:".length));

@@ -49,7 +49,7 @@ describe("asking for the achievements", () => {
   test("an answer in another shape is not used", async () => {
     const fake = fakeHours();
     const hours = new HoursController(fake.api);
-    for (const wrong of [null, [], 5, { a: null }, { a: { total: 1, unlocked: 1 } }, { a: { total: 1, unlocked: 1, list: [null] } }]) {
+    for (const wrong of [null, [], 5, { a: null }, { a: { total: 1, unlocked: 1, finished: null } }, { a: { total: 1, unlocked: 1, list: [] } }, { a: { total: 1, unlocked: 1, finished: null, list: [null] } }]) {
       fake.tallies = wrong as never;
       await hours.load();
       assert.match(hours.getSnapshot().error ?? "", /does not understand/, JSON.stringify(wrong));
