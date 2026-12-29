@@ -131,13 +131,17 @@ fn scan_view(index: &LibraryIndex, report: &MergeReport) -> ScanView {
     }
 }
 
+/// The clock, in seconds since 1970 (UTC).
+pub(crate) fn unix_now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
+
 /// Move an unreadable library file out of the way, keeping its bytes.
 fn quarantine(path: &Path) -> Result<PathBuf> {
-    let stamp = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs());
     let mut aside = path.as_os_str().to_owned();
-    aside.push(format!(".corrupt-{stamp}"));
+    aside.push(format!(".corrupt-{}", unix_now()));
     let aside = PathBuf::from(aside);
     std::fs::rename(path, &aside).map_err(|e| Error::io(path, e))?;
     Ok(aside)

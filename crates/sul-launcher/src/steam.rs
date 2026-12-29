@@ -151,9 +151,14 @@ fn open_with_shell(_url: &str) -> Result<()> {
     ))
 }
 
-/// Answers "is a Steam client running on this machine?" without touching it.
+/// Answers what the Steam client on this machine is doing, without touching it.
 pub trait ClientProbe: Send + Sync {
     fn client_running(&self) -> bool;
+
+    /// Whether Steam runs a game now. A probe that cannot tell says no.
+    fn game_running(&self) -> bool {
+        false
+    }
 }
 
 /// Reads the `pid` value Steam keeps under `HKCU\SOFTWARE\Valve\Steam\ActiveProcess`.
@@ -226,24 +231,31 @@ mod windows_impl {
     }
 }
 
+impl<R: RegistryAccess, P> RegistryProbe<R, P> {
+    /// A number that Steam keeps in one of its own keys.
+    fn number(&self, key: &str, name: &str) -> Option<u32> {
+        let key = KeyPath::new(Hive::CurrentUser, View::Registry64, key);
+        self.0
+            .key(&key)
+            .inspect_err(|error| tracing::debug!(%error, "could not read what Steam is doing"))
+            .ok()??
+            .dword(name)
+    }
+}
+
 impl<R: RegistryAccess + Send + Sync, P: Programs> ClientProbe for RegistryProbe<R, P> {
     fn client_running(&self) -> bool {
-        let key = KeyPath::new(
-            Hive::CurrentUser,
-            View::Registry64,
-            r"SOFTWARE\Valve\Steam\ActiveProcess",
-        );
-        match self.0.key(&key) {
-            Ok(Some(key)) => key
-                .dword("pid")
-                .and_then(|pid| self.1.name_of(pid))
-                .is_some_and(|program| program.eq_ignore_ascii_case("steam.exe")),
-            Ok(None) => false,
-            Err(error) => {
-                tracing::debug!(%error, "could not read Steam's active process");
-                false
-            }
-        }
+        self.number(r"SOFTWARE\Valve\Steam\ActiveProcess", "pid")
+            .and_then(|pid| self.1.name_of(pid))
+            .is_some_and(|program| program.eq_ignore_ascii_case("steam.exe"))
+    }
+
+    /// Steam notes the app id of the running game beside its other settings; 0 means none.
+    fn game_running(&self) -> bool {
+        self.client_running()
+            && self
+                .number(r"SOFTWARE\Valve\Steam", "RunningAppID")
+                .is_some_and(|app| ![0, ATTACH_APP_ID].contains(&app))
     }
 }
 
@@ -388,6 +400,11 @@ impl SteamManager {
     /// Whether a Steam client is up: an attached session, or the registry's active process.
     pub fn client_running(&self) -> bool {
         self.is_connected() || self.inner.probe.client_running()
+    }
+
+    /// Whether Steam runs a game now.
+    pub fn game_running(&self) -> bool {
+        self.inner.probe.game_running()
     }
 
     /// Ask Steam to start a game and say how the request was routed.
@@ -669,6 +686,38 @@ mod tests {
         // Windows hands numbers out again, so by now it can belong to anything.
         let other = Open(&[(4242, "notsteam.exe"), (7, "steam.exe")]);
         assert!(!RegistryProbe(Fake::Pid(4242), other).client_running());
+    }
+
+    /// What Steam writes down on a pretend PC while it runs this app.
+    struct Plays(u32);
+
+    impl RegistryAccess for Plays {
+        fn subkeys(&self, _: &KeyPath) -> Result<Vec<RawKey>> {
+            Ok(Vec::new())
+        }
+
+        fn key(&self, path: &KeyPath) -> Result<Option<RawKey>> {
+            let mut key = RawKey::new("Steam");
+            key.insert("RunningAppID", RegValue::Dword(self.0));
+            match path.path.as_str() {
+                r"SOFTWARE\Valve\Steam" => Ok(Some(key)),
+                _ => Fake::Pid(4242).key(path),
+            }
+        }
+    }
+
+    #[test]
+    fn steam_says_whether_it_runs_a_game() {
+        const STEAM: &[(u32, &str)] = &[(4242, "steam.exe")];
+        let playing = |app, programs| RegistryProbe(Plays(app), Open(programs)).game_running();
+        assert!(playing(774_801, STEAM));
+        assert!(!playing(0, STEAM), "0 = no game");
+        assert!(
+            !playing(774_801, &[]),
+            "left behind by a Steam that is gone"
+        );
+        assert!(!playing(ATTACH_APP_ID, STEAM), "that is SUL itself");
+        assert!(!RegistryProbe(Fake::Missing, Open(STEAM)).game_running());
     }
 
     // --- the attachment --------------------------------------------------

@@ -22,6 +22,7 @@
 //! | Protected roots, atomic writes, isolated copies                                       | [`fsops`]       |
 //! | Interrupted multi-step operations are detectable                                      | [`journal`]     |
 //! | How many files to read at once, by the kind of drive                                  | [`drive`]       |
+//! | Reading files ahead of time, so they are in memory when a game asks for them          | [`warm`]        |
 //! | Structured JSONL logs with secret redaction                                           | [`logging`]     |
 //! | Where each game's isolated data lives                                                 | [`storage`]     |
 //! | Safe Windows file names                                                               | [`names`]       |
@@ -40,5 +41,6 @@ pub mod safepath;
 pub mod storage;
 pub mod templates;
 pub mod updater;
+pub mod warm;
 
 pub use error::{Error, Result};

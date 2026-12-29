@@ -15,6 +15,7 @@
 //! | Five-status capability labels with an evidence rule                                                   | [`capability`] |
 //! | The persisted library: scan results plus each game's ticks                                            | [`library`]    |
 //! | The library as the UI uses it (scan, list, matrix, tick)                                              | [`service`]    |
+//! | Warming a game up: its files are read ahead of time, one game at a time                               | [`warm`]       |
 //! | Discord Rich Presence over local IPC (opt-in)                                                         | [`discord`]    |
 //!
 //! Depends on `sul-core` only. The optional `steam` feature turns on the real Steamworks bindings.
@@ -30,3 +31,4 @@ pub mod matrix;
 pub mod registry;
 pub mod service;
 pub mod steam;
+pub mod warm;

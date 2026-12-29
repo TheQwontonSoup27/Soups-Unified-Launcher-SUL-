@@ -141,6 +141,10 @@ fn the_steam_running_check_answers_without_touching_anything_and_agrees_with_its
     let first = probe.client_running();
     assert_eq!(first, probe.client_running());
     assert_eq!(first, SteamManager::system().client_running());
+    // The same for the game that Steam runs. Without Steam there is none.
+    let game = SteamManager::system().game_running();
+    assert_eq!(game, probe.game_running());
+    assert!(first || !game);
 }
 
 #[test]
