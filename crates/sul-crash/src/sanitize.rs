@@ -6,9 +6,9 @@
 //!
 //! | Rule              | What goes                                                                   | Replaced by              |
 //! |-------------------|-----------------------------------------------------------------------------|--------------------------|
-//! | `webhook_url`     | a Discord webhook address (`sul_core::logging::redact_text`, the one place that knows) | `[REDACTED]` |
+//! | `webhook_url`     | a Discord webhook address (`sul_core::logging::redact_webhooks`, the one place that knows) | `[REDACTED]` |
 //! | `url_credentials` | `user:password@` inside `scheme://...`                                      | `<redacted:credentials>` |
-//! | `token`           | known token shapes, JWTs, long mixed-case secrets, and values after `password=`, `token:`, `Authorization: Bearer` and the like | `<redacted:token>` |
+//! | `token`           | known token shapes, JWTs, long mixed-case secrets, `?key=` in a web address, and values after `password=`, `token:`, `Authorization: Bearer` and the like | `<redacted:token>` |
 //! | `email`           | an e-mail address                                                           | `<redacted:email>`       |
 //! | `user_path`       | the account name in `C:\Users\<name>\`, `/Users/<name>/`, `/home/<name>/`   | `<user>`                 |
 //! | `user_name`       | the account name the caller says belongs to this machine, anywhere          | `<user>`                 |
@@ -220,7 +220,7 @@ impl Sanitizer {
         let mut cur = text.to_owned();
 
         // Webhook addresses: sul-core's masker is the one definition. The number it masked is the growth in `[REDACTED]`.
-        let masked = sul_core::logging::redact_text(&cur);
+        let masked = sul_core::logging::redact_webhooks(&cur);
         hits.add(
             Rule::WebhookUrl,
             count_of(&masked, Rule::WebhookUrl.placeholder())
@@ -350,6 +350,7 @@ fn is_token_char(c: u8) -> bool {
 
 fn tokens(s: &str) -> Vec<Span> {
     let mut spans = context_secrets(s);
+    spans.extend(address_keys(s));
     spans.extend(shaped_tokens(s));
     spans.sort_unstable();
     // The two scans can find the same text; keep the earliest and the widest.
@@ -422,6 +423,25 @@ fn context_secrets(s: &str) -> Vec<Span> {
     }
     spans.sort_unstable();
     spans.dedup();
+    spans
+}
+
+/// The value of a query parameter called exactly `key` (`?key=...` or `&key=...`), which is how Steam's web service takes
+/// its key. The plain word is not in [`SECRET_KEYS`]: logs write `key=value` about ordinary settings all the time.
+fn address_keys(s: &str) -> Vec<Span> {
+    let b = s.as_bytes();
+    let lower = s.to_ascii_lowercase();
+    let mut spans = Vec::new();
+    for (at, name) in lower.match_indices("key=") {
+        if at == 0 || !matches!(b[at - 1], b'?' | b'&') {
+            continue;
+        }
+        let (start, end) = value_run(b, at + name.len());
+        // An already replaced value starts with `<`, where `value_run` stops: nothing is taken twice.
+        if end > start {
+            spans.push((start, end));
+        }
+    }
     spans
 }
 
@@ -1108,6 +1128,28 @@ mod tests {
             ("cookie: a=1", "cookie: <redacted:token>"),
         ] {
             assert_eq!(out(&s, input), expect, "input: {input}");
+        }
+    }
+
+    #[test]
+    fn a_steam_key_in_a_web_address_is_taken_even_though_it_is_plain_hex() {
+        let s = plain();
+        let key = "0123456789ABCDEF0123456789ABCDEF";
+        for (before, after) in [("?", "&steamid=1"), ("?a=1&", ""), ("?a=1&", "&b=2")] {
+            let text = format!("error for https://x.test/v1/{before}key={key}{after} was refused");
+            let r = s.redact(&text);
+            assert_eq!(
+                r.text,
+                format!(
+                    "error for https://x.test/v1/{before}key=<redacted:token>{after} was refused"
+                ),
+            );
+            assert_eq!(r.hits.get(Rule::Token), 1);
+            assert_eq!(out(&s, &r.text), r.text, "running it twice changes nothing");
+        }
+        // The word "key" anywhere else introduces nothing: a log says `key=value` about settings all the time.
+        for text in ["key=F5", "hotkey=F5", "?monkey=3&turkey=4", "what? key = 5"] {
+            assert_eq!(out(&s, text), text);
         }
     }
 

@@ -15,6 +15,11 @@
 //! * [`window`]: cutting a clip out of the rolling buffer (with the lead-up the owner sets, up to 60 seconds) and finding
 //!   what can be saved after a crash.
 //! * [`space`]: whether the drive has room before a long recording starts.
+//! * [`segname`]: the file names of the buffer's pieces, which say whether each is whole.
+//! * [`encoders`]: which codecs to offer for a graphics card.
+//! * [`markers`]: labelled markers on a clip's timeline.
+//! * [`meter`]: what recording costs right now, against what was predicted.
+//! * [`mark`]: the invisible in-picture mark: when it goes in, and how a read-back is judged.
 //!
 //! # What it is not
 //!
@@ -29,7 +34,12 @@
 #![forbid(unsafe_code)]
 
 pub mod caps;
+pub mod encoders;
 pub mod grant;
 pub mod madeby;
+pub mod mark;
+pub mod markers;
+pub mod meter;
+pub mod segname;
 pub mod space;
 pub mod window;

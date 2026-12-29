@@ -1,0 +1,16 @@
+[package]
+name = "sul-clip-fs"
+description = "Lists the clip buffer's folder and says which recorded pieces are whole, so clips can be saved after a crash: it reads names only and changes nothing"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+sul-clip = { path = "../sul-clip" }
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile = "3"

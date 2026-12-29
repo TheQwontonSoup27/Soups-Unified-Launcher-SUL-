@@ -23,6 +23,10 @@ const SENSITIVE: &[&str] = &[
     "webhook",
 ];
 
+/// Names (whole, any case) of query parameters in a web address whose value is never written. Steam's web service takes
+/// its key in the address, and the message of a failed request usually quotes the whole address (D-193).
+const SECRET_PARAMS: &[&str] = &["key", "access_token", "token", "api_key", "apikey"];
+
 const REDACTED: &str = "[REDACTED]";
 
 pub struct Logger {
@@ -54,18 +58,42 @@ fn is_discord_webhook(run: &str) -> bool {
     plain.contains("discord") && plain.contains("/webhooks/")
 }
 
-fn push_run(out: &mut String, run: &str) {
-    out.push_str(if is_discord_webhook(run) {
-        REDACTED
-    } else {
-        run
-    });
+/// `run` with the value of every secret query parameter replaced (and unchanged when there is none).
+fn mask_query(run: &str) -> String {
+    let Some(q) = run.find('?') else {
+        return run.to_string();
+    };
+    let (head, tail) = run.split_at(q + 1);
+    let mut out = String::from(head);
+    let mut rest = tail;
+    loop {
+        let end = rest.find(['&', '?']).unwrap_or(rest.len());
+        let (part, after) = rest.split_at(end);
+        match part.split_once('=') {
+            // An empty value has nothing to hide. (It also keeps this rule idempotent: `[` ends an address run, so
+            // the `key=` of an already hidden `key=[REDACTED]` is seen as a run of its own.)
+            Some((name, value))
+                if !value.is_empty()
+                    && SECRET_PARAMS.contains(&name.to_ascii_lowercase().as_str()) =>
+            {
+                out.push_str(name);
+                out.push('=');
+                out.push_str(REDACTED);
+            }
+            _ => out.push_str(part),
+        }
+        match after.chars().next() {
+            Some(sep) => {
+                out.push(sep);
+                rest = &after[1..];
+            }
+            None => return out,
+        }
+    }
 }
 
-/// `text` with every Discord webhook URL replaced by `[REDACTED]`; everything around it is kept as it was.
-/// Use it on any text that may come to hold such a URL before it is written or shown, such as the message of
-/// an error from an HTTP request, which usually quotes the address it failed on.
-pub fn redact_text(text: &str) -> String {
+/// `text` with each run of address characters (see [`is_url_char`]) passed through `mask`; everything between is kept.
+fn mask_runs(text: &str, mask: impl Fn(&str) -> String) -> String {
     let mut out = String::with_capacity(text.len());
     let mut run_start: Option<usize> = None;
     for (i, c) in text.char_indices() {
@@ -73,19 +101,45 @@ pub fn redact_text(text: &str) -> String {
             run_start.get_or_insert(i);
         } else {
             if let Some(start) = run_start.take() {
-                push_run(&mut out, &text[start..i]);
+                out.push_str(&mask(&text[start..i]));
             }
             out.push(c);
         }
     }
     if let Some(start) = run_start {
-        push_run(&mut out, &text[start..]);
+        out.push_str(&mask(&text[start..]));
     }
     out
 }
 
+/// `text` with every Discord webhook URL replaced by `[REDACTED]`; everything around it is kept as it was. For a caller
+/// with its own rules for other secrets (`sul-crash`). Logs use [`redact_text`].
+pub fn redact_webhooks(text: &str) -> String {
+    mask_runs(text, |run| {
+        if is_discord_webhook(run) {
+            REDACTED.to_owned()
+        } else {
+            run.to_owned()
+        }
+    })
+}
+
+/// `text` with every Discord webhook URL replaced by `[REDACTED]`, and the value of every secret query parameter in a
+/// web address (`?key=...`) likewise; everything around them is kept as it was.
+/// Use it on any text that may come to hold such a URL before it is written or shown, such as the message of
+/// an error from an HTTP request, which usually quotes the address it failed on.
+pub fn redact_text(text: &str) -> String {
+    mask_runs(text, |run| {
+        if is_discord_webhook(run) {
+            REDACTED.to_owned()
+        } else {
+            mask_query(run)
+        }
+    })
+}
+
 /// A copy of `v` that is safe to write: values under a sensitive field name are replaced, and any Discord
-/// webhook URL inside any text is masked.
+/// webhook URL or secret query value inside any text is masked.
 pub fn redact(v: &Value) -> Value {
     match v {
         Value::Object(m) => {
@@ -300,5 +354,125 @@ mod tests {
         std::fs::remove_dir_all(&dir).ok();
         assert!(text.contains("post failed: [REDACTED]"), "{text}");
         assert!(!text.contains(TOKEN) && !text.contains(ID), "{text}");
+    }
+}
+
+#[cfg(test)]
+mod secret_in_an_address {
+    use super::*;
+
+    const KEY: &str = "0123456789ABCDEF0123456789ABCDEF";
+
+    fn url(q: &str) -> String {
+        format!("https://api.steampowered.com/IPlayerService/GetOwnedGames/v0001/?{q}")
+    }
+
+    #[test]
+    fn the_key_is_hidden_and_the_steam_id_is_kept() {
+        let out = redact_text(&url(&format!("key={KEY}&steamid=76561198000000000")));
+        assert!(!out.contains(KEY));
+        assert!(out.ends_with("?key=[REDACTED]&steamid=76561198000000000"));
+    }
+
+    #[test]
+    fn it_is_hidden_first_middle_and_last() {
+        for q in [
+            format!("key={KEY}&a=1&b=2"),
+            format!("a=1&key={KEY}&b=2"),
+            format!("a=1&b=2&key={KEY}"),
+        ] {
+            let out = redact_text(&url(&q));
+            assert!(!out.contains(KEY), "{out}");
+            assert!(out.contains("key=[REDACTED]"), "{out}");
+        }
+    }
+
+    #[test]
+    fn a_second_question_mark_does_not_hide_a_key() {
+        let out = redact_text(&url(&format!("x=1?key={KEY}")));
+        assert!(!out.contains(KEY), "{out}");
+        assert!(out.ends_with("x=1?key=[REDACTED]"), "{out}");
+    }
+
+    #[test]
+    fn a_key_before_a_second_question_mark_is_hidden_too() {
+        let out = redact_text(&url(&format!("key={KEY}?x=1")));
+        assert!(!out.contains(KEY), "{out}");
+        assert!(out.ends_with("key=[REDACTED]?x=1"), "{out}");
+    }
+
+    #[test]
+    fn the_other_secret_names_and_any_case_are_hidden() {
+        for name in [
+            "KEY",
+            "Key",
+            "access_token",
+            "token",
+            "api_key",
+            "apikey",
+            "API_KEY",
+        ] {
+            let out = redact_text(&url(&format!("{name}=SECRET123&a=1")));
+            assert!(!out.contains("SECRET123"), "{name}: {out}");
+            assert!(out.ends_with("&a=1"), "{name}: {out}");
+        }
+    }
+
+    #[test]
+    fn names_that_only_contain_a_secret_word_are_left_alone() {
+        let q = "keyboard=us&turkey=2&monkey=3&tokens=4&mykey=5";
+        assert_eq!(redact_text(&url(q)), url(q));
+    }
+
+    #[test]
+    fn an_empty_value_and_a_name_without_equals_are_left_alone() {
+        for q in ["key=&a=1", "key&a=1", "a=1&key="] {
+            assert_eq!(redact_text(&url(q)), url(q), "{q}");
+        }
+    }
+
+    #[test]
+    fn the_text_around_an_address_in_an_error_message_is_kept() {
+        let msg = format!(
+            "error sending request for url ({}): connection refused",
+            url(&format!("key={KEY}&steamid=1"))
+        );
+        let out = redact_text(&msg);
+        assert!(!out.contains(KEY));
+        assert!(out.starts_with("error sending request for url (https://api.steampowered.com"));
+        assert!(out.ends_with("key=[REDACTED]&steamid=1): connection refused"));
+    }
+
+    #[test]
+    fn two_addresses_in_one_text_are_both_hidden() {
+        let t = format!(
+            "{} and {}",
+            url(&format!("key={KEY}")),
+            url(&format!("token={KEY}"))
+        );
+        let out = redact_text(&t);
+        assert!(!out.contains(KEY));
+        assert_eq!(out.matches("[REDACTED]").count(), 2);
+    }
+
+    #[test]
+    fn a_webhook_address_is_still_hidden_whole() {
+        let t = "see https://discord.com/api/webhooks/123456789012345678/abcDEF?wait=true now";
+        assert_eq!(redact_text(t), "see [REDACTED] now");
+    }
+
+    #[test]
+    fn text_without_a_secret_is_returned_as_it_was_and_redacting_twice_changes_nothing() {
+        for t in [
+            "",
+            "plain words, no address",
+            "https://example.com/a?b=1&c=2",
+            "https://example.com/path",
+            "what? key=value is plain text, not an address query",
+        ] {
+            assert_eq!(redact_text(t), t, "{t}");
+        }
+        let once = redact_text(&url(&format!("key={KEY}")));
+        assert_eq!(redact_text(&once), once);
     }
 }

@@ -19,10 +19,11 @@ Windows 10/11 already ships WebView2, which Tauri uses, so no extra webview inst
    npm test --workspace ui
    npm run ui:build
    ```
-7. Run the desktop app (icons are already in `src-tauri/icons`):
+7. Build SUL and open it, in one command:
    ```
-   npm run dev
+   powershell -ExecutionPolicy Bypass -File .\tools\run-sul.ps1
    ```
+   While changing the interface, `npm run dev` opens it with live updates instead.
    Optional, for Discord presence: set `SUL_DISCORD_CLIENT_ID` first (see `docs/discord.md`).
 
 ## Status of these steps

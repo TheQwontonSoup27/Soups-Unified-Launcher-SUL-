@@ -3,7 +3,7 @@
 //!
 //! Two verification tiers, on purpose (Ch. 14 §14.13.1). Tier 1 is SUL's own code: the spec names Ed25519 Minisign signatures
 //! and binary watermarks; this file holds a `blake3` digest check and a raw Ed25519 signature check ([`verify_ed25519`],
-//! RFC 8032, strict). Not built: the Minisign file format, the binary watermarks, and the question of who signs and where
+//! RFC 8032, strict), and [`minisign`] reads the Minisign file format. Not built: the binary watermarks, and the question of who signs and where
 //! the public key is embedded (the installer and the update channel decide that). Tier 2 is an external game's files: SUL inventories them with read-only SHA-256 baseline manifests
 //! ([`manifest`]), the digest Steam and the game vendors publish, and never modifies them.
 //!
@@ -15,6 +15,12 @@
 //! | What a verification of a build against its manifest means                          | [`integrity`] |
 //! | When SUL may act on a file without asking                                          | [`policy`]    |
 //! | Discord webhook-address checking, with the secret kept out of every place it could leak | [`webhook`] |
+//! | A checked Steam Web API key that never prints itself                               | [`steam_key`] |
+//! | Reading and checking Minisign keys and signatures (D-194)                          | [`minisign`]  |
+//! | The signed "made by" label and its check (D-194)                                   | [`label`]     |
+//! | What SUL does about a changed file: ask, or set it aside (D-194)                   | [`response`]  |
+//! | The signed list of who wrote which source file (D-195)                             | [`provenance`] |
+//! | What is checked about a model file, and which model may be the brain (D-195)       | [`model_file`] |
 //!
 //! The quarantine is in `sul-quarantine` and package scanning is in `sul-mod`; both depend on this crate.
 
@@ -22,8 +28,14 @@
 
 pub mod findings;
 pub mod integrity;
+pub mod label;
 pub mod manifest;
+pub mod minisign;
+pub mod model_file;
 pub mod policy;
+pub mod provenance;
+pub mod response;
+pub mod steam_key;
 pub mod webhook;
 
 use thiserror::Error;

@@ -1,0 +1,12 @@
+[package]
+name = "sul-voice"
+description = "Who may tell J.A.R.V.I.S. what by voice, and what SUL does in an emergency: plain rules, no audio"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+thiserror.workspace = true

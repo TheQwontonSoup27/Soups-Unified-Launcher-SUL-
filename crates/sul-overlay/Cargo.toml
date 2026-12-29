@@ -1,0 +1,14 @@
+[package]
+name = "sul-overlay"
+description = "The rules of the in-game overlay for Soups Unified Launcher that need no window: where panels may sit, what a screen-reading template and a match profile may say, who may read the screen and for how long, and when a match starts and ends"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+serde.workspace = true
+thiserror.workspace = true
+toml.workspace = true

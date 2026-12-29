@@ -10,8 +10,10 @@ export default function DiagnosticsView() {
   return (
     <>
       {renderModule("diagnostics")}
-      <h2>Performance Overview</h2>
-      <p className="muted">Measurements of SUL's own parts. Each module can show them compact or detailed.</p>
+      <section className="card">
+        <h2>Performance Overview</h2>
+        <p className="muted">Measurements of SUL's own parts. Each module can show them compact or detailed.</p>
+      </section>
       {DENSITY_MODULES.map((m) => (
         <PerformanceArea key={m.id} moduleId={m.id} title={m.label} status={m.status} />
       ))}

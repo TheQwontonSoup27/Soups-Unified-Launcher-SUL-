@@ -13,6 +13,7 @@ A row is not proof that a thing works or is safe: read its current documentation
 | `rkyv` | Zero-copy messages between processes | MIT |
 | `sha2`, `blake3`, `hex` | Hashes | MIT OR Apache-2.0 (`blake3` also CC0-1.0) |
 | `ed25519-dalek` | Signatures | BSD-3-Clause |
+| `blake2`, `base64` | Reading Minisign keys and signatures | MIT OR Apache-2.0 |
 | `chacha20poly1305`, `zeroize` | Encryption and wiping secrets | Apache-2.0 OR MIT |
 | `notify` | Watching files | CC0-1.0 |
 | `winreg` | Windows registry | MIT |

@@ -16,6 +16,14 @@ members = [
     "crates/sul-toggle",
     "crates/sul-ipc",
     "crates/sul-clip",
+    "crates/sul-clip-fs",
+    "crates/sul-overlay",
+    "crates/sul-voice",
+    "crates/sul-post",
+    "crates/sul-stats",
+    "crates/sul-govern",
+    "crates/sul-pack",
+    "crates/sul-save",
     "xtask",
     # Carried over from the V5.1 build and being merged into the layout above (docs/SESSION_STATE.md)
     "crates/sul-core",
@@ -80,6 +88,9 @@ zeroize = "1"
 # Kept from the V5.1 build (used by sul-core)
 sha2 = "0.10"
 hex = "0.4"
+# Minisign keys and signatures in `sul-trust` (D-194): the text is base64 and newer signatures are over a BLAKE2b digest.
+base64 = "0.22"
+blake2 = "0.10"
 # Filesystem change events for `sul-watchdog` (D-157). On the Windows target it brings only `windows-sys`, `walkdir` and small helpers
 # (no `mio`, no sockets), so the network guard passes it; the default feature is the macOS backend, which this product does not need.
 notify = { version = "9.0.0", default-features = false }
@@ -131,6 +142,13 @@ codegen-units = 1
 panic = "unwind"
 strip = false
 debug = 1
+
+# What `tools/run-sul.ps1` builds: close to release speed, without the long whole-program step at the end.
+[profile.try]
+inherits = "release"
+lto = false
+codegen-units = 16
+debug = 0
 
 [profile.release-small]
 inherits = "release"

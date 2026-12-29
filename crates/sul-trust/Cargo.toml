@@ -18,6 +18,9 @@ serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 hex.workspace = true
+# Minisign's file format (`minisign`, D-194): base64 text, and the BLAKE2b digest its newer signatures are made over.
+base64.workspace = true
+blake2.workspace = true
 
 [dev-dependencies]
 tempfile = "3"

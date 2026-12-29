@@ -21,14 +21,14 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Continue'
-          cargo clippy -p sul-ipc-types -p sul-ring -p sul-wire -p sul-trust -p sul-quarantine -p sul-metrics -p sul-watchdog -p sul-crash -p sul-compat -p sul-toggle -p sul-ipc -p sul-clip -p xtask --all-targets --message-format=short -- -D warnings 2>&1 | Tee-Object -FilePath clippy.log
+          cargo clippy -p sul-ipc-types -p sul-ring -p sul-wire -p sul-trust -p sul-quarantine -p sul-metrics -p sul-watchdog -p sul-crash -p sul-compat -p sul-toggle -p sul-ipc -p sul-clip -p sul-clip-fs -p sul-overlay -p sul-voice -p sul-post -p sul-stats -p sul-govern -p sul-pack -p sul-save -p xtask --all-targets --message-format=short -- -D warnings 2>&1 | Tee-Object -FilePath clippy.log
           $code = $LASTEXITCODE
           if ($code -ne 0) { ./.github/scripts/surface-failure.ps1 clippy.log; exit $code }
       - name: tests
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Continue'
-          cargo test -p sul-ipc-types -p sul-ring -p sul-wire -p sul-trust -p sul-quarantine -p sul-metrics -p sul-watchdog -p sul-crash -p sul-compat -p sul-toggle -p sul-ipc -p sul-clip -p xtask 2>&1 | Tee-Object -FilePath test.log
+          cargo test -p sul-ipc-types -p sul-ring -p sul-wire -p sul-trust -p sul-quarantine -p sul-metrics -p sul-watchdog -p sul-crash -p sul-compat -p sul-toggle -p sul-ipc -p sul-clip -p sul-clip-fs -p sul-overlay -p sul-voice -p sul-post -p sul-stats -p sul-govern -p sul-pack -p sul-save -p xtask 2>&1 | Tee-Object -FilePath test.log
           $code = $LASTEXITCODE
           if ($code -ne 0) { ./.github/scripts/surface-failure.ps1 test.log; exit $code }
       - name: xtask gates
@@ -130,18 +130,24 @@ jobs:
       # clippy only type-checks the app binary, so nothing above links it. build.rs hands the Common
       # Controls v6 manifest to the linker instead of to tauri-build; link the real binary and check
       # that the manifest is in it. (The test executable proves it for itself: it only starts with it.)
-      - name: build the app binary and check it carries the manifest
+      # The build goes through the owner's own script, in the PowerShell his PC has, so that script is tested too. It builds the
+      # app with its pages inside it (`custom-protocol`), which is what the window check below needs.
+      - name: build the app with tools/run-sul.ps1
+        shell: powershell
+        run: .\tools\run-sul.ps1 -BuildProfile dev -NoStart
+      - name: check that the app carries the manifest
         shell: pwsh
         run: |
-          $ErrorActionPreference = 'Continue'
-          cargo build -p sul-tauri --message-format=short 2>&1 | Tee-Object -FilePath build.log
-          $code = $LASTEXITCODE
-          if ($code -ne 0) { ./.github/scripts/surface-failure.ps1 build.log; exit $code }
           $exe = 'target\debug\sul-tauri.exe'
           if (-not (Test-Path $exe)) { Write-Host "::error::$exe was not built"; exit 1 }
           $text = [System.Text.Encoding]::ASCII.GetString([System.IO.File]::ReadAllBytes($exe))
           if (-not $text.Contains('Microsoft.Windows.Common-Controls')) { Write-Host "::error::$exe has no Common Controls manifest"; exit 1 }
           Write-Host "$exe carries the Common Controls v6 manifest"
+      # The first check that a person would see SUL: it opens, the interface loads, it closes (D-202).
+      - name: open the window
+        shell: pwsh
+        timeout-minutes: 5
+        run: ./.github/scripts/open-window.ps1 -Exe target\debug\sul-tauri.exe
 
   # The dependency audit of SUL's own tree (Ch. 16 section 16.20; deny.toml; D-183). REPORT-ONLY for now: `continue-on-error`
   # keeps a new advisory in the public RustSec database, which can appear any day, from turning the whole run red. The step still

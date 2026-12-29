@@ -43,6 +43,8 @@ struct AppInfo {
 /// First wired command: proves the UI -> Tauri -> `sul-core` path end to end.
 #[tauri::command]
 fn app_info() -> AppInfo {
+    // The Windows window check waits for this line (.github/scripts/open-window.ps1).
+    tracing::info!("the interface is connected");
     let root = app_root();
     AppInfo {
         name: "Soups Unified Launcher",

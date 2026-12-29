@@ -1,0 +1,13 @@
+[package]
+name = "sul-post"
+description = "What Soups Unified Launcher may post to Discord, the exact message, and when a channel may be tried again: no network"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+serde_json.workspace = true
+thiserror.workspace = true
