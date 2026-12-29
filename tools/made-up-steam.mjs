@@ -3,7 +3,8 @@
 //     node tools/made-up-steam.mjs FOLDER [HOW MANY MORE GAMES]
 //
 // FOLDER becomes a portable folder of SUL (start SUL with SUL_APP_ROOT=FOLDER) with a Steam folder inside. SUL finds that Steam on
-// Linux with ProgramFiles=FOLDER, and on Windows when the registry value SteamPath of HKCU\Software\Valve\Steam names it.
+// Linux with ProgramFiles=FOLDER, and on Windows when the registry value SteamPath of HKCU\Software\Valve\Steam names it. On Linux
+// SUL_CRASH_NOTES=FOLDER/crash-notes.txt stands for what Windows writes down about programs that crash.
 // Every name, hour, achievement and picture is invented, and nothing outside FOLDER is touched. How Steam lays out its files: see LINKS.md.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -56,6 +57,23 @@ const ACHIEVEMENTS = {
   9000002: ["Green Light", "Clean Lap", "Ladle Drift", "Photo Finish"].map((name, n) => ({ name, ago: 100 - 2 * n })),
   9000003: ["First Loaf", "Bread Tower", "Butter Side Up"].map((name) => ({ name })),
   9000011: Array.from({ length: 50 }, (_, n) => ({ name: `Spoon ${n + 1}`, about: `Find spoon number ${n + 1}.`, ago: n % 5 ? 1200 - 23 * n : undefined })),
+};
+
+/**
+ * How some of them crashed. `ago` is how many hours ago, `ran` how many seconds after the start, and `at` how far into the `file`.
+ * Without a file, the game only did not answer any more.
+ */
+const [DRIVER, NTDLL] = ["System32\\DriverStore\\FileRepository\\nv_dispi.inf_amd64_1\\nvwgf2umx.dll", "SYSTEM32\\ntdll.dll"].map((file) => `C:\\WINDOWS\\${file}`);
+const CRASHES = {
+  9000001: [
+    { ago: 700, ran: 4000, file: NTDLL, at: "1f0a4" },
+    { ago: 90, ran: 1260, file: DRIVER, at: "3b2c1e" },
+    { ago: 40, ran: 95, file: DRIVER, at: "3b2c1e" },
+    { ago: 0.2, ran: 2530, file: DRIVER, at: "3b2c1e" },
+  ],
+  9000002: [{ ago: 1000, ran: 600 }],
+  9000003: [{ ago: 0.1, ran: 8, file: "mods\\better-bread\\bread.dll", at: "77c" }],
+  9000004: ["a1", "b2f", "9c04", "77", "1e5"].map((at, n) => ({ ago: 0.3 + 30 * n, ran: 300 + 700 * n, file: NTDLL, at })),
 };
 
 /** Numbers that look random and are the same every time. */
@@ -153,6 +171,17 @@ function steamList(number, apps) {
   return Buffer.concat([header, indexed, keys, ...about]);
 }
 
+/** What Windows writes down when the game in `folder` crashes: Windows 10 gives the values no names. */
+function crashNote(folder, name, { ago, ran, file, at }) {
+  const ended = Math.floor(Date.now() / 1000 - ago * 3600);
+  const started = `0x${((BigInt(ended - ran) + 11_644_473_600n) * 10_000_000n).toString(16)}`;
+  const exe = `${name.replaceAll(" ", "")}.exe`;
+  const [path, place] = [join(folder, exe), file && (/^C:/.test(file) ? file : join(folder, file))];
+  const values = file ? [exe, "1.2.0.0", 0, file.split("\\").at(-1), "32.0.15.6614", 0, "c0000005", at.padStart(16, "0"), "0x1f", started, path, place] : [exe, "1.2.0.0", "1f", started, 9, path];
+  const time = new Date(ended * 1000).toISOString();
+  return `<Event><System><EventID>${file ? 1000 : 1002}</EventID><TimeCreated SystemTime='${time}'/></System><EventData>${values.map((v) => `<Data>${v}</Data>`).join("")}</EventData></Event>`;
+}
+
 export function makeUpSteam(folder, more = 0) {
   const put = (path, content) => {
     mkdirSync(dirname(join(folder, path)), { recursive: true });
@@ -198,6 +227,9 @@ export function makeUpSteam(folder, more = 0) {
     put(`Steam/appcache/stats/UserGameStatsSchema_${app}.bin`, schema);
     put(`Steam/appcache/stats/UserGameStats_${ACCOUNT}_${app}.bin`, own);
   }
+
+  const crashes = LISTED.flatMap(({ app, name }) => (CRASHES[app] ?? []).map((crash) => ({ name, ...crash }))).sort((a, b) => b.ago - a.ago);
+  put("crash-notes.txt", crashes.map((crash) => crashNote(join(resolve(folder), "Steam", "steamapps", "common", crash.name), crash.name, crash)).join("\n"));
 
   const shapes = {
     upright: ["library_600x900.jpg", 300, 450],

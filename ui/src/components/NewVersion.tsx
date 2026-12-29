@@ -1,12 +1,10 @@
 import { useEffect, useId, useMemo, useState } from "react";
-import { describeDay, writeDate, type GameHours } from "../lib/hours";
+import { describeWhen, type GameHours } from "../lib/hours";
 import type { GameView } from "../lib/library";
 import { tauriNewVersionApi, type NewVersionApi, type NewestHere } from "../lib/newVersion";
 import { formatBytes } from "../lib/size";
 import { StatusBadge } from "./StatusBadge";
 import { useNotice } from "./useNotice";
-
-const when = (day: string) => describeDay(day, undefined, (day) => `on ${writeDate(day)}`);
 
 /**
  * In the details of a Steam game that got a new version since it was last played: when, whether it is on this PC, and what can help
@@ -37,7 +35,7 @@ export function NewVersion({ game, hours, api }: { game: GameView; hours?: GameH
       </h4>
       <p>
         {hours && out !== null
-          ? `A new version came out ${when(out)}. You last played ${when(hours.last_day)}.${where}`
+          ? `A new version came out ${describeWhen(out)}. You last played ${describeWhen(hours.last_day)}.${where}`
           : `Steam has an update for this game${left ? `: ${left} still to load` : ""}.`}
       </p>
       <div className="row">

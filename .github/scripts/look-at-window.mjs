@@ -3,9 +3,10 @@
 //
 //     node .github/scripts/look-at-window.mjs PORT
 //
-// It checks that the made-up games, hours, achievements, new versions and pictures arrive on the page. It measures how long SUL's Rust side takes to answer the
-// page, over Tauri's own channel and, for comparison, as text, which Tauri falls back to when it cannot use the channel. And it
-// writes pictures of the window into the log as text: each line "PICTURE name part" holds the next part of a JPEG.
+// It checks that the made-up games, hours, achievements, new versions and pictures arrive on the page, and that SUL says why the one
+// that crashed did so. It measures how long SUL's Rust side takes to answer the page, over Tauri's own channel and, for comparison,
+// as text, which Tauri falls back to when it cannot use the channel. And it writes pictures of the window into the log as text: each
+// line "PICTURE name part" holds the next part of a JPEG.
 const port = process.argv[2];
 
 async function pageOfSul() {
@@ -67,7 +68,23 @@ const drawn = await until("three pictures on the cards", () => {
 });
 await until("achievements on a card", () => /\d achievements/.test(document.querySelector(".game-library-grid").textContent));
 await picture("library-cards.jpg");
-await inPage(() => document.querySelector("[aria-label='Details of Soup Quest']").click());
+await press("Crashed today: why?");
+const why = await until("why it crashed, in the details", () => {
+  const parts = [...document.querySelectorAll(".crash[open] :is(p, li)")];
+  return parts.map((part) => part.textContent).join(" ");
+});
+for (const words of ["SoupQuest.exe crashed today at", "It happened in the game itself.", "0xc0000005"]) if (!why.includes(words)) throw new Error(`"${words}" is missing: ${why}`);
+await sleep(500);
+await picture("crash.jpg");
+// With the mouse, as a person does: a page may not copy anything on its own.
+const [x, y] = await inPage(() => {
+  const button = [...document.querySelectorAll(".crash button")].find((b) => b.textContent === "Copy crash details");
+  button.scrollIntoView({ block: "center" });
+  const { left, top, width, height } = button.getBoundingClientRect();
+  return [left + width / 2, top + height / 2];
+});
+for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+await until("that it was copied", () => document.querySelector(".crash").textContent.includes("Copied."));
 await until("the new version in the details, and that it is here", () => {
   const card = document.querySelector(".new-version");
   card?.scrollIntoView();
@@ -100,7 +117,7 @@ await until("the year, with a picture or a letter for each game", () => {
 await picture("year.jpg");
 
 // 3. How long an answer takes.
-const asks = [["app_info", {}, 200], ["list_games", {}, 60], ["hours_view", { utcOffsetMinutes: 0 }, 30], ["achievements_view", {}, 30], ["achievements_of", { gameId: "steam-9000001" }, 60], ["newest_version", { gameId: "steam-9000001" }, 60], ["fast_drive", { utcOffsetMinutes: 0 }, 30], ["game_cover", { gameId: "steam-9000001" }, 60]];
+const asks = [["app_info", {}, 200], ["list_games", {}, 60], ["hours_view", { utcOffsetMinutes: 0 }, 30], ["achievements_view", {}, 30], ["achievements_of", { gameId: "steam-9000001" }, 60], ["newest_version", { gameId: "steam-9000001" }, 60], ["fast_drive", { utcOffsetMinutes: 0 }, 30], ["crashes_view", {}, 30], ["game_cover", { gameId: "steam-9000001" }, 60]];
 const time = () => inPage(async (asks) => {
   const lines = [];
   for (const [name, args, times] of asks) {
@@ -126,6 +143,6 @@ const asText = await time();
 
 const ms = (n) => n.toFixed(2);
 const table = channel.map((c, i) => `${c.name}: ${ms(c.middle)} ms (slowest ones ${ms(c.slow)}), ${c.kind}; as text ${ms(asText[i].middle)} ms (${ms(asText[i].slow)}), ${asText[i].kind}`);
-console.log(`::notice title=SUL's window with made-up games::Pictures drawn: ${drawn.join(", ")}. ${hours}.%0AOne question to the Rust side and its answer, in the middle:%0A${table.join("%0A")}`);
+console.log(`::notice title=SUL's window with made-up games::Pictures drawn: ${drawn.join(", ")}. ${hours}. ${why}%0AOne question to the Rust side and its answer, in the middle:%0A${table.join("%0A")}`);
 socket.close();
 if (!channel.at(-1).kind.startsWith("a file")) throw new Error("a picture did not arrive as a file: the page cannot use Tauri's channel");

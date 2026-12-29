@@ -47,7 +47,7 @@ Size: S = about a session, M = a few, L = many. "Step" is where it joins `docs/B
 
 | # | Feature | Why | Step, size | Check first |
 |---|---|---|---|---|
-| 10 | **Why did it crash?** One plain sentence with the evidence below it | FrameFault (MIT, Rust, November 2026) reads Windows' event log and the logs of Unreal and Unity, no administrator needed. SUL only had notes about its own crashes | 2, M | Its code and tests before adopting; its reports leave names out |
+| 10 | **Why did it crash?** Built 2026-12-29 (D-222), from Windows' own log; the logs of Unreal and Unity are not read yet. One plain sentence with the evidence below it | FrameFault (MIT, Rust, November 2026) reads Windows' event log and the logs of Unreal and Unity, no administrator needed. SUL only had notes about its own crashes | 2, M | How many games write a log of their own instead |
 | 11 | **Clean-game check.** Which files in a game's folder did Steam not put there? | Left-over mod files stop Helldivers 2 from starting. Steam's own manifests on the PC name every file with its checksum; `steamroom` (MIT or Apache) reads them | 4, M | Whether the manifests of installed games are complete on his PC |
 | 12 | **Mod detective.** A mod breaks the game: SUL switches half of them off, he plays, answers yes or no; 30 mods take five rounds | Players do this by hand; only Minecraft has a tool | 4, S | Undo of mod sets must be solid first |
 | 13 | **What changed?** "It worked yesterday": one list of game updates, driver, Windows updates, mods and settings since the last good session | All of it can be read without administrator rights | 2, M | – |

@@ -10,6 +10,7 @@ import { TitleBar } from "../src/components/TitleBar";
 import { setPresence } from "../src/discord";
 import { getAppInfo, getInvoker } from "../src/lib/backend";
 import { tauriCoversApi } from "../src/lib/covers";
+import { tauriCrashesApi } from "../src/lib/crashes";
 import { tauriFastDriveApi } from "../src/lib/fastDrive";
 import { tauriFoldersApi } from "../src/lib/folders";
 import { tauriHoursApi } from "../src/lib/hours";
@@ -97,6 +98,9 @@ describe("commands the UI sends", () => {
     const version = tauriNewVersionApi()!;
     await version.here("g");
     await version.show(480, "news");
+    const crashes = tauriCrashesApi()!;
+    await crashes.view();
+    await crashes.show(480);
     await getAppInfo();
     await setPresence(true, getInvoker(), "corner");
     const { host, unmount } = await mount(<TitleBar />);
@@ -111,7 +115,7 @@ describe("commands the UI sends", () => {
   test("every app command the UI sends is registered in src-tauri", async () => {
     const registered = new Set(registeredCommands());
     const sent = (await everythingTheUiSends()).map((c) => c.cmd).filter((c) => !c.startsWith("plugin:"));
-    assert.deepEqual([...new Set(sent)].sort(), ["achievements_of", "achievements_view", "app_info", "discord_set_enabled", "fast_drive", "folders_add", "folders_remove", "folders_view", "game_cover", "get_game_matrix", "hours_forget", "hours_view", "launch_game_command", "list_games", "newest_version", "play_game", "play_now", "play_programs", "scan_games_command", "show_in_steam", "update_feature_tick", "warm_games", "warm_start", "warm_stop", "warm_view"]);
+    assert.deepEqual([...new Set(sent)].sort(), ["achievements_of", "achievements_view", "app_info", "crashes_view", "discord_set_enabled", "fast_drive", "folders_add", "folders_remove", "folders_view", "game_cover", "get_game_matrix", "hours_forget", "hours_view", "launch_game_command", "list_games", "newest_version", "play_game", "play_now", "play_programs", "scan_games_command", "show_in_steam", "update_feature_tick", "warm_games", "warm_start", "warm_stop", "warm_view"]);
     for (const cmd of new Set(sent)) assert.ok(registered.has(cmd), `${cmd} is sent by the UI but not registered`);
   });
 
@@ -126,7 +130,8 @@ describe("commands the UI sends", () => {
     await tauriFastDriveApi()!.show(480);
     await tauriNewVersionApi()!.show(480, "news");
     await tauriNewVersionApi()!.show(480, "properties");
-    assert.deepEqual(tauri.calls.map((c) => c.args.page), ["properties", "news", "properties"]);
+    await tauriCrashesApi()!.show(480);
+    assert.deepEqual(tauri.calls.map((c) => c.args.page), ["properties", "news", "properties", "properties"]);
   });
 
   test("the parser really reads the Rust signatures (guards this test against going blind)", () => {

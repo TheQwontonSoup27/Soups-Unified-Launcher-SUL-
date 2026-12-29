@@ -5,7 +5,8 @@
 #
 # Steps are done before the picture, in window pixels (1280x800; the picture is twice as sharp): X,Y is a click, X,Y,5 turns the
 # wheel five notches down there, X,Y,-5 up, and any other text is typed. After each step a picture is taken too (OUT-1.png, ...).
-# With MADE_UP=1 SUL gets a made-up Steam with games, hours and pictures (tools/made-up-steam.mjs), and MORE adds that many games.
+# With MADE_UP=1 SUL gets a made-up Steam with games, hours, pictures and crashes (tools/made-up-steam.mjs), and MORE adds that many
+# games.
 # SUL is a Windows program: this shows the interface and the Rust side working together, and says nothing about Windows-only parts
 # (finding games, starting them, the registry). What the window looks like on Windows: the workflow "Speed", look-at-window.
 # First time in a new workspace (as root):
@@ -20,7 +21,7 @@ touch src-tauri/src/lib.rs   # or Cargo would not notice a new page
 cargo build -p sul-tauri --locked --features tauri/custom-protocol
 
 data=$(mktemp -d); touch "$data/portable.marker"
-if [ -n "${MADE_UP:-}" ]; then node tools/made-up-steam.mjs "$data" "${MORE:-0}"; fi
+if [ -n "${MADE_UP:-}" ]; then node tools/made-up-steam.mjs "$data" "${MORE:-0}"; export SUL_CRASH_NOTES="$data/crash-notes.txt"; fi
 export SUL_APP_ROOT="$data" HOME="$data" ProgramFiles="$data" DISPLAY=:77 GDK_SCALE=2
 # The picture is drawn without a graphics card, and the page engine's own sandbox cannot start as root in a container.
 export LIBGL_ALWAYS_SOFTWARE=1 WEBKIT_DISABLE_COMPOSITING_MODE=1 WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1

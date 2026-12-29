@@ -20,6 +20,7 @@
 //! | Which games are worth the fast drive                                                                  | [`fast_drive`] |
 //! | How long the games were played: Steam's totals, written down day by day                                | [`hours`]      |
 //! | Which achievements are unlocked, of all games together                                                | [`achievements`] |
+//! | Why a game crashed, from what Windows wrote down                                                      | [`crashes`]    |
 //! | Discord Rich Presence over local IPC (opt-in)                                                         | [`discord`]    |
 //!
 //! Depends on `sul-core`, and on `sul-stats` for the rules of the hours. The optional `steam` feature turns on the real Steamworks bindings.
@@ -29,7 +30,10 @@
 
 pub mod achievements;
 pub mod capability;
+pub mod crashes;
 pub mod discord;
+#[cfg(windows)]
+mod event_log;
 pub mod fast_drive;
 pub mod folders;
 pub mod fsys;

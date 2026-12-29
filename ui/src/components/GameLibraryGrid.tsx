@@ -5,6 +5,7 @@ import { StatusBadge } from "./StatusBadge";
 import { WarmUp } from "./WarmUp";
 import { describeTally, type Tallies, type Tally } from "../lib/achievements";
 import type { Covers } from "../lib/covers";
+import { describeLastCrash, type GameCrashes } from "../lib/crashes";
 import { describeDay, describeNewVersion, describeTime, type GameHours } from "../lib/hours";
 import { kindOf } from "../lib/kinds";
 import {
@@ -37,6 +38,8 @@ export interface GameLibraryGridProps {
   hours?: Map<string, GameHours>;
   /** How far the owner is with their achievements, by their id. */
   tallies?: Tallies;
+  /** The games that crashed, by their id. */
+  crashed?: Map<string, GameCrashes>;
   /** The pictures of the games. Absent when there is no backend for them. */
   covers?: Covers;
 }
@@ -45,18 +48,36 @@ export interface GameLibraryGridProps {
  * The scanned games side by side. Each card has a Play button, a Warm up button when the game is on a drive that is slow enough
  * for that to help, and a Compatibility button that opens the game's matrix inside the card.
  */
-export function GameLibraryGrid({ state, actions, catalogue, warm, hours, tallies, covers }: GameLibraryGridProps) {
+export function GameLibraryGrid({ state, actions, catalogue, warm, hours, tallies, crashed, covers }: GameLibraryGridProps) {
   if (state.games.length === 0) return null;
   return (
     <section className="game-library-grid" aria-label="Your games">
       {state.games.map((game) => (
-        <GameCard key={game.id} game={game} state={state} actions={actions} catalogue={catalogue} warm={warm} played={hours?.get(game.id)} tally={tallies?.[game.id]} covers={covers} />
+        <GameCard
+          key={game.id}
+          game={game}
+          state={state}
+          actions={actions}
+          catalogue={catalogue}
+          warm={warm}
+          played={hours?.get(game.id)}
+          tally={tallies?.[game.id]}
+          crashes={crashed?.get(game.id)}
+          covers={covers}
+        />
       ))}
     </section>
   );
 }
 
-function GameCard({ game, state, actions, catalogue, warm, played, tally, covers }: { game: GameView; played?: GameHours; tally?: Tally } & Omit<GameLibraryGridProps, "hours" | "tallies">) {
+interface GameCardProps extends Omit<GameLibraryGridProps, "hours" | "tallies" | "crashed"> {
+  game: GameView;
+  played?: GameHours;
+  tally?: Tally;
+  crashes?: GameCrashes;
+}
+
+function GameCard({ game, state, actions, catalogue, warm, played, tally, crashes, covers }: GameCardProps) {
   const open = state.expanded[game.id] === true;
   const detailsOpen = catalogue !== undefined && catalogue.openId === game.id;
   const detailsId = `details-${game.id}`;
@@ -68,6 +89,7 @@ function GameCard({ game, state, actions, catalogue, warm, played, tally, covers
   const error = state.gameErrors[game.id];
   const notice = state.notices[game.id];
   const newVersion = played && describeNewVersion(played);
+  const crash = crashes && describeLastCrash(crashes, played);
   const warmUp = warm && isAbout(warm.state.now, game.id) ? warm.state.now : null;
   const warming = warmUp?.state === "reading";
 
@@ -93,6 +115,14 @@ function GameCard({ game, state, actions, catalogue, warm, played, tally, covers
               <StatusBadge status={game.headline} />
               <span className="tag">{kindOf(game)}</span>
               {game.adult && <span className="tag">18+</span>}
+              {crash &&
+                (catalogue ? (
+                  <button type="button" className="tag" onClick={() => detailsOpen || catalogue.onToggleDetails(game)}>
+                    {crash}: why?
+                  </button>
+                ) : (
+                  <span className="tag">{crash}</span>
+                ))}
               {newVersion && <span className="tag">{newVersion}</span>}
               {game.publisher && <span className="muted">{game.publisher}</span>}
               {!game.present && <span className="tag tag-warn">Not found on the last scan</span>}

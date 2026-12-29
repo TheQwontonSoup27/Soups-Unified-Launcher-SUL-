@@ -223,7 +223,8 @@ fn shell_with(
             libraries: Box::new(Vec::new),
             kind_of: Box::new(|_| Kind::Unknown),
             free: Box::new(|_| None),
-        });
+        })
+        .with_crash_notes(|| Ok(Vec::new()));
     let (app, webview) = window(state);
     Shell {
         webview,
@@ -386,6 +387,7 @@ fn every_command_the_page_knows_is_reachable_and_its_refusals_are_in_the_log() {
         ("fast_drive", json!({ "utcOffsetMinutes": 0 })),
         ("show_in_steam", json!({ "appId": 480, "page": "news" })),
         ("newest_version", json!({ "gameId": "x" })),
+        ("crashes_view", json!({})),
         ("hours_view", json!({ "utcOffsetMinutes": 0 })),
         ("hours_forget", json!({})),
         ("achievements_view", json!({})),
@@ -1206,6 +1208,38 @@ fn the_page_learns_whether_the_newest_version_of_a_game_is_here() {
     let part = r#""StateFlags" "6" "BytesToDownload" "3000" "BytesDownloaded" "1000""#;
     assert_eq!(with(part), Ok(json!({ "waiting": 2000 })));
     assert_eq!(here("gog-1"), Ok(json!(null)));
+}
+
+/// How the reason is found is tested where that is written (`sul_launcher::crashes`).
+#[test]
+fn the_page_learns_why_the_games_crashed() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("library.json");
+    let library = LibraryService::open(&file).unwrap();
+    library.scan(&Found(steam_and_gog())).unwrap();
+    let state = AppState::with_steam(&file, SteamManager::system());
+    let ask = |state: AppState| {
+        let (_app, webview) = window(state);
+        call(&webview, "crashes_view", json!({}))
+    };
+
+    let program = Path::new(&library.games()[0].install_dir).join("Soup.exe");
+    let note = format!(
+        "<Event><System><EventID>1002</EventID><TimeCreated SystemTime='1970-01-02T00:00:03Z'/></System><EventData><Data>Soup.exe</Data>\
+         <Data>1.0</Data><Data>1f</Data><Data>0</Data><Data>5</Data><Data>{}</Data></EventData></Event>",
+        program.display()
+    );
+    let crash = json!({ "at": 86_403, "ran": null, "program": "Soup.exe", "version": "1.0", "why": "stuck", "fault": null });
+    let of_game = json!({ "game_id": library.games()[0].id, "crashes": [crash], "same_place": 1, "scattered": false });
+    let notes = move || Ok(vec![note.clone()]);
+    assert_eq!(
+        ask(state.clone().with_crash_notes(notes)),
+        Ok(json!([of_game]))
+    );
+
+    let locked = || Err(std::io::Error::other("locked"));
+    let refused = ask(state.with_crash_notes(locked)).unwrap_err();
+    assert!(refused.to_string().contains("locked"), "{refused}");
 }
 
 /// What is counted is tested where that is written (`sul_launcher::hours`). Here: that the page gets it, in the shape it reads.

@@ -154,6 +154,7 @@ fn handlers<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Sen
         commands::fast_drive,
         commands::show_in_steam,
         commands::newest_version,
+        commands::crashes_view,
         commands::game_cover,
         commands::hours_view,
         commands::hours_forget,

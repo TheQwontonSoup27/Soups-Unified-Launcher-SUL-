@@ -2,6 +2,7 @@ import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { MOCK_CAPABILITIES, STATUS_HELP, STATUS_ORDER, weakestStatus } from "../capabilities";
 import { Achievements } from "../components/Achievements";
 import { CategoryChips } from "../components/CategoryChips";
+import { Crashes } from "../components/Crashes";
 import { FastDrive } from "../components/FastDrive";
 import { FoldersPanel } from "../components/FoldersPanel";
 import { GameDetailPanel } from "../components/GameDetailPanel";
@@ -15,6 +16,7 @@ import { WarmList } from "../components/WarmList";
 import { WhichProgram } from "../components/WhichProgram";
 import { CatalogueController, applyCategory, categoriesAmong, categoriesOf, filterSummary, findCategory, tauriCatalogueApi, type CatalogueApi } from "../lib/catalogue";
 import type { Covers } from "../lib/covers";
+import { tauriCrashesApi, useCrashes, type CrashesApi } from "../lib/crashes";
 import type { FastDriveApi } from "../lib/fastDrive";
 import type { FoldersApi } from "../lib/folders";
 import { HoursController } from "../lib/hours";
@@ -40,9 +42,9 @@ function headline(game: string): Status {
  * folders-and-builds panel and `playApi` the backend of the Play panel; when a test hands the page a fake library
  * backend and no manager or play backend, that panel gets none rather than reaching for the real one. `catalogueApi` is the
  * backend of the categories and the game details, `warmApi` the one of the warm-up, `fastDriveApi` the one of the advice about the
- * fast drive, `foldersApi` the one of the folders the owner added and `newVersionApi` the one of the new versions in the details,
- * treated the same way. `hours` and `covers` are the app's one controller of the hours and its one store of the pictures; without
- * them the cards say nothing about hours and have no picture.
+ * fast drive, `foldersApi` the one of the folders the owner added, `newVersionApi` the one of the new versions in the details and
+ * `crashesApi` the one of the crashes, treated the same way. `hours` and `covers` are the app's one controller of the hours and its
+ * one store of the pictures; without them the cards say nothing about hours and have no picture.
  */
 export default function GameLibrary({
   api,
@@ -53,6 +55,7 @@ export default function GameLibrary({
   fastDriveApi,
   foldersApi,
   newVersionApi,
+  crashesApi,
   hours,
   covers,
   query = "",
@@ -65,6 +68,7 @@ export default function GameLibrary({
   fastDriveApi?: FastDriveApi | null;
   foldersApi?: FoldersApi | null;
   newVersionApi?: NewVersionApi | null;
+  crashesApi?: CrashesApi | null;
   hours?: HoursController;
   covers?: Covers;
   query?: string;
@@ -78,6 +82,8 @@ export default function GameLibrary({
   const time = useMemo(() => hours ?? new HoursController(null), [hours]);
   const { view: timeView, tallies } = useSyncExternalStore(time.subscribe, time.getSnapshot, time.getSnapshot);
   const played = useMemo(() => new Map(timeView && [...timeView.games, ...timeView.programs].map((g) => [g.id, g])), [timeView]);
+  const windows = useMemo(() => (crashesApi === undefined ? (api === undefined ? tauriCrashesApi() : null) : crashesApi), [crashesApi, api]);
+  const crashed = useCrashes(windows, state.games);
   const kinds = useKind(state.games);
   const categories = useMemo(() => categoriesAmong(cat.view, kinds.shown), [cat.view, kinds.shown]);
   const category = findCategory(categories, cat.selected)?.name ?? null;
@@ -163,6 +169,7 @@ export default function GameLibrary({
         warm={{ controller: warm, state: warmState }}
         hours={played}
         tallies={tallies}
+        crashed={crashed}
         covers={covers}
         catalogue={
           catalogue.hasBackend
@@ -179,6 +186,7 @@ export default function GameLibrary({
                     hours={played.get(game.id)}
                     running={state.running.includes(game.id)}
                     onChooseProgram={game.present && game.steam_app_id === null ? () => controller.choose(game) : undefined}
+                    crashes={<Crashes api={windows} game={game} found={crashed.get(game.id)} hours={played.get(game.id)} />}
                     newVersion={<NewVersion api={newVersionApi === undefined && api !== undefined ? null : newVersionApi} game={game} hours={played.get(game.id)} />}
                     achievements={<Achievements hours={time} gameId={game.id} tally={tallies[game.id]} />}
                     onNewPicture={() => covers?.again(game.id)}

@@ -7,6 +7,7 @@
 //! Errors reach the webview as plain text, which the UI shows as is.
 
 use std::collections::BTreeMap;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock};
 
@@ -24,6 +25,7 @@ use sul_builds::roots::{DiskSpace, RootKind, SystemDiskSpace};
 use sul_core::Error;
 use sul_core::drive::{self, Kind};
 use sul_launcher::achievements::{AchievementsService, Tally};
+use sul_launcher::crashes::{self, GameCrashes, crash_notes};
 use sul_launcher::fast_drive::{FastDrive, advise};
 use sul_launcher::fsys::StdFs;
 use sul_launcher::hours::{Clock, HoursService, HoursView};
@@ -99,6 +101,8 @@ pub struct AppState {
     /// Steam's own pictures on this PC, or why there are none.
     pictures: Opened<SteamPictures>,
     drives: Arc<Drives>,
+    /// Asks Windows what it wrote down about programs that crashed.
+    crash_notes: Arc<dyn Fn() -> io::Result<Vec<String>> + Send + Sync>,
 }
 
 impl AppState {
@@ -183,6 +187,7 @@ impl AppState {
                 system_pictures().ok_or_else(|| NoHours::NoSteam.to_string())
             }))),
             drives: Arc::new(Drives::system()),
+            crash_notes: Arc::new(crash_notes),
         };
         let opening = state.clone();
         std::thread::spawn(move || {
@@ -239,6 +244,18 @@ impl AppState {
     pub(crate) fn with_drives(self, drives: Drives) -> Self {
         Self {
             drives: Arc::new(drives),
+            ..self
+        }
+    }
+
+    /// As it was, but Windows is not asked about crashes: `notes` answers for it.
+    #[cfg(test)]
+    pub(crate) fn with_crash_notes(
+        self,
+        notes: impl Fn() -> io::Result<Vec<String>> + Send + Sync + 'static,
+    ) -> Self {
+        Self {
+            crash_notes: Arc::new(notes),
             ..self
         }
     }
@@ -581,6 +598,18 @@ pub async fn newest_version(
         let newest = lists.and_then(|lists| lists.newest([id]).remove(&id));
         let build = newest.map(|version| version.build);
         Ok(newest_here(&StdFs, Path::new(&game.install_dir), id, build))
+    })
+    .await
+}
+
+/// Which games crashed lately, and why. Reads what Windows wrote down about it, and changes nothing.
+#[tauri::command]
+pub async fn crashes_view(state: State<'_, AppState>) -> Result<Vec<GameCrashes>, String> {
+    let app = state.inner().clone();
+    blocking(move || {
+        let notes = (app.crash_notes)()
+            .map_err(|e| format!("Windows did not say which programs crashed: {e}"))?;
+        Ok(crashes::of_games(&notes, &app.games()?))
     })
     .await
 }

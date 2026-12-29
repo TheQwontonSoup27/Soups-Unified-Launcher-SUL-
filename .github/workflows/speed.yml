@@ -1,7 +1,9 @@
 name: Speed
 # Slower measurements that are not needed on every push: what the window looks like with made-up games and how long an answer from
 # the Rust side takes, whether the window flashes white at the start, what it costs, how fast files are copied and what warming a
-# game up saves. They inform and never judge SUL, except that made-up games and pictures have to arrive on the page. Started by hand (Actions, Speed, Run workflow), or by a push that changes the measuring tools themselves.
+# game up saves. They inform and never judge SUL, except that made-up games and pictures have to arrive on the page, and why one of
+# the games crashed. Started by hand (Actions, Speed, Run workflow), or by a push that changes the measuring tools themselves or how
+# SUL reads what Windows wrote down.
 on:
   workflow_dispatch:
   push:
@@ -9,6 +11,7 @@ on:
     paths:
       - .github/workflows/speed.yml
       - .github/scripts/look-at-window.*
+      - crates/sul-launcher/src/event_log.rs
       - tools/made-up-steam.mjs
       - .github/scripts/first-frames.ps1
       - .github/scripts/window-cost.ps1

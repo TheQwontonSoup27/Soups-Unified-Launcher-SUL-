@@ -107,13 +107,20 @@ export function describeDay(day: string, now = new Date(), write = writeDate): s
   return time === daysAgo(0, now) ? "today" : time === daysAgo(1, now) ? "yesterday" : write(day);
 }
 
+/** As a part of a sentence: "today", or "on 14 Mar 2026". */
+export const describeWhen = (day: string): string => describeDay(day, undefined, (day) => `on ${writeDate(day)}`);
+
 /** Without the year, for where that is said already. */
 export const writeDayOfYear = (day: string, month: "long" | "short"): string => dateOf(day).toLocaleDateString([], { day: "numeric", month });
 
-/** For the card of a game: a version it got since it was last played. After a month it is no news any more. */
+/** For the card of a game: what happened to it on this day. After a month it is no news any more. */
+export function describeNews(what: string, day: string, now: Date): string | null {
+  return dateOf(day).getTime() < daysAgo(30, now) ? null : `${what} ${describeDay(day, now, (day) => writeDayOfYear(day, "short"))}`;
+}
+
+/** For the card of a game: a version it got since it was last played. */
 export function describeNewVersion({ new_version: day }: GameHours, now = new Date()): string | null {
-  if (day === null || dateOf(day).getTime() < daysAgo(30, now)) return null;
-  return `New version ${describeDay(day, now, (day) => writeDayOfYear(day, "short"))}`;
+  return day === null ? null : describeNews("New version", day, now);
 }
 
 export function writeMonth({ year, month }: Pick<Month, "year" | "month">, style: "long" | "short"): string {

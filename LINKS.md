@@ -55,6 +55,9 @@ A row is not proof that a thing works or is safe: read its current documentation
 | `game-scanner` 1.0.4 on docs.rs | What the number `StateFlags` in Steam's note beside a game means (D-221) | Read only |
 | SteamDB's pages "Depots", and the notes on updates in `safwyls/winnow` and `gettakaro/connectors` on GitHub | Which of Steam's two times is the day on which everybody got a version (D-221) | Read only |
 | Naughty Dog's notes on patch 1.0.5.0 of The Last of Us Part I, WB Games' help page on mods in Hogwarts Legacy, and Microsoft's post "Introducing Advanced Shader Delivery" | What a player meets after an update: a slow first start, and mods that no longer fit (D-221) | Read only |
+| Microsoft's pages on `EvtQuery`, `EvtNext` and `EvtRender`, on `NTSTATUS` and `DXGI_ERROR` values, and "The application or service crashing behavior troubleshooting guidance" | How to read what Windows wrote down about crashes, and what its numbers mean (D-222) | Read only |
+| Helge Klein's article "Anatomy of WerFault.exe's Application Crash Error Reporting" | When Windows writes a crash down: before the program has quite ended (D-222) | Read only |
+| `pete702/framefault` on GitHub | The idea of "Why did it crash?" (D-222) | MIT, nothing copied |
 | `MicrosoftEdge/WebView2Feedback` issue 5640 on GitHub | Why the page engine ignores its environment variable for programs run as administrator, as on GitHub's machine (`look-at-window.ps1`) | Read only |
 | Microsoft's page on `DWMWINDOWATTRIBUTE` (`DWMWA_CLOAK`), and Mozilla's bug 1824053, where Firefox does the same | How to leave a window out of the picture until it is painted (D-214) | Read only |
 | Microsoft's page on `SHELLEXECUTEINFOW`, and Mozilla's bug 1447080 (CVE-2018-5174) | How a program is opened like with a double-click, and why Windows must stay free to ask first (D-216) | Read only |

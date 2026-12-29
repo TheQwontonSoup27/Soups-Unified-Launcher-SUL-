@@ -92,6 +92,7 @@ button:focus-visible, input:focus-visible { outline:3px solid #fff; outline-offs
 .game-meta { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:0; }
 .tag { display:inline-block; padding:1px 8px; border:1px solid var(--border); border-radius:6px; font-size:12px; font-weight:700; }
 .tag-warn { border-style:dashed; }
+button.tag { background:var(--button); color:var(--button-text); cursor:pointer; }
 .game-path { margin:0; font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .game-actions { display:flex; flex-wrap:wrap; gap:6px; margin-top:4px; }
 .game-hint { margin:0; font-size:12px; }
@@ -208,6 +209,7 @@ button:focus-visible, input:focus-visible { outline:3px solid #fff; outline-offs
 .game-detail .tag-list li { display:inline-flex; align-items:center; gap:6px; }
 .game-detail .tag-list .btn { padding:2px 8px; font-size:12px; }
 .new-version { display:grid; gap:10px; }
+.crash summary { font-weight:700; cursor:pointer; } .crash > :not(summary) { margin-top:10px; } .crash ul { margin-bottom:0; padding-left:20px; } .crash li { overflow-wrap:anywhere; }
 /* What is unlocked and what is still to get stand side by side where there is room. */
 .achievements { display:grid; grid-template-columns:repeat(auto-fit,minmax(max(300px,50% - 16px),1fr)); gap:10px 32px; } .achievements > :not(div) { grid-column:1/-1; } .achievements .btn { justify-self:start; }
 .achievements h5 { display:flex; align-items:center; gap:8px; margin:6px 0 0; font-size:inherit; }
