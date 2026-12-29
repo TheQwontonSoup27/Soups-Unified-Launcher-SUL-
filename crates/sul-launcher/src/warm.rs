@@ -428,6 +428,7 @@ mod tests {
         });
         warmer.start("steam-1", game(one.path(), 2));
         asked.recv().unwrap();
+        let earlier = lock(&warmer.now).clone().unwrap();
         warmer.start("steam-2", game(two.path(), 4));
         let ready = end_of(&warmer);
         assert!(
@@ -435,8 +436,39 @@ mod tests {
             "{ready:?}"
         );
         answer.send(()).unwrap();
-        std::thread::sleep(Duration::from_millis(50));
+        while earlier.end.get().is_none() {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        assert!(matches!(earlier.view(), WarmView::Stopped { read: 0, .. }));
         assert_eq!(warmer.view(), ready);
+    }
+
+    #[test]
+    fn files_that_cannot_be_read_are_counted() {
+        let dir = tempfile::tempdir().unwrap();
+        let gone = game(dir.path(), 3).join("1.bin");
+        let warmer = Warmer::new(Around {
+            memory: Box::new(|| Some(PLENTY)),
+            // An update removes a file after SUL has looked which ones there are.
+            game_running: Box::new(move || {
+                let _ = std::fs::remove_file(&gone);
+                false
+            }),
+            every: Duration::ZERO,
+        });
+        warmer.start("steam-1", dir.path());
+        let end = end_of(&warmer);
+        assert!(
+            matches!(
+                end,
+                WarmView::Ready {
+                    read: 2000,
+                    skipped: 1,
+                    ..
+                }
+            ),
+            "{end:?}"
+        );
     }
 
     /// Reading on would only push what was read out of memory again.

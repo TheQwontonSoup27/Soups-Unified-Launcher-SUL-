@@ -371,7 +371,7 @@ mod tests {
         write(root, "a.txt", 60);
         write(root, "b.txt", 50);
         write(root, "c.txt", 30);
-        let some = plan(root, 100).unwrap();
+        let some = plan(root, 90).unwrap();
         assert_eq!(names(&some, root), ["a.txt", "c.txt"]);
         assert_eq!((some.bytes, some.left_out), (90, 50));
 
