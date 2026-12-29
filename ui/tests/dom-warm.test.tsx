@@ -181,14 +181,14 @@ describe("the warm-up list: several games with one button", () => {
     const host = await page(fake, catalogue);
     await turn(host);
     assert.deepEqual(boxes(host), ["- Helldivers 2", "- Beta"], "Alpha is on a solid drive");
-    /** Everything on the page up to the last box. */
-    const above = () => host.innerHTML.slice(0, host.innerHTML.lastIndexOf("</fieldset>")).replaceAll(" checked=\"\"", "");
-    const before = above();
+    const inside = () => [...list(host).children].map((part) => part.tagName);
+    assert.deepEqual(inside(), ["H3", "P", "BUTTON", "FIELDSET"], "the button is above the boxes, in view however many there are");
+    assert.ok(withText<HTMLButtonElement>(list(host), "button", "Warm up 0 games").disabled);
     await tick(host, HD);
     await tick(host, "Beta");
     assert.deepEqual(boxes(host), ["x Helldivers 2", "x Beta"]);
-    assert.equal(above(), before, "nothing moves under the mouse between two ticks");
-    assert.ok(withText(list(host), "button", "Warm up 2 games"), "but the button is there, below the boxes");
+    assert.deepEqual(inside(), ["H3", "P", "BUTTON", "FIELDSET"], "nothing moves under the mouse between two ticks");
+    assert.ok(!withText<HTMLButtonElement>(list(host), "button", "Warm up 2 games").disabled);
     assert.deepEqual(catalogue.edits().at(-1)?.args, [third.id, ["RPG", "Warm-up"]]);
     assert.ok(!fake.calls.some((call) => call.startsWith("start")), "ticking starts nothing");
 
@@ -209,9 +209,9 @@ describe("the warm-up list: several games with one button", () => {
     assert.ok(withText(head(host), "button", "Warm up 1 game"));
     await turn(host);
     await tick(host, HD);
-    assert.doesNotMatch(head(host).textContent ?? "", /Warm up \d/);
+    assert.ok(withText<HTMLButtonElement>(list(host), "button", "Warm up 0 games").disabled);
     await turn(host);
-    assert.doesNotMatch(head(host).textContent ?? "", /Warm up \d/);
+    assert.doesNotMatch(head(host).textContent ?? "", /Warm up \d/, "with no game in the list there is nothing to press");
   });
 
   test("while it reads, the list says how far each game is, and its button stops it", async () => {
@@ -227,11 +227,19 @@ describe("the warm-up list: several games with one button", () => {
     assert.equal(button(host).textContent, "Warm up", "the game's own button is for that game alone");
 
     await turn(host);
+    assert.ok(!withText<HTMLButtonElement>(list(host), "button", "Stop").disabled);
     await press(host, "Stop");
     await turn(host);
     assert.ok(fake.calls.includes("stop"));
     assert.match(head(host).textContent ?? "", /Stopped after 3\.0 GB/);
     assert.ok(withText(head(host), "button", "Warm up 2 games"));
+  });
+
+  test("it can still be stopped when its games have left the list meanwhile", async () => {
+    const fake = new FakeWarm({ state: "reading", games: [part(game_id), part(third.id)] });
+    const host = await page(fake, fakeCatalogue(GAMES));
+    await press(host, "Stop");
+    assert.ok(fake.calls.includes("stop"));
   });
 
   test("before it knows the files it says so, and lists no numbers", async () => {

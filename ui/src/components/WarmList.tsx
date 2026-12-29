@@ -29,18 +29,27 @@ export function WarmList({
   // A failure can tell the folder of a game that this page must not show.
   const own = its?.state === "failed" && !its.games.every((g) => games.some((shown) => shown.id === g.game_id)) ? null : its;
   const reading = own?.state === "reading";
-  const start = (reading || list.length > 0) && (
-    <button type="button" className="btn" title={list.map((g) => g.name).join(", ")} onClick={() => void (reading ? warm.controller.stop() : warm.controller.start(list.map((g) => g.id)))}>
+  const nothing = !reading && list.length === 0;
+  const start = (
+    <button
+      type="button"
+      className="btn"
+      disabled={nothing}
+      title={list.map((g) => g.name).join(", ")}
+      onClick={() => void (reading ? warm.controller.stop() : warm.controller.start(list.map((g) => g.id)))}
+    >
       {reading ? "Stop" : `Warm up ${list.length} ${list.length === 1 ? "game" : "games"}`}
     </button>
   );
   return (
     <>
-      <Drawer label="Warm-up list" title="Warm-up list" whileClosed={start}>
+      <Drawer label="Warm-up list" title="Warm-up list" whileClosed={!nothing && start}>
         <p className="muted">
           Tick the games you plan to play. One button then reads them all into free memory, so they do not have to wait for their drive. It never starts by itself. A game on a solid
           drive is not listed: it is fast enough already.
         </p>
+        {/* Above the boxes, so that it is in view however many there are. Always there, so that no box moves under the mouse. */}
+        {start}
         <fieldset>
           <legend>Games to warm up</legend>
           {offered.map((g) => (
@@ -50,8 +59,6 @@ export function WarmList({
             </label>
           ))}
         </fieldset>
-        {/* Below the boxes: it comes and goes with the ticks, and must not move the boxes under the mouse. */}
-        {start}
       </Drawer>
       {own && <WarmUp view={own} names={new Map(games.map((g) => [g.id, g.name]))} />}
     </>
