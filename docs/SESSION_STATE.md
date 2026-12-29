@@ -4,7 +4,7 @@
 
 Last updated: 2026-12-24 (session 0003). Latest work: the owner's link to lutcore, a processor-only engine for ternary models, was read and added to the references, and nine ways to use it were backlogged (D-197, decision note 0038; research and backlog only, no card; AGPL-3.0, so a trial on his PC only, never shipped in SUL). Before it: save data was designed with the owner (D-196, decision note 0037; design only; task cards T-031 to T-036 wait on the board). Older entries (D-196 in full and D-195), word for word: `docs/session-log/16-front-page-2026-12-23.md`; (D-194): `docs/session-log/15-front-page-2026-12-19.md`; (D-193), word for word: `docs/session-log/14-front-page-2026-12-17.md`; (D-191, D-192): `docs/session-log/13-front-page-2026-12-16-17.md`; (D-189, D-190): `docs/session-log/12-front-page-2026-12-15-16.md`; older still (D-183 to D-188): `docs/session-log/11-front-page-2026-12-13-14.md`. The long chain of earlier "Last updated" entries is in `docs/session-log/01-direction-change-p3.md`.
 
-Also 2026-12-28 (Claude Sonnet 5.6): added `LINKS.md`, the links in use; `CLAUDE.md` says to read it first.
+Also 2026-12-28 (Claude Sonnet 5.6): added `LINKS.md` (read it first). The shared list is now private, so CI skips the link check: run it on the PC.
 
 ## Where things stand (the full 2026-12-11/12 block is in `docs/session-log/10-update-2026-12-11-12.md`)
 
