@@ -3,6 +3,7 @@
 //! `cargo run --profile try -p sul-tauri --example window_cost --features tauri/custom-protocol` opens SUL's real pages without
 //! SUL's data: it lists no games and changes no settings. It then lets the page rest, closes the window with its page engine,
 //! and opens them again, twice. Each step is one line; `.github/scripts/window-cost.ps1` measures the memory after each line.
+//! While the page is open it also asks for the place of the PC and for the microphone, which it must not get.
 
 use std::io::Write;
 use std::sync::mpsc::{Receiver, channel};
@@ -12,17 +13,32 @@ use std::time::{Duration, Instant};
 use tauri::webview::PageLoadEvent;
 use tauri::{AppHandle, Manager, RunEvent, WebviewWindowBuilder, WindowEvent};
 
+#[path = "../src/asks.rs"]
+mod asks;
 #[path = "../src/rest.rs"]
 mod rest;
 
 /// How long each step lasts: long enough for the memory to settle and be measured.
 const STEP: Duration = Duration::from_secs(14);
 
+/// The page asks for two things it must not get, and remembers the answers.
+const ASK: &str = "
+window.sulAnswers = { place: 'no answer', microphone: 'no answer' };
+navigator.geolocation?.getCurrentPosition(
+  () => { window.sulAnswers.place = 'ALLOWED'; },
+  (no) => { window.sulAnswers.place = no.code === 1 ? 'refused' : no.message; },
+);
+navigator.mediaDevices?.getUserMedia({ audio: true }).then(
+  () => { window.sulAnswers.microphone = 'ALLOWED'; },
+  (no) => { window.sulAnswers.microphone = no.name; },
+);";
+
 fn main() {
     let start = Instant::now();
     let (loaded, loads) = channel();
     let app = tauri::Builder::default()
         .manage(rest::Rest::default())
+        .on_permission_request(|_, kind| asks::answer(kind))
         .on_window_event(|window, event| {
             if let WindowEvent::Resized(_) = event {
                 rest::follow(window);
@@ -66,6 +82,22 @@ fn steps(app: &AppHandle, start: Instant, loads: &Receiver<Instant>) -> Result<(
     thread::sleep(STEP);
 
     let window = app.get_webview_window("main").ok_or("no window")?;
+    let (tell, told) = channel();
+    window.eval(ASK).map_err(|e| e.to_string())?;
+    thread::sleep(Duration::from_secs(3));
+    window
+        .eval_with_callback("window.sulAnswers", move |answers| {
+            let _ = tell.send(answers);
+        })
+        .map_err(|e| e.to_string())?;
+    let answers = told
+        .recv_timeout(Duration::from_secs(10))
+        .map_err(|_| "the page did not say what it was answered")?;
+    println!("step asked {answers}");
+    if answers.contains("ALLOWED") {
+        return Err("the page got something of the PC that it must not get".to_owned());
+    }
+
     window.minimize().map_err(|e| e.to_string())?;
     say("resting", Duration::ZERO);
     thread::sleep(STEP);

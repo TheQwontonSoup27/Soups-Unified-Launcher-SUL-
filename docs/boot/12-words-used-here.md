@@ -9,7 +9,7 @@ One line each. Look a word up when you meet it; do not read this card whole unle
 - **Infinite Phase**: the later, separate research project: own compiler, own operating system, own base AI model.
 - **Three-version rule / three-way trial (D-173)**: build up to three versions of a module (A in Soup Code, B in the original code, C in a possibly faster language) and benchmark them when the whole app is compiled.
 - **R0 to R4**: release steps; R0 is "the launcher" (v0.1). **Layer 1 to 6** of R0: the build order in `CLAUDE.md`.
-- **Crate**: a Rust package. **Workspace**: all crates together. **`xtask`**: the crate of check commands (`cargo xtask ...`). **MSRV**: minimum supported Rust version (1.88).
+- **Crate**: a Rust package. **Workspace**: all crates together. **`xtask`**: the crate of check commands (`cargo xtask ...`). **MSRV**: minimum supported Rust version (1.90).
 - **Gate (A.150, A.176 ...)**: a numbered check in `SUL-LEDGER/gates.md`. **Baseline, failure mode, guard**: other ledger kinds.
 - **D-NNN**: a numbered decision in `SUL-DECISIONS.md` (append-only). **Decision note 00NN**: a longer write-up in `docs/decisions/`.
 - **CI**: the automatic checks GitHub runs on Windows for each push. **Green**: all jobs passed.

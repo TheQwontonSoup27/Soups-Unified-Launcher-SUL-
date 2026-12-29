@@ -1,18 +1,19 @@
-//! The workspace manifest guard (Ch. 1 §4: Edition 2024, MSRV 1.88, no Linux-only `io-uring` in a Windows workspace), and the
+//! The workspace manifest guard (Ch. 1 §4: Edition 2024, MSRV 1.90, no Linux-only `io-uring` in a Windows workspace), and the
 //! build-flags guard that keeps the one accepted dependency advisory true (D-183).
 //!
 //! It used to live in `main.rs` as a function that stopped at the first problem and said nothing when it passed. It has the
 //! same shape as every other guard now: a pure function over the manifest text, and a `check()` that prints a verdict.
 //!
-//! MSRV was 1.85 until 2026-12-12. It is 1.88 because the fixed releases of `time` and `plist` (which brings in the fixed
-//! `quick-xml`) need Rust 1.88; the toolchain is `stable`, so the app is built exactly as before.
+//! MSRV was 1.85 until 2026-12-12, then 1.88 for the fixed releases of `time` and `plist` (which brings in the fixed
+//! `quick-xml`). It is 1.90 since 2026-12-29 because Tauri 2.12 needs it, the first one whose window has its colour from the
+//! first moment. The toolchain is `stable`, so the app is built exactly as before.
 
 use crate::common::{ensure_repository_root, finish, read_text};
 use miette::Result;
 use std::path::Path;
 
 pub const EDITION: &str = "2024";
-pub const MSRV: &str = "1.88";
+pub const MSRV: &str = "1.90";
 
 /// Build settings that would switch on the one code path of `curve25519-dalek` 4.1.3 that RUSTSEC-2026-0620 is about (its
 /// AVX-512 backend). `deny.toml` accepts that advisory only because none of these is ever set; this keeps that true.
@@ -131,16 +132,16 @@ pub fn check() -> Result<()> {
 mod tests {
     use super::*;
 
-    const GOOD: &str = "[workspace]\nmembers = []\n[workspace.package]\nversion = \"0.1.0\"\nedition = \"2024\"\nrust-version = \"1.88\"\n";
+    const GOOD: &str = "[workspace]\nmembers = []\n[workspace.package]\nversion = \"0.1.0\"\nedition = \"2024\"\nrust-version = \"1.90\"\n";
     const GOOD_CARGO_CONFIG: &str = "[alias]\nxtask = \"run --package xtask --\"\n[target.x86_64-pc-windows-msvc]\nrustflags = [\"-C\", \"target-cpu=x86-64-v3\", \"-C\", \"control-flow-guard\"]\n";
     const GOOD_TOOLCHAIN: &str =
         "[toolchain]\nchannel = \"stable\"\ncomponents = [\"rustfmt\", \"clippy\"]\n";
 
     #[test]
-    fn the_msrv_is_1_88_the_oldest_rust_the_fixed_dependencies_support() {
-        assert_eq!(MSRV, "1.88");
+    fn the_msrv_is_1_90_the_oldest_rust_the_window_library_supports() {
+        assert_eq!(MSRV, "1.90");
         assert!(
-            manifest_problems(&GOOD.replace("1.88", "1.85"))
+            manifest_problems(&GOOD.replace("1.90", "1.88"))
                 .iter()
                 .any(|p| p.contains("rust-version"))
         );
@@ -198,7 +199,7 @@ mod tests {
         assert_eq!(problems.len(), 1);
         assert!(problems[0].contains("edition"));
 
-        let new_msrv = GOOD.replace("1.88", "1.90");
+        let new_msrv = GOOD.replace("1.90", "1.95");
         let problems = manifest_problems(&new_msrv);
         assert_eq!(problems.len(), 1);
         assert!(problems[0].contains("rust-version"));

@@ -2,7 +2,7 @@
 
 **The owner's rig (confirmed 2026-12-07).** NVIDIA RTX 3060 Ti with 8 GB of video memory, Ryzen 5 5600X, 64 GB DDR4 RAM, 500 GB NVMe M.2 drive. Windows. The application is built around this machine first; weaker machines are a later, measured fallback. The card is shared with games, so long builds and model runs wait for the owner.
 
-**Set up.** `docs/SETUP-WINDOWS.md`: Rust, the Visual Studio Desktop Development tools, Node 22. The Rust toolchain is `stable` (`rust-toolchain.toml`). The minimum supported Rust version is 1.88 (`Cargo.toml`). The build flags (`.cargo/config.toml`) target x86-64-v3 with control-flow guard; a check in `cargo xtask config-check` fails the build if AVX-512 or `target-cpu=native` ever appears.
+**Set up.** `docs/SETUP-WINDOWS.md`: Rust, the Visual Studio Desktop Development tools, Node 22. The Rust toolchain is `stable` (`rust-toolchain.toml`). The minimum supported Rust version is 1.90 (`Cargo.toml`). The build flags (`.cargo/config.toml`) target x86-64-v3 with control-flow guard; a check in `cargo xtask config-check` fails the build if AVX-512 or `target-cpu=native` ever appears.
 
 **The checks. Run them yourself; never ask the owner to.**
 - `cargo fmt --all --check`

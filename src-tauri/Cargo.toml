@@ -15,10 +15,11 @@ name = "sul_lib"
 steam = ["sul-launcher/steam"]
 
 [build-dependencies]
-tauri-build = "2"
+tauri-build = "2.7"
 
 [dependencies]
-tauri = "2"
+# 2.12 or newer: an older one shows the window for a moment before it has any colour, a white flash at every start.
+tauri = "2.12"
 serde.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
@@ -31,11 +32,11 @@ sul-app.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 # The page engine's own interface, to let it rest while SUL is minimised (`rest`). Tauri already uses exactly these.
-webview2-com = "0.38"
-windows-core = "0.61"
+webview2-com = "0.39"
+windows-core = "0.62"
 
 [dev-dependencies]
 tempfile = "3"
 serde_json.workspace = true
 # The mock runtime, to send real IPC messages to the commands in tests (no window is opened).
-tauri = { version = "2", features = ["test"] }
+tauri = { version = "2.12", features = ["test"] }

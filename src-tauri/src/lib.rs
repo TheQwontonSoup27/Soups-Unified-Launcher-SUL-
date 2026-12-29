@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 use std::sync::Mutex;
 
+mod asks;
 mod commands;
 mod one_window;
 mod rest;
@@ -213,6 +214,7 @@ pub fn run() {
     tauri::Builder::default()
         .manage(DiscordState::default())
         .manage(rest::Rest::default())
+        .on_permission_request(|_, kind| asks::answer(kind))
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::Resized(_) = event {
                 rest::follow(window);
