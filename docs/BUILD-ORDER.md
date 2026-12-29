@@ -10,7 +10,7 @@ Since 2026-12-29 Claude programs SUL alone (D-202). This is the queue. Work on t
 | # | Step | What he can do afterwards | Already there | Still to build |
 |---|---|---|---|---|
 | 1 | **SUL opens on his PC** (done 2026-12-29, D-204) | Open SUL, scan, press Play on a Steam game | Window, scan, Steam start, `tools/run-sul.ps1` | Nothing |
-| 2 | **Your time** (note 0034) | See hours per game, per month and a yearly recap | Rules: `sul-stats`. Extra, the owner's pick: the "Warm up" button (D-206) | Read Steam's own files on the PC, keep a daily count, the Playtime page |
+| 2 | **Your time** (note 0034) | See hours per game, per month and a yearly recap | Rules: `sul-stats`. Extras the owner asked for: the "Warm up" button (D-206); folders of games to search, with a button for each kind (D-207) | Read Steam's own files on the PC, keep a daily count, the Playtime page |
 | 3 | **Safe saves** (note 0037) | Get a save back after a bad patch | Rules: `sul-save` | The copier, the encrypted copy, the page. **Owner:** confirms each save folder |
 | 4 | **Helldivers 2: mods and separate builds** | Switch mods on and off without touching the original | Deploy and undo work on made-up games | The game's adapter. **Owner:** design talk first (anti-cheat limits) |
 | 5 | **Clips** (note 0031) | Press a key, keep the last minutes, trim, share | Rules: `sul-clip`, `sul-clip-fs`, `sul-post` | Screen and sound capture, the encoder, library, editor, Discord sending |
