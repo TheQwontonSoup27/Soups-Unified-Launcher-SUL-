@@ -5,6 +5,7 @@ use std::sync::Mutex;
 
 mod commands;
 mod one_window;
+mod rest;
 
 use serde::Serialize;
 use sul_core::portability::{self, InstallMode};
@@ -201,6 +202,12 @@ pub fn run() {
 
     tauri::Builder::default()
         .manage(DiscordState::default())
+        .manage(rest::Rest::default())
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::Resized(_) = event {
+                rest::follow(window);
+            }
+        })
         .setup(move |app| {
             #[cfg(windows)]
             if let Some(bell) = bell {

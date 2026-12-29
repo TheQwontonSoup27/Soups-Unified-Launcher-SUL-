@@ -53,7 +53,8 @@ jobs:
         continue-on-error: true
         run: |
           $ErrorActionPreference = 'Continue'
-          $said = @(cargo run -q -p sul-trust --example verify_speed -- target\debug\deps 2>&1 | ForEach-Object { "$_" } | Select-Object -Last 12)
+          cargo build -q -p sul-trust --example verify_speed
+          $said = @(cargo run -q -p sul-trust --example verify_speed -- "$env:USERPROFILE\.cargo\registry\src" 2>$null)
           Write-Host "::notice title=File check speed::$($said -join '%0A')"
           exit 0
       - name: xtask gates

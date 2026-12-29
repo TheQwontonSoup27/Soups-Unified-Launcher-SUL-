@@ -29,6 +29,11 @@ sul-builds.workspace = true
 sul-mod.workspace = true
 sul-app.workspace = true
 
+[target.'cfg(windows)'.dependencies]
+# The page engine's own interface, to let it rest while SUL is minimised (`rest`). Tauri already uses exactly these.
+webview2-com = "0.38"
+windows-core = "0.61"
+
 [dev-dependencies]
 tempfile = "3"
 serde_json.workspace = true
