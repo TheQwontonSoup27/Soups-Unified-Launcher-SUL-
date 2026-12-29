@@ -6,11 +6,11 @@
 
 **Tests.** In the cloud container at `1879c04`, with `sul-tauri` excluded: 54 suites, 1,261 passed, 0 failed (1,256 before, plus 5 new tests for the build-flags guard). Format and clippy (`-D warnings`) were clean. The `xtask` gates `config-check`, `electron-audit`, `ac-regression`, `release-check --release R0`, `ipc-check` and `pipeline --release R0` passed.
 
-**Built (stage 0, in Rust).** R0 layers 1 to 3: `sul-ipc-types`, the `xtask` gates, and the substrate crates down to `sul-ipc`; the launcher crates (`sul-launcher`, `sul-builds`, `sul-mod`, `sul-app`); `sul-core`; the `deny.toml` check. The old build's UI and Tauri shell exist but were never run in a real window with a real game.
+**Built (stage 0, in Rust).** R0 layers 1 to 3: `sul-ipc-types`, the `xtask` gates, and the substrate crates down to `sul-ipc`; the launcher crates (`sul-launcher`, `sul-builds`, `sul-mod`, `sul-app`); `sul-core`; the `deny.toml` check. The UI and the Tauri shell run: SUL was opened on the owner's PC on 2026-12-29 and a Steam game was played from it (D-204). What was built since then: `docs/capability-matrix/README.md`.
 
 **Design only (nothing built).** The SUL Guard agent, the sandbox, network posture checks, password health, CI self-testing beyond `cargo deny`, the agent tiers and audit view, the protection of text the AI reads, the household-care feature, the own coding AI loop, Soup Code's compiler (no compiler code is written), Soup Models.
 
-**Not verified.** Anything on the owner's rig with a local model; Windows-only code outside CI; `sul-tauri` and the UI checks outside CI; the app in a real window.
+**Not verified.** Anything on the owner's rig with a local model. The rest of this list is in the baton, under "Unverified".
 
 **Documents added or changed on 2026-12-12 and 2026-12-13.** D-182 and D-183 in `SUL-DECISIONS.md`; decision note 0030; the public edition of the design notes (`docs/investigations/defensive-design-notes-2026-12-12.md`; the household-care design and the legal note are held privately by the owner); `HANDOFF.md` section 7; the log split into `docs/session-log/`; these cards; `CLAUDE.md` in short form with the 2026-12-05 text kept word for word in the archive.
 

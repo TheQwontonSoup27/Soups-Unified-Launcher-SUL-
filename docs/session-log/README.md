@@ -6,7 +6,7 @@ How to use it: find the topic below, open that one file, read it, take notes, dr
 
 ## What each series holds
 
-Series 01 to 07 and 10 to 17 come from `docs/SESSION_STATE.md`.
+Series 01 to 07 and 10 to 18 come from `docs/SESSION_STATE.md`.
 
 - Series 01: Direction change of 2026-12-05 and the stage-by-stage history after it (owner answers D-168 to D-181), ending with the long "Last updated" chain.
 - Series 02: Owner decisions in force from 2026-11 on: merge, split, network rule, portable mode, push permission.
@@ -18,7 +18,7 @@ Series 01 to 07 and 10 to 17 come from `docs/SESSION_STATE.md`.
 - Series 08: The 2026-12-05 to 2026-12-12 direction section of `CLAUDE.md`, replaced there by a short form.
 - Series 09: `HANDOFF.md` section 7 as written on 2026-12-12 (the setup note for a new model), replaced there by a pointer to `docs/boot/00-START-HERE.md`.
 - Series 10: the front page's "UPDATE 2026-12-11/12" block, moved here when the front page was cut to 5,000 characters.
-- Series 11 to 17: front-page blocks, each with the date it was moved: 11 (D-183 to D-188), 2026-12-16; 12 (D-189, D-190), 2026-12-17; 13 (D-191, D-192), 2026-12-19; 14 (D-193), 2026-12-21; 15 (D-194 and the end of the D-195 sentence), 2026-12-23; 16 (the D-196 sentence and the D-195 block), 2026-12-24; 17 (the D-197 and D-196 sentences), 2026-12-29.
+- Series 11 to 18: front-page blocks, each with the date it was moved: 11 (D-183 to D-188), 2026-12-16; 12 (D-189, D-190), 2026-12-17; 13 (D-191, D-192), 2026-12-19; 14 (D-193), 2026-12-21; 15 (D-194, end of D-195), 2026-12-23; 16 (D-196, D-195), 2026-12-24; 17 (D-197, D-196) and 18 (D-203 to D-198), 2026-12-29.
 
 ## Files (in reading order)
 
@@ -59,6 +59,7 @@ Series 01 to 07 and 10 to 17 come from `docs/SESSION_STATE.md`.
 | `15-front-page-2026-12-19.md` | 1068 | # Front page entries moved on 2026-12-23 (word... | ...he source-code list, the invisible mark. |
 | `16-front-page-2026-12-23.md` | 949 | # Front page entries moved on 2026-12-24 (wo... | ...cards T-026 to T-030 wait on the board). |
 | `17-front-page-2026-12-24.md` | 692 | # Front page entries moved on 2026-12-29... | ...cards T-031 to T-036 wait on the board). |
+| `18-front-page-2026-12-29.md` | 758 | # Front page entries moved on 2026-12-29... | ...t (D-199), the kimi-k3-in-c ideas (D-198). |
 
 ## Where a known gap is
 

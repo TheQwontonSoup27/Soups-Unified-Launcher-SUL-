@@ -7,13 +7,13 @@
 **The checks. Run them yourself; never ask the owner to.**
 - `cargo fmt --all --check`
 - `cargo clippy --workspace --locked --all-targets -- -D warnings`
-- `cargo test --workspace --locked` (last run on the owner's PC, 2026-12-29: 1,777 passed, 0 failed, `sul-tauri` included)
+- `cargo test --workspace --locked` (last run 2026-12-29: 1,799 passed, 0 failed)
 - `cargo xtask config-check`, `electron-audit`, `ac-regression`, `release-check --release R0`, `ipc-check`, `pipeline --release R0`
 - `cargo deny --workspace check` (needs `cargo-deny`; exit 0 since 2026-12-12)
 - `cargo test -p sul-core --test references --locked` (no web addresses in documents)
 - In `ui/`: `npx tsc --noEmit -p .`, `npm test`, `npm run build`
 
-**CI (`.github/workflows/ci.yml`).** Five Windows jobs on every push: `r0-substrate`, `core`, `ui`, `tauri-shell`, and `dependency-audit` (report-only). A run takes about 4 minutes. `speed.yml` measures the window's cost and copy speeds; start it by hand. Raw logs cannot be downloaded; a failing job writes its cause into annotations (`.github/scripts/surface-failure.ps1`). Useful: `gh run list --branch main` and `gh run view <id> --json jobs`.
+**CI (`.github/workflows/ci.yml`).** Five Windows jobs on every push: `r0-substrate`, `core`, `ui`, `tauri-shell`, and `dependency-audit` (report-only). A run takes about 4 minutes. `speed.yml` measures the window's cost, copies and the warm-up; start it by hand. Raw logs cannot be downloaded; a failing job writes its cause into annotations (`.github/scripts/surface-failure.ps1`). Useful: `gh run list --branch main` and `gh run view <id> --json jobs`.
 
 **Habits that avoid trouble.**
 - A local green is not a CI green. The Windows runner uses the newest `stable` Rust, which can turn a warning into an error. Read the CI result before saying a step is done.
@@ -27,7 +27,7 @@
 - In UI tests, always `await` clicks.
 - Tauri capabilities are least-privilege. Adding any plugin or permission is the owner's decision.
 
-**The cloud container** can build and test everything, `sul-tauri` and the UI included, and show the window (`tools/cloud-window.sh`, since 2026-12-29). It cannot compile or run `cfg(windows)` code: only the rig and CI can. Nothing has been run with a real game.
+**The cloud container** can build and test everything, `sul-tauri` and the UI included, and show the window (`tools/cloud-window.sh`, since 2026-12-29). It cannot run `cfg(windows)` code: only the rig and CI can. It can check that of two crates: `rustup target add x86_64-pc-windows-msvc`, then `cargo clippy --target x86_64-pc-windows-msvc -p sul-core -p sul-launcher --all-targets --locked`. Nothing has been run with a real game.
 
 Full text: `CLAUDE.md` ("Verification Commands"); `HANDOFF.md` sections 4 and 5; `docs/SETUP-WINDOWS.md`.
 Next card: 07.
