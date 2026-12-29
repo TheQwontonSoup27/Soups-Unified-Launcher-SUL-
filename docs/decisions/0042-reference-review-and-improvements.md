@@ -22,7 +22,7 @@ Date: 2026-12-29 (Toronto). Records D-203 (`SUL-DECISIONS.md`). The owner asked 
 - **Reading Windows' own journal of changed files** to skip checks: needs an administrator.
 - **Hashing while copying** a build: would save one read, but loses the independent second look and Windows' instant copy (section 3, step 4).
 - **Splitting the interface into parts:** it is one 401 KB file read from inside the program; nothing a person would notice.
-- **Newer Tauri add-ons (2.5 and later):** need Rust 1.90 to 1.94; the project promises 1.88.
+- **Newer Tauri add-ons (2.5 and later):** need Rust 1.90 to 1.94; the project promises 1.90 since D-209.
 
 ## 3. What joins which step of `docs/BUILD-ORDER.md`
 
@@ -32,7 +32,7 @@ Date: 2026-12-29 (Toronto). Records D-203 (`SUL-DECISIONS.md`). The owner asked 
 | 3 Safe saves | Keep each different piece of a save once, squeezed, so 24 copies cost little more than what changed; repair a damaged copy from spare pieces | Own idea; `zstd`; `reed-solomon-simd` (MIT/BSD) | Real save sizes |
 | 4 Mods and builds | A second copy of a game in seconds, taking almost no room, when it is on a Dev Drive; a short code that shares a mod set; a quick check (size and date) beside the full one, always named as quick | Windows block cloning; r2modmanPlus (MIT); own | Choice C below |
 | 5 Clips | Picture goes from the screen to the encoder without leaving the graphics card; kept clips shrink to AV1 while the PC is idle | `windows-capture` 2 (MIT; the plan says 1.5); SVT-AV1 4.3 (BSD with patent licence) | Its new interface; the licence text |
-| 6 Screen reading | PP-OCRv6 instead of v5; read only the parts of the screen that changed | `oar-ocr` (Apache-2.0; newest needs Rust 1.95) | An older version for 1.88, or a newer Rust |
+| 6 Screen reading | PP-OCRv6 instead of v5; read only the parts of the screen that changed | `oar-ocr` (Apache-2.0; newest needs Rust 1.95) | An older version for 1.90, or a newer Rust |
 | 7 Security | A check for secrets before each push; a second list of known faulty libraries | betterleaks, osv-scanner | Their current licences |
 | 8 Game first | Real frame times from outside the game, so SUL's jobs step back by measurement; HDR and refresh rate per game, put back afterwards | PresentMon (MIT); Playnite and Winhanced have the second | Choices D and E |
 | 9 Voice | One library for wake word, speech to text, the voice lock and speaking, instead of four | `sherpa-onnx` with its own Rust crate (Apache-2.0) | Speed beside a game; each model's licence |

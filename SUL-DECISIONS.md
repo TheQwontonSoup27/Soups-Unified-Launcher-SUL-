@@ -2160,3 +2160,28 @@ The append-only rule applies to this file. Any future correction is a new D-NNNN
 - **Claude's calls** (the owner can overrule each): hidden until pressed, instead of shown with a mark; the path is typed or pasted ("Copy as path" in Windows), because a window for choosing folders needs a new permission, which is the owner's decision; folders on other computers are refused, because Windows signs in to whatever computer such a path names; taking a folder out of SUL also forgets its games and their Compatibility ticks, and touches nothing on the drive.
 - **Open**: SUL cannot start these games yet, because Play works for Steam games only. A game whose folder gets a new name with an update is listed as a new game. There is no button yet to take a single game out of the list.
 - **Rationale**: a launcher that cannot be told where the games are is of little use for games without a store. And others can see a library too, on a stream, in a picture or from the next chair, so what is meant for adults appears only when it is asked for.
+
+### D-208 — Warm-up list: one button warms up the games the owner ticked, and it never starts by itself (2026-12-29)
+
+- **Status**: the owner on 2026-12-29, about the warm-up of D-206: not automatic, but with "a preset option to warm up a group of games". Built, tested and tried in the window the same day. Experimental, like the warm-up itself.
+- **Decision**: (1) The library has a warm-up list. The owner ticks games once; then one button reads them all into free memory. Nothing starts without that press, so idea 14 of note 0043 ("Ready at eight") loses its warm-up by the clock. (2) The small files of every game are read first. Then each game gets the same share of the room, and what a small game does not need goes to the others. (3) SUL says for each game how much is in memory and what did not fit. (4) The ticks are kept as one of the owner's categories, so no new file stores them. A game marked 18+ is in the list only while the button of its kind is pressed.
+- **Claude's calls** (the owner can overrule each): one list, not several; the same share for every game, because SUL does not know which one is played first.
+- **Open**: the gain with real games on the owner's PC.
+- **Rationale**: a hard disk is slowest at small files, so those of every game come first.
+
+### D-209 — Tauri 2.12 and Rust 1.90: the window has its colour from the first moment, and no page can use the camera, the microphone or the location (2026-12-29)
+
+- **Status**: Claude's technical choice for the white picture that showed at some starts (found with D-205). Built; the Windows CI is green. The gain itself is not proven yet.
+- **Decision**: (1) Tauri 2.12.7. Its window library knows the colour before it shows the window; the older one showed the window first. The oldest Rust that SUL builds with is now 1.90 (was 1.88). (2) SUL refuses every question a page can put to the PC (camera, microphone, location, clipboard, screen and the rest) without showing it, because no page of SUL needs them. The voice (step 9) will listen in SUL's own program, not in a page. (3) `.github/scripts/first-frames.ps1` starts SUL ten times and looks at the window about 30 times in its first second.
+- **Found**: GitHub's Windows machine shows no white in ten starts, with the old version and with the new one, so it cannot tell them apart. On the owner's PC white showed in 4 of 10 starts with the old version.
+- **Open**: ten starts filmed on the owner's PC.
+- **Rationale**: the first moment is what a person sees of SUL's quality. And a page that can ask for nothing cannot be tricked into asking.
+
+### D-210 — The owner's hours: read from Steam's own files, written down day by day, shown on a page and on every game (2026-12-29)
+
+- **Status**: the first part of step 2, as designed in D-193 (note 0034). Built, tested and looked at in the window with a made-up Steam folder. Experimental until it has read the owner's real files.
+- **Decision**: (1) SUL only reads two of Steam's files on this PC, `localconfig.vdf` and `loginusers.vdf`. No key, no web, nothing is sent. (2) It takes the account that Steam marks as the last one used; without a mark the newest sign-in, then the one Steam says is active, then the only one there is. If none fits, SUL says so and guesses nothing. (3) Steam keeps only totals. So SUL writes them down on every day that it runs (`play-time.json`, beside the library) and can tell the months apart from then on. Months before are "not known", never zero hours. (4) The page General Playtime Tracker shows the time in all, in two weeks and this month, a column for each of the last twelve months, and all games in a list that can be sorted. Each game's card and its details show its own hours. (5) Games marked 18+ are counted nowhere; the page only says how many are left out. (6) A button empties what SUL wrote down, after a second yes.
+- **Found**: Steam writes its file about every quarter of an hour, so a game that was just closed can lag behind. Reading a made-up file of 4.6 MB with 2,000 games takes 16 ms.
+- **Claude's calls** (the owner can overrule each): times are rounded down; SUL looks again when its window comes to the front and the numbers are older than half an hour; "delete" empties SUL's file instead of removing it, because only the quarantine may delete files.
+- **Open**: names of games that are not installed, covers, achievements, the yearly recap, games that are not from Steam, the overlay panel, J.A.R.V.I.S.'s answers.
+- **Rationale**: what Steam already counted is on the PC and costs nothing to read. What it does not keep, the months, is lost for every day that SUL does not write down, so this part comes first.
