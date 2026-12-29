@@ -74,6 +74,7 @@ button:focus-visible, input:focus-visible { outline:3px solid #fff; outline-offs
 .game-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:4px; }
 .game-hint { margin:0; font-size:12px; }
 .game-notice { margin:0; font-weight:600; }
+.warm-up { display:grid; gap:6px; } .warm-up p { margin:0; } .warm-up progress { width:100%; accent-color:var(--accent); }
 .matrix { margin-top:6px; border-top:1px solid var(--border); padding-top:10px; }
 .matrix-error { margin:0 0 8px; font-weight:600; border-left:4px solid #b00020; padding-left:8px; }
 .matrix-rows { list-style:none; margin:0; padding:0; display:grid; gap:8px; }

@@ -23,6 +23,7 @@ use sul_builds::roots::{DiskSpace, RootKind, SystemDiskSpace};
 use sul_launcher::registry::{GameScanner, ScanOptions, system_scanner};
 use sul_launcher::service::{GameView, LibraryService, MatrixView, ScanView};
 use sul_launcher::steam::SteamManager;
+use sul_launcher::warm::{WarmView, Warmer, Why, helps};
 use sul_mod::builder::recipe::{Recipe, RunPlan, RunRecord};
 use sul_mod::builder::tools::{StoredRunRecords, ToolRunPlan};
 use sul_mod::mods::deploy::{DeployPlan, PurgePlan};
@@ -42,6 +43,7 @@ pub struct AppState {
     /// Library folders and managed builds (old spec Module 1; no counterpart in the new spec, `docs/decisions/0009` row B), kept in `managed/` beside the library file.
     manager: Opened<ManagerService>,
     steam: SteamManager,
+    warmer: Warmer,
 }
 
 impl AppState {
@@ -106,6 +108,7 @@ impl AppState {
         let state = Self {
             library,
             manager,
+            warmer: Warmer::system(steam.clone()),
             steam,
         };
         let opening = state.clone();
@@ -127,15 +130,8 @@ impl AppState {
         (**self.manager).as_ref().map_err(Clone::clone)
     }
 
-    /// The folder and name of a game the last scan found: what an import or a register-in-place is given.
-    /// A game the last scan did not find is refused, because its folder may be gone or may now be something else.
-    fn build_source(
-        &self,
-        game_id: &str,
-        variant: Variant,
-        base_version: String,
-        source_description: String,
-    ) -> Result<BuildSource, String> {
+    /// A game the last scan found. One it did not find is refused, because its folder may be gone or may now be something else.
+    fn present_game(&self, game_id: &str) -> Result<GameView, String> {
         let game = self
             .games()?
             .into_iter()
@@ -147,6 +143,18 @@ impl AppState {
                 game.name
             ));
         }
+        Ok(game)
+    }
+
+    /// The folder and name of a game the last scan found: what an import or a register-in-place is given.
+    fn build_source(
+        &self,
+        game_id: &str,
+        variant: Variant,
+        base_version: String,
+        source_description: String,
+    ) -> Result<BuildSource, String> {
+        let game = self.present_game(game_id)?;
         Ok(BuildSource {
             game_id: game.id,
             display_name: game.name,
@@ -203,7 +211,14 @@ impl AppState {
     }
 
     fn launch(&self, app_id: u32) -> Result<(), String> {
+        self.warmer.stop(Why::GameStarted);
         self.steam.launch_steam_game(app_id)
+    }
+
+    fn warm_up(&self, game_id: &str) -> Result<WarmView, String> {
+        let game = self.present_game(game_id)?;
+        self.warmer.start(&game.id, Path::new(&game.install_dir));
+        Ok(self.warmer.view())
     }
 }
 
@@ -274,6 +289,32 @@ pub async fn update_feature_tick(
 pub async fn launch_game_command(app_id: u32, state: State<'_, AppState>) -> Result<(), String> {
     let app = state.inner().clone();
     blocking(move || app.launch(app_id)).await
+}
+
+/// The ids of the games that a warm-up helps: the last scan found them, and they are not on a solid drive.
+#[tauri::command]
+pub async fn warm_games(state: State<'_, AppState>) -> Result<Vec<String>, String> {
+    let app = state.inner().clone();
+    blocking(move || Ok(helps(&app.games()?, sul_core::drive::kind_of))).await
+}
+
+/// How far the warm-up is, or how the last one ended.
+#[tauri::command]
+pub async fn warm_view(state: State<'_, AppState>) -> Result<WarmView, String> {
+    Ok(state.warmer.view())
+}
+
+/// Read a game's files into free memory, so it does not have to wait for its drive. Changes no file. One game at a time:
+/// this stops the warm-up of another game.
+#[tauri::command]
+pub async fn warm_start(game_id: String, state: State<'_, AppState>) -> Result<WarmView, String> {
+    state.warm_up(&game_id)
+}
+
+#[tauri::command]
+pub async fn warm_stop(state: State<'_, AppState>) -> Result<WarmView, String> {
+    state.warmer.stop(Why::Asked);
+    Ok(state.warmer.view())
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -801,6 +842,7 @@ pub async fn launch_start(
 ) -> Result<Started, String> {
     let app = state.inner().clone();
     blocking(move || {
+        app.warmer.stop(Why::GameStarted);
         app.manager()?
             .launch_start(&build_id, capture_output)
             .map_err(|e| e.to_string())
@@ -885,7 +927,9 @@ mod tests {
     use std::sync::mpsc::channel;
     use std::time::Duration;
 
+    use sul_core::warm::Memory;
     use sul_launcher::steam::{ClientProbe, UrlOpener};
+    use sul_launcher::warm::Around;
 
     use super::*;
 
@@ -973,6 +1017,43 @@ mod tests {
             1,
             "nothing was opened for it"
         );
+    }
+
+    /// The game that starts needs the drive.
+    #[test]
+    fn a_warm_up_stops_when_a_game_is_started() {
+        let (dir, mut state) = state_with(&Opened::default());
+        std::fs::write(dir.path().join("big.bin"), [1; 1000]).unwrap();
+        let (asks, asked) = channel();
+        let (go, wait) = channel::<()>();
+        let wait = Mutex::new(wait);
+        state.warmer = Warmer::new(Around {
+            memory: Box::new(|| {
+                Some(Memory {
+                    total: 1 << 30,
+                    free: 1 << 30,
+                })
+            }),
+            // Waits in the middle of the warm-up until the game was started.
+            game_running: Box::new(move || {
+                asks.send(()).unwrap();
+                let _ = wait.lock().unwrap().recv();
+                false
+            }),
+            every: Duration::ZERO,
+        });
+        state.warmer.start("steam-1", dir.path());
+        asked.recv().unwrap();
+        state.launch(553850).unwrap();
+        drop(go);
+        for _ in 0..500 {
+            if let WarmView::Stopped { why, .. } = state.warmer.view() {
+                assert_eq!(why, Why::GameStarted);
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        panic!("it went on: {:?}", state.warmer.view());
     }
 
     #[cfg(not(windows))]

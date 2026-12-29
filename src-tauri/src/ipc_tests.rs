@@ -250,6 +250,10 @@ fn every_command_the_page_knows_is_reachable() {
             json!({ "gameId": "x", "feature": "mods", "enabled": true }),
         ),
         ("launch_game_command", json!({ "appId": 480 })),
+        ("warm_games", json!({})),
+        ("warm_view", json!({})),
+        ("warm_start", json!({ "gameId": "x" })),
+        ("warm_stop", json!({})),
         ("discord_set_enabled", json!({ "enabled": false })),
         ("manager_view", json!({})),
         (
@@ -731,6 +735,29 @@ fn real_game_shell_with(
     }
     service.scan(&Found(vec![here])).unwrap();
     (shell_with(dir, vec![], adapters), install, store)
+}
+
+/// How it reads and when it stops is tested where that is written (`sul_launcher::warm`). Here: that the page's questions get there.
+#[test]
+fn the_page_can_warm_up_a_game_and_stop() {
+    let (shell, ..) = real_game_shell(true);
+    let idle = json!({"state": "idle"});
+    assert_eq!(shell.call("warm_view", json!({})).unwrap(), idle);
+    // A solid drive needs no warm-up, and what a test runs on is not known. The game that is gone is never offered.
+    let helped = shell.call("warm_games", json!({})).unwrap();
+    assert!([json!([]), json!(["gog-1"])].contains(&helped), "{helped}");
+
+    for (id, why) in [("gog-2", "did not find Gone Game"), ("gog-3", "no game")] {
+        let refusal = shell.call("warm_start", json!({ "gameId": id }));
+        let refusal = refusal.unwrap_err();
+        assert!(refusal.as_str().unwrap().contains(why), "{refusal}");
+    }
+    assert_eq!(shell.call("warm_view", json!({})).unwrap(), idle);
+
+    let view = shell.call("warm_start", json!({ "gameId": "gog-1" }));
+    assert_eq!(view.unwrap()["game_id"], "gog-1");
+    let view = shell.call("warm_stop", json!({}));
+    assert_eq!(view.unwrap()["game_id"], "gog-1");
 }
 
 #[test]

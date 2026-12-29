@@ -11,6 +11,7 @@ import { CatalogueController, applyCategory, categoriesOf, filterSummary, tauriC
 import { LibraryController, filterGames, tauriLibraryApi, type LibraryApi } from "../lib/library";
 import type { ManagerApi } from "../lib/manager";
 import type { PlayApi } from "../lib/playing";
+import { WarmController, tauriWarmApi, type WarmApi } from "../lib/warm";
 import type { Status } from "../types";
 
 const PLANNED_GAMES = [...new Set(MOCK_CAPABILITIES.map((c) => c.game))];
@@ -26,25 +27,32 @@ function headline(game: string): Status {
  * typed in the sidebar's search box: only the games that match it are shown. `managerApi` is the backend of the
  * folders-and-builds panel and `playApi` the backend of the Play panel; when a test hands the page a fake library
  * backend and no manager or play backend, that panel gets none rather than reaching for the real one. `catalogueApi` is the
- * backend of the categories and the game details, treated the same way.
+ * backend of the categories and the game details and `warmApi` the one of the warm-up, treated the same way. `warmMs` is how
+ * often a warm-up is asked how far it is.
  */
 export default function GameLibrary({
   api,
   managerApi,
   playApi,
   catalogueApi,
+  warmApi,
+  warmMs = 1000,
   query = "",
 }: {
   api?: LibraryApi | null;
   managerApi?: ManagerApi | null;
   playApi?: PlayApi | null;
   catalogueApi?: CatalogueApi | null;
+  warmApi?: WarmApi | null;
+  warmMs?: number;
   query?: string;
 }) {
   const controller = useMemo(() => new LibraryController(api === undefined ? tauriLibraryApi() : api), [api]);
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
   const catalogue = useMemo(() => new CatalogueController(catalogueApi === undefined ? (api === undefined ? tauriCatalogueApi() : null) : catalogueApi), [catalogueApi, api]);
   const cat = useSyncExternalStore(catalogue.subscribe, catalogue.getSnapshot, catalogue.getSnapshot);
+  const warm = useMemo(() => new WarmController(warmApi === undefined ? (api === undefined ? tauriWarmApi() : null) : warmApi), [warmApi, api]);
+  const warmState = useSyncExternalStore(warm.subscribe, warm.getSnapshot, warm.getSnapshot);
   const shown = useMemo(() => applyCategory(filterGames(state.games, query), cat.view, cat.selected), [state.games, query, cat.view, cat.selected]);
   const summary = state.games.length > 0 ? filterSummary(query, cat.selected, shown.length, state.games.length) : null;
 
@@ -52,11 +60,19 @@ export default function GameLibrary({
     void controller.load();
   }, [controller]);
 
-  // The category lists depend on which games the library has, so ask again when that set changes (a scan, or the first load).
+  // These depend on which games the library has, so ask again when that set changes (a scan, or the first load).
   const gameIds = state.games.map((g) => g.id).join("\n");
   useEffect(() => {
     void catalogue.load();
-  }, [catalogue, gameIds]);
+    void warm.load();
+  }, [catalogue, warm, gameIds]);
+
+  const warming = warmState.now.state === "reading";
+  useEffect(() => {
+    if (!warming) return;
+    const timer = setInterval(() => void warm.poll(), warmMs);
+    return () => clearInterval(timer);
+  }, [warm, warming, warmMs]);
 
   return (
     <>
@@ -111,6 +127,7 @@ export default function GameLibrary({
       <GameLibraryGrid
         state={{ ...state, games: shown }}
         actions={controller}
+        warm={{ controller: warm, state: warmState }}
         catalogue={
           catalogue.hasBackend
             ? {

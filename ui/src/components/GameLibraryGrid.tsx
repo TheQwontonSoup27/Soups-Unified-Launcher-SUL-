@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { CompatibilityMatrixOverlay } from "./CompatibilityMatrixOverlay";
 import { StatusBadge } from "./StatusBadge";
+import { WarmUp } from "./WarmUp";
 import {
   SOURCE_LABEL,
   pendingKey,
@@ -9,6 +10,7 @@ import {
   type LibraryActions,
   type LibraryState,
 } from "../lib/library";
+import type { WarmController, WarmState } from "../lib/warm";
 
 /** What the card needs to show a game's categories and open its details. Absent when there is no backend for them. */
 export interface CardCatalogue {
@@ -25,24 +27,26 @@ export interface GameLibraryGridProps {
   state: LibraryState;
   actions: LibraryActions;
   catalogue?: CardCatalogue;
+  /** Absent when there is no backend for it. */
+  warm?: { controller: WarmController; state: WarmState };
 }
 
 /**
- * The scanned games side by side. Each card has a Play button (Steam games only for now) and a
- * Compatibility button that opens the game's matrix inside the card.
+ * The scanned games side by side. Each card has a Play button (Steam games only for now), a Warm up button when the game is on
+ * a drive that is slow enough for that to help, and a Compatibility button that opens the game's matrix inside the card.
  */
-export function GameLibraryGrid({ state, actions, catalogue }: GameLibraryGridProps) {
+export function GameLibraryGrid({ state, actions, catalogue, warm }: GameLibraryGridProps) {
   if (state.games.length === 0) return null;
   return (
     <section className="game-library-grid" aria-label="Your games">
       {state.games.map((game) => (
-        <GameCard key={game.id} game={game} state={state} actions={actions} catalogue={catalogue} />
+        <GameCard key={game.id} game={game} state={state} actions={actions} catalogue={catalogue} warm={warm} />
       ))}
     </section>
   );
 }
 
-function GameCard({ game, state, actions, catalogue }: { game: GameView; state: LibraryState; actions: LibraryActions; catalogue?: CardCatalogue }) {
+function GameCard({ game, state, actions, catalogue, warm }: { game: GameView } & GameLibraryGridProps) {
   const open = state.expanded[game.id] === true;
   const detailsOpen = catalogue !== undefined && catalogue.openId === game.id;
   const detailsId = `details-${game.id}`;
@@ -52,6 +56,7 @@ function GameCard({ game, state, actions, catalogue }: { game: GameView; state: 
   const playing = state.pending[pendingKey(game.id, "play")] === true;
   const error = state.gameErrors[game.id];
   const notice = state.notices[game.id];
+  const warming = warm?.state.now.state === "reading" && warm.state.now.game_id === game.id;
 
   return (
     <article className={`card game-card${game.present ? "" : " game-card-missing"}`} aria-labelledby={`game-${game.id}`}>
@@ -83,6 +88,17 @@ function GameCard({ game, state, actions, catalogue }: { game: GameView; state: 
         >
           {playing ? "Starting…" : "Play"}
         </button>
+        {warm?.state.games.includes(game.id) && (
+          <button
+            type="button"
+            className="btn btn-ghost"
+            aria-label={`${warming ? "Stop warming up" : "Warm up"} ${game.name}`}
+            title={warming ? undefined : "Reads the game into free memory before you play, so it does not have to wait for its drive. It changes no file."}
+            onClick={() => void (warming ? warm.controller.stop() : warm.controller.start(game.id))}
+          >
+            {warming ? "Stop" : "Warm up"}
+          </button>
+        )}
         <button
           type="button"
           className="btn btn-ghost"
@@ -103,6 +119,7 @@ function GameCard({ game, state, actions, catalogue }: { game: GameView; state: 
           {blocked}
         </p>
       )}
+      {warm && <WarmUp gameId={game.id} view={warm.state.now} />}
       {notice && (
         <p className="game-notice" role="status">
           {notice}

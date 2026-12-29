@@ -10,6 +10,7 @@ import { TitleBar } from "../src/components/TitleBar";
 import { setPresence } from "../src/discord";
 import { getAppInfo, getInvoker } from "../src/lib/backend";
 import { tauriLibraryApi } from "../src/lib/library";
+import { tauriWarmApi } from "../src/lib/warm";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const text = (rel: string) => readFileSync(join(ROOT, rel), "utf8");
@@ -54,7 +55,7 @@ function expectedArgs(command: string): string[] {
 let tauri: ReturnType<typeof installTauri>;
 beforeEach(() => {
   resetBrowser();
-  tauri = installTauri((cmd) => (cmd === "discord_set_enabled" ? "on" : []));
+  tauri = installTauri((cmd) => (cmd === "discord_set_enabled" ? "on" : /^warm_(view|start|stop)$/.test(cmd) ? { state: "idle" } : []));
 });
 afterEach(() => tauri.remove());
 
@@ -67,6 +68,11 @@ describe("commands the UI sends", () => {
     await lib.matrix("g");
     await lib.tick("g", "mods", true);
     await lib.play(480);
+    const warm = tauriWarmApi()!;
+    await warm.games();
+    await warm.view();
+    await warm.start("g");
+    await warm.stop();
     await getAppInfo();
     await setPresence(true, getInvoker(), "corner");
     const { host, unmount } = await mount(<TitleBar />);
@@ -81,7 +87,7 @@ describe("commands the UI sends", () => {
   test("every app command the UI sends is registered in src-tauri", async () => {
     const registered = new Set(registeredCommands());
     const sent = (await everythingTheUiSends()).map((c) => c.cmd).filter((c) => !c.startsWith("plugin:"));
-    assert.deepEqual([...new Set(sent)].sort(), ["app_info", "discord_set_enabled", "get_game_matrix", "launch_game_command", "list_games", "scan_games_command", "update_feature_tick"]);
+    assert.deepEqual([...new Set(sent)].sort(), ["app_info", "discord_set_enabled", "get_game_matrix", "launch_game_command", "list_games", "scan_games_command", "update_feature_tick", "warm_games", "warm_start", "warm_stop", "warm_view"]);
     for (const cmd of new Set(sent)) assert.ok(registered.has(cmd), `${cmd} is sent by the UI but not registered`);
   });
 
