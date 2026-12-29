@@ -1,6 +1,6 @@
 # Card 13a: handoff between models (the repo is the shared memory)
 
-**The plan (the owner, 2026-12-13).** Three kinds of session share this repository, one after another. Claude works in windows of about five hours and plans, reviews and can fix. When that window is closed, the local models (Flint 1.1 and Inkling 2 Mini, harnessed, abliterated) write the code. No model remembers another: a model knows only what is in the repository. **Put everything the next model needs into the repo.** A model's own private memory does not count.
+**The plan (the owner, 2026-12-13).** Three kinds of session share this repository, one after another. Claude works in windows of about five hours and plans, reviews and can fix. When that window is closed, the local models (Flint 1.1 and Inkling 2 Mini, harnessed, abliterated) write the code. **Helium** (Gemini, D-200) plans and codes small pieces. It never commits here: it hands back a return packet that Claude checks and applies. Its guide and skills are in the shared repository (`helium/README.md`; note 0040). No model remembers another: a model knows only what is in the repository. **Put everything the next model needs into the repo.** A model's own private memory does not count.
 
 **One at a time** (my call; he can overrule). `docs/handoff/BATON.md` names the holder. If it names another model that has not released it, stop and ask the owner. The owner says when a session is over (for example "Claude's limit is up, Flint take over").
 

@@ -1,4 +1,4 @@
-# Card 10b: decision notes 0020 to 0038 (`docs/decisions/`)
+# Card 10b: decision notes 0020 to 0041 (`docs/decisions/`)
 
 These notes give the longer reasoning behind the decisions in card 10a. Read one numbered `## ` section at a time (card 08).
 
@@ -22,5 +22,8 @@ These notes give the longer reasoning behind the decisions in card 10a. Read one
 - `0036`: background tools leftovers: model origins and the brain rule, in-game placement, pack types, the source-code list, the invisible mark (D-195), the owner's answers of 2026-12-19 to -21
 - `0037`: save data: what a copy holds, when and where it is made, how many are kept, who may restore, the corruption warning, learning a save folder (D-196), the owner's answers of 2026-12-21/22
 - `0038`: lutcore, a processor-only engine for ternary models: its AGPL licence class, fit with the plan and a backlog of nine ways to use it (D-197), the owner's link of 2026-12-24
+- `0039`: kimi-k3-in-c, a C engine that runs a huge model from disk: its Apache licence class, what it is not for and a backlog of eleven ways to use its ideas (D-198), the owner's link of 2026-12-24
+- `0040`: Helium (Gemini) as planner and light coder: where its skills, manifest and one-file handoff are (D-200)
+- `0041`: the repository recheck of 2026-12-26 and 2026-12-29: checks run, stale paths and sizes fixed, nothing redundant (D-201)
 Full text: the files named. Older decisions: `grep -n "^### D-" SUL-DECISIONS.md` and the older `D-NNN ·` lines (card 08).
 Next card: 11.

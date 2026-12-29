@@ -4,18 +4,19 @@ Sizes are in characters on 2026-12-13 (tokens are roughly characters divided by 
 
 ## Top-level files
 
-| File | Chars | How to read it |
+| File | About (chars) | How to read it |
 |---|---:|---|
-| `CLAUDE.md` | 15,272 | The rules and direction (short form now). Read whole after slimming. |
-| `README.md` | 15,083 | Visitor notice and repo map. Search only. |
-| `SUL-BRIEF.md` | 50,193 | Identity, release ladder, hardware envelope. Headings, then one section. |
-| `SOUP-LEGEND.md` | 11,626 | Reader's legend for Soup Code. Read one part when meeting a Soup term. |
-| `HANDOFF.md` | 19,755 | Old owner and environment notes plus section 7. Read one section (card 08). |
-| `SUL-ARCHITECTURE.md` | 1,121,833 | The whole plan. NEVER whole: Chapter Index at lines 1 to 26, then one section. |
-| `SUL-DECISIONS.md` | 253,053 | Append-only decision log. Find by line (card 10a), read one entry. |
-| `docs/SESSION_STATE.md` | 4,559 | Front page of the log (5,000 or less). Read whole once at the start. |
-| `docs/references.md` | 734 | Pointer to the shared link list (`REFERENCES.md`, another repository). Search that one. |
-| `docs/capability-matrix/README.md` | 48,127 | What is labelled how, with evidence. Search only. |
+| `CLAUDE.md` | about 10,000 | The rules and direction (short form now). Read whole after slimming. |
+| `README.md` | about 15,000 | Visitor notice and repo map. Search only. |
+| `SUL-BRIEF.md` | about 50,000 | Identity, release ladder, hardware envelope. Headings, then one section. |
+| `SOUP-LEGEND.md` | about 11,600 | Reader's legend for Soup Code. Read one part when meeting a Soup term. |
+| `HANDOFF.md` | about 24,000 | Old owner and environment notes plus section 7. Read one section (card 08). |
+| `SUL-ARCHITECTURE.md` | about 1,120,000 | The whole plan. NEVER whole: Chapter Index at lines 1 to 26, then one section. |
+| `SUL-DECISIONS.md` | about 277,000 (grows) | Append-only decision log. Find by line (card 10a), read one entry. |
+| `docs/SESSION_STATE.md` | under 5,000 | Front page of the log (5,000 or less). Read whole once at the start. |
+| `docs/references.md` | about 1,000 | Pointer to the shared link list (`REFERENCES.md`, another repository). Search that one. |
+| `LINKS.md` | about 2,100 | The links and libraries in use here, with licences. Read before adding any. |
+| `docs/capability-matrix/README.md` | about 54,000 (grows) | What is labelled how, with evidence. Search only. |
 | `docs/SETUP-WINDOWS.md` | 1,257 | Windows setup steps for the rig. |
 | `SUL-LEDGER/baselines.md` | 32,978 | Ledger. Headings, then one entry. |
 | `SUL-LEDGER/failures.md` | 32,900 | Ledger. Headings, then one entry. |
@@ -26,7 +27,8 @@ Sizes are in characters on 2026-12-13 (tokens are roughly characters divided by 
 ## Folders
 
 - `docs/boot/` (these cards, each 4,000 characters or less, and `CORE.md` for the harness to pin), `docs/handoff/` (baton, task board, task cards, session journals, Claude's review ledger: card 13a), `docs/session-log/` (history, each file about 7,500 characters or less and read in windows, index in its `README.md`).
-- `docs/decisions/`: 38 decision notes `0001` to `0038`; card 10b lists 0020 to 0038. Read one numbered section at a time.
+- `docs/decisions/`: 41 decision notes `0001` to `0041`; card 10b lists 0020 to 0041. Read one numbered section at a time.
+- `docs/` loose notes: `discord.md`, `steam-and-updates.md`, `section-2-wireframes.md`.
 - `docs/investigations/`: research and designs (sizes below). `docs/design-references/`: UI images.
 - `crates/`: the Rust crates (card 01). `src-tauri/`: the Tauri shell. `ui/`: React. `xtask/`: check commands. `.github/`: CI. `deny.toml`: the dependency policy.
 
