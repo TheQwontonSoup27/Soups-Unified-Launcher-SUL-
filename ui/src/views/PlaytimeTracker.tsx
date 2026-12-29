@@ -1,5 +1,6 @@
 import { useEffect, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { PageHeader } from "../components/PageHeader";
+import { describeTally, shareOf, type Tallies } from "../lib/achievements";
 import { describeDay, describeTime, nameOf, sortGames, writeDate, writeMonth, type GameHours, type HoursController, type HoursView, type Month, type SortBy } from "../lib/hours";
 
 const FEW = 10;
@@ -7,6 +8,7 @@ const COLUMNS: Array<[SortBy, string]> = [
   ["minutes", "In all"],
   ["two_weeks", "Last two weeks"],
   ["last_day", "Last played"],
+  ["achievements", "Achievements"],
 ];
 
 /** How long a bar is, as a part of the longest one. */
@@ -15,7 +17,7 @@ const sum = (numbers: number[]) => numbers.reduce((all, n) => all + n, 0);
 
 /** How long the games were played. `hours` is the one controller of the whole app. */
 export default function PlaytimeTracker({ hours }: { hours: HoursController }) {
-  const { view, error } = useSyncExternalStore(hours.subscribe, hours.getSnapshot, hours.getSnapshot);
+  const { view, tallies, error } = useSyncExternalStore(hours.subscribe, hours.getSnapshot, hours.getSnapshot);
 
   useEffect(() => {
     void hours.load();
@@ -46,7 +48,7 @@ export default function PlaytimeTracker({ hours }: { hours: HoursController }) {
         <>
           <Totals view={view} />
           <Months view={view} />
-          <Games games={view.games} programs={view.programs} leftOut={view.left_out} />
+          <Games games={view.games} tallies={tallies} programs={view.programs} leftOut={view.left_out} />
         </>
       )}
       {view !== null && view.since !== null && <Kept onDelete={() => void hours.forget()} />}
@@ -105,12 +107,13 @@ function Months({ view: { months, since } }: { view: HoursView }) {
   );
 }
 
-function Games({ games, programs, leftOut }: { games: GameHours[]; programs: GameHours[]; leftOut: number }) {
+function Games({ games, tallies, programs, leftOut }: { games: GameHours[]; tallies: Tallies; programs: GameHours[]; leftOut: number }) {
   const [by, setBy] = useState<SortBy>("minutes");
   const [all, setAll] = useState(false);
-  const drawn = by === "two_weeks" ? "two_weeks" : "minutes";
-  const longest = Math.max(...games.map((g) => g[drawn]));
-  const sorted = sortGames(games, by);
+  // A date has no length, so then the bars stay those of all the time.
+  const drawn = (g: GameHours) => (by === "achievements" ? Math.max(0, shareOf(tallies[g.id])) : by === "two_weeks" ? g.two_weeks : g.minutes);
+  const longest = by === "achievements" ? 1 : Math.max(...games.map(drawn));
+  const sorted = sortGames(games, by, tallies);
   return (
     <section className="card" aria-label="Games">
       <h3>Games</h3>
@@ -132,11 +135,12 @@ function Games({ games, programs, leftOut }: { games: GameHours[]; programs: Gam
             <tr key={g.id}>
               <th scope="row">
                 {nameOf(g)}
-                <span className="share-bar" style={share(g[drawn], longest)} />
+                <span className="share-bar" style={share(drawn(g), longest)} />
               </th>
               <td>{describeTime(g.minutes)}</td>
               <td>{g.two_weeks > 0 && describeTime(g.two_weeks)}</td>
               <td>{describeDay(g.last_day)}</td>
+              <td>{(tallies[g.id]?.total ?? 0) > 0 && describeTally(tallies[g.id]!)}</td>
             </tr>
           ))}
         </tbody>
@@ -162,11 +166,12 @@ function Kept({ onDelete }: { onDelete: () => void }) {
     <section className="card" aria-label="What SUL keeps">
       <h3>What SUL keeps</h3>
       <p className="muted">
-        Every day that it runs, SUL writes down how long each game was played in all, in its own folder on this PC. That is how it tells the months apart. Nothing is sent anywhere, and Steam's own files are only read.
+        Every day that it runs, SUL writes down how long each game was played in all and which achievements you unlocked, in its own folder on this PC. That is how it tells the months apart, and how it
+        still knows what Steam throws away. Nothing is sent anywhere, and Steam's own files are only read.
       </p>
       {asking ? (
         <div className="row">
-          <p>Delete it? The months begin anew today. Steam's totals stay.</p>
+          <p>Delete it? The months begin anew today. What is in Steam's own files stays, and SUL reads it again.</p>
           <button
             type="button"
             className="btn"

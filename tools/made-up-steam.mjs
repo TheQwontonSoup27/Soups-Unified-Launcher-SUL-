@@ -4,7 +4,7 @@
 //
 // FOLDER becomes a portable folder of SUL (start SUL with SUL_APP_ROOT=FOLDER) with a Steam folder inside. SUL finds that Steam on
 // Linux with ProgramFiles=FOLDER, and on Windows when the registry value SteamPath of HKCU\Software\Valve\Steam names it.
-// Every name, hour and picture is invented, and nothing outside FOLDER is touched. How Steam lays out its files: see LINKS.md.
+// Every name, hour, achievement and picture is invented, and nothing outside FOLDER is touched. How Steam lays out its files: see LINKS.md.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { crc32, deflateSync } from "node:zlib";
@@ -30,6 +30,27 @@ const PLAYED = [
   { app: 9000016, name: "Bubbling Wallpaper", kind: 2 },
   { app: 9000017, name: "Not for the Dinner Table", mark: 3 },
 ];
+
+/** What can be achieved in some of them. `ago` is how many days ago it was unlocked, `goal` what the game counts for it. */
+const ACHIEVEMENTS = {
+  9000001: [
+    { name: "First Spoon", about: "Eat a soup.", ago: 900 },
+    { name: "Night Soup", about: "Eat a soup after midnight.", ago: 410 },
+    { name: "Big Bowl", about: "Carry a bowl that is larger than you are.", ago: 200 },
+    { name: "Too Hot", about: "Burn your tongue.", ago: 64 },
+    { name: "Back for More", about: "Eat the same soup three times.", ago: 63 },
+    { name: "Regular Guest", about: "Eat at the inn on ten days.", ago: 9 },
+    { name: "Chef", about: "Win the cook-off." },
+    { name: "Ten Soups", about: "Cook ten different soups.", soFar: 8, goal: 10 },
+    { name: "A Thousand Spoons", about: "Find a thousand spoons.", soFar: 412, goal: 1000 },
+    { name: "The Secret of the Stew", about: "Find out what is in it.", hidden: true },
+    { name: "Extra Hot", about: "Finish the red soup.", ago: 30, dlc: true },
+    { name: "Even Hotter", about: "Finish the other red soup.", dlc: true },
+  ],
+  9000002: ["Green Light", "Clean Lap", "Ladle Drift", "Photo Finish"].map((name, n) => ({ name, ago: 100 - 2 * n })),
+  9000003: ["First Loaf", "Bread Tower", "Butter Side Up"].map((name) => ({ name })),
+  9000011: Array.from({ length: 50 }, (_, n) => ({ name: `Spoon ${n + 1}`, about: `Find spoon number ${n + 1}.`, ago: n % 5 ? 1200 - 23 * n : undefined })),
+};
 
 /** Numbers that look random and are the same every time. */
 let seed = 4;
@@ -60,6 +81,40 @@ function picture(width, height, top, bottom) {
 const be32 = (n) => Buffer.from([n >>> 24, n >>> 16, n >>> 8, n]);
 const le32 = (...numbers) => Buffer.concat(numbers.map((n) => be32(n).reverse()));
 const text = (s) => Buffer.from(`${s}\0`);
+
+/** How Steam writes down names with a text, a whole number or more such names behind each. */
+function written(names) {
+  const each = Object.entries(names).map(([name, value]) => {
+    const [sort, content] = typeof value === "string" ? [1, text(value)] : typeof value === "number" ? [2, le32(value)] : [0, written(value)];
+    return Buffer.concat([Buffer.from([sort]), text(name), content]);
+  });
+  return Buffer.concat([...each, Buffer.from([8])]);
+}
+
+/** Steam's two files about the achievements of a game: which there are, and which are unlocked since when. */
+function achievementFiles(app, all) {
+  const [stats, mine] = [{}, { crc: 1, PendingChanges: 0 }];
+  let at = 0;
+  for (const { name, soFar } of all.filter((a) => a.goal)) {
+    stats[++at] = { name, type: "INT" };
+    mine[at] = { data: soFar };
+  }
+  // One number has room for 32 of them.
+  for (let first = 0; first < all.length; first += 32) {
+    const some = all.slice(first, first + 32);
+    const bits = some.map(({ name, about = "", hidden, dlc, goal }, bit) => ({
+      name: `ACHIEVEMENT_${first + bit}`,
+      display: { name: { english: name }, desc: { english: about }, hidden: hidden ? "1" : "0" },
+      ...(dlc && { groupid: "1" }),
+      ...(goal && { progress: { min_val: "0", max_val: String(goal), value: { operation: "statvalue", operand1: name } } }),
+    }));
+    const got = some.flatMap(({ ago }, bit) => (ago === undefined ? [] : [[bit, Math.floor(Date.now() / 1000) - ago * DAY]]));
+    stats[++at] = { type: "ACHIEVEMENTS", bits };
+    mine[at] = { data: got.reduce((sum, [bit]) => sum + 2 ** bit, 0), AchievementTimes: Object.fromEntries(got) };
+  }
+  const groups = { 1: { name: { english: "The Hot Pack" }, dlcappid: app + 500 } };
+  return { schema: written({ [app]: { gamename: "Made up", version: "1", stats, groups } }), own: written({ cache: mine }) };
+}
 
 /** Which of Steam's 256 lists holds a game. */
 function listOf(app) {
@@ -94,7 +149,8 @@ export function makeUpSteam(folder, more = 0) {
     mkdirSync(dirname(join(folder, path)), { recursive: true });
     writeFileSync(join(folder, path), typeof content === "string" || Buffer.isBuffer(content) ? content : JSON.stringify(content));
   };
-  const listed = [...LISTED, ...Array.from({ length: more }, (_, n) => ({ app: 9100000 + n, name: `Made-up game ${n + 1}` }))];
+  // The library is sorted by name, so these come after the ones with pictures.
+  const listed = [...LISTED, ...Array.from({ length: more }, (_, n) => ({ app: 9100000 + n, name: `Unseasoned Soup ${n + 1}` }))];
   const id = ({ app }) => `steam-${app}`;
 
   put("portable.marker", "");
@@ -123,6 +179,12 @@ export function makeUpSteam(folder, more = 0) {
 
   const lists = Map.groupBy([...LISTED, ...PLAYED], ({ app }) => listOf(app));
   for (const [number, apps] of lists) put(`Steam/appcache/appinfo/appinfo_${number.toString(16).padStart(2, "0")}.vdf`, steamList(number, apps));
+
+  for (const [app, all] of Object.entries(ACHIEVEMENTS)) {
+    const { schema, own } = achievementFiles(Number(app), all);
+    put(`Steam/appcache/stats/UserGameStatsSchema_${app}.bin`, schema);
+    put(`Steam/appcache/stats/UserGameStats_${ACCOUNT}_${app}.bin`, own);
+  }
 
   const shapes = {
     upright: ["library_600x900.jpg", 300, 450],

@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex};
 use serde_json::{Value, json};
 use sul_launcher::pictures::SteamPictures;
 use sul_launcher::registry::{
-    GameScanner, GameSource, InstalledGame, NoHours, SteamApps, SteamHours,
+    GameScanner, GameSource, InstalledGame, NoHours, SteamAchievements, SteamApps, SteamHours,
 };
 use sul_launcher::service::LibraryService;
 use sul_launcher::steam::{ClientProbe, SteamManager, UrlOpener};
@@ -166,8 +166,12 @@ fn shell_with(
         adapters,
         Box::new(launched.clone()),
     );
-    let pictures = SteamPictures::new(&dir.path().join("Steam"), None);
-    let (app, webview) = window(state.with_hours_of(steam_counted).with_pictures(pictures));
+    let steam = dir.path().join("Steam");
+    let state = state
+        .with_hours_of(steam_counted)
+        .with_pictures(SteamPictures::new(&steam, None))
+        .with_achievements(SteamAchievements::new(&steam, 1001));
+    let (app, webview) = window(state);
     Shell {
         webview,
         opened,
@@ -286,6 +290,8 @@ fn every_command_the_page_knows_is_reachable() {
         ("warm_stop", json!({})),
         ("hours_view", json!({ "utcOffsetMinutes": 0 })),
         ("hours_forget", json!({})),
+        ("achievements_view", json!({})),
+        ("achievements_of", json!({ "gameId": "x" })),
         ("game_cover", json!({ "gameId": "x" })),
         ("folders_view", json!({})),
         (
@@ -972,6 +978,47 @@ fn the_page_gets_the_hours_and_can_delete_them() {
 
     // Nine hours further west it was still the evening before.
     assert_eq!(at(-540).unwrap()["games"][0]["last_day"], "2025-10-08");
+}
+
+/// How Steam's files are read is tested where that is written (`sul_launcher::registry`).
+#[test]
+fn the_page_gets_the_achievements_and_can_delete_them() {
+    let dir = tempfile::tempdir().unwrap();
+    let stats = dir.path().join("Steam/appcache/stats");
+    std::fs::create_dir_all(&stats).unwrap();
+    // Two achievements, SPOON and BOWL, and only the first is unlocked.
+    let schema = b"\x00480\0\x00stats\0\x001\0\x00bits\0\x000\0\x01name\0SPOON\0\x08\x001\0\x01name\0BOWL\0\x08\x08\x08\x08\x08\x08";
+    let own = b"\x00cache\0\x001\0\x02data\0\x01\0\0\0\x00AchievementTimes\0\x020\0\x05\0\0\0\x08\x08\x08\x08";
+    std::fs::write(stats.join("UserGameStatsSchema_480.bin"), schema).unwrap();
+    std::fs::write(stats.join("UserGameStats_1001_480.bin"), own).unwrap();
+
+    let shell = shell_in(dir, steam_and_gog());
+    let expected = json!({
+        "steam-480": { "total": 2, "unlocked": 1, "list": [{ "name": "SPOON", "when": 5 }] },
+    });
+    let view = || shell.call("achievements_view", json!({})).unwrap();
+    assert_eq!(view(), expected);
+
+    let of = |id: &str| {
+        let args = json!({ "gameId": id });
+        shell.call("achievements_of", args).unwrap()
+    };
+    let one = |name: &str, when: Option<u32>| json!({ "name": name, "about": null, "when": when, "progress": null });
+    let sets = json!([{
+        "name": null, "dlc": false, "hidden": 0,
+        "unlocked": [one("SPOON", Some(5))],
+        "open": [one("BOWL", None)],
+    }]);
+    assert_eq!(of("steam-480"), sets);
+    for none in ["steam-553850", "gog-1", "steam-../480"] {
+        assert_eq!(of(none), json!([]), "{none}");
+    }
+
+    let kept = || std::fs::read_to_string(shell._dir.path().join("achievements.json")).unwrap();
+    assert!(kept().contains("SPOON"));
+    // What SUL counted is deleted all at once.
+    shell.call("hours_forget", json!({})).unwrap();
+    assert!(!kept().contains("SPOON"));
 }
 
 /// Which picture Steam has is tested where that is written (`sul_launcher::pictures`).

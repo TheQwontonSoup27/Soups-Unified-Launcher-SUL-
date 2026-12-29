@@ -21,7 +21,9 @@ mod drives;
 mod gog;
 pub mod paths;
 mod search;
+mod steam_achievements;
 mod steam_apps;
+mod steam_binary;
 mod steam_hours;
 mod steam_library;
 mod title;
@@ -35,8 +37,9 @@ use serde::{Deserialize, Serialize};
 
 pub use access::{Hive, KeyPath, RawKey, RegValue, RegistryAccess, View};
 pub use drives::{DriveLister, StaticDrives};
+pub use steam_achievements::{Achievement, AchievementSet, SteamAchievements};
 pub use steam_apps::{SteamApp, SteamApps};
-pub use steam_hours::{NoHours, SteamHours, system_hours, system_pictures};
+pub use steam_hours::{NoHours, SteamHours, system_achievements, system_hours, system_pictures};
 
 #[cfg(windows)]
 pub use access::WindowsRegistry;
@@ -337,6 +340,8 @@ pub fn system_scanner(_options: ScanOptions) -> Result<Box<dyn GameScanner>> {
     Err(Error::Unsupported("registry scanning requires Windows"))
 }
 
+#[cfg(test)]
+pub(crate) use steam_achievements::fake as fake_achievements;
 #[cfg(test)]
 pub(crate) use steam_apps::fake as fake_apps;
 

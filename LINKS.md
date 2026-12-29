@@ -50,4 +50,6 @@ A row is not proof that a thing works or is safe: read its current documentation
 | `xPaw/SteamAppInfo` on GitHub | How Steam lays out its lists of games, for the names of games that are not installed | MIT |
 | Steamworks documentation, page "Library Assets" | Which pictures Steam has of a game, and their shapes | Valve's own page, read only |
 | `Nonary/Vibepollo` (pull request 555), `King4s/OptiScaler-GUI` (34) and `metalsharp/MetalSharp` (850) on GitHub | In which folder Steam keeps those pictures on a PC | MetalSharp: AGPL-3.0; of the other two not known. Only the folder's shape was read, nothing was copied |
+| Steamworks documentation, guide to achievements (`features/achievements/ach_guide`) | How Steam counts achievements that are hidden, taken back or sold apart (D-215) | Valve's own page, read only |
+| `MicrosoftEdge/WebView2Feedback` issue 5640 on GitHub | Why the page engine ignores its environment variable for programs run as administrator, as on GitHub's machine (`look-at-window.ps1`) | Read only |
 | Microsoft's page on `DWMWINDOWATTRIBUTE` (`DWMWA_CLOAK`), and Mozilla's bug 1824053, where Firefox does the same | How to leave a window out of the picture until it is painted (D-214) | Read only |

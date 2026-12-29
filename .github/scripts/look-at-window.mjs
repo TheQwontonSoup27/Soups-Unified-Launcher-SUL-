@@ -3,7 +3,7 @@
 //
 //     node .github/scripts/look-at-window.mjs PORT
 //
-// It checks that the made-up games, hours and pictures arrive on the page. It measures how long SUL's Rust side takes to answer the
+// It checks that the made-up games, hours, achievements and pictures arrive on the page. It measures how long SUL's Rust side takes to answer the
 // page, over Tauri's own channel and, for comparison, as text, which Tauri falls back to when it cannot use the channel. And it
 // writes pictures of the window into the log as text: each line "PICTURE name part" holds the next part of a JPEG.
 const port = process.argv[2];
@@ -65,7 +65,16 @@ const drawn = await until("three pictures on the cards", () => {
   const sizes = [...document.querySelectorAll(".cover img")].filter((i) => i.complete).map((i) => `${i.naturalWidth}x${i.naturalHeight}`);
   return sizes.length >= 3 && sizes;
 });
+await until("achievements on a card", () => /\d achievements/.test(document.querySelector(".game-library-grid").textContent));
 await picture("library-cards.jpg");
+await inPage(() => document.querySelector("[aria-label='Details of Soup Quest']").click());
+await until("the achievements in the details", () => {
+  const list = document.querySelector(".achievements");
+  list?.scrollIntoView();
+  return !!list;
+});
+await sleep(500);
+await picture("details.jpg");
 
 // 2. The hours.
 await press("General Playtime Tracker");
@@ -77,7 +86,7 @@ await sleep(500);
 await picture("hours.jpg");
 
 // 3. How long an answer takes.
-const asks = [["app_info", {}, 200], ["list_games", {}, 60], ["hours_view", { utcOffsetMinutes: 0 }, 30], ["game_cover", { gameId: "steam-9000001" }, 60]];
+const asks = [["app_info", {}, 200], ["list_games", {}, 60], ["hours_view", { utcOffsetMinutes: 0 }, 30], ["achievements_view", {}, 30], ["achievements_of", { gameId: "steam-9000001" }, 60], ["game_cover", { gameId: "steam-9000001" }, 60]];
 const time = () => inPage(async (asks) => {
   const lines = [];
   for (const [name, args, times] of asks) {

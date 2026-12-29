@@ -73,7 +73,7 @@ describe("asking for the hours", () => {
     const hours = new HoursController(null);
     await hours.load();
     assert.equal(hours.hasBackend, false);
-    assert.deepEqual(hours.getSnapshot(), { view: null, error: null });
+    assert.deepEqual(hours.getSnapshot(), { view: null, tallies: {}, error: null });
   });
 
   test("a failure is said and the hours that are known stay", async () => {
@@ -82,7 +82,7 @@ describe("asking for the hours", () => {
     await hours.load();
     fake.fail = "the disk is full";
     await hours.load();
-    assert.deepEqual(hours.getSnapshot(), { view: fake.now, error: "the disk is full" });
+    assert.deepEqual(hours.getSnapshot(), { view: fake.now, tallies: {}, error: "the disk is full" });
     await hours.load();
     assert.equal(hours.getSnapshot().error, null);
   });

@@ -11,6 +11,8 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use super::steam_binary::{Bytes, Value, each};
+
 /// What the first four bytes of a file say about how it is laid out.
 const LAYOUT: u32 = 0x0756_442A;
 const FILES: u32 = 256;
@@ -106,7 +108,7 @@ fn read(
     let mut index = Bytes(index);
     let mut found = Vec::new();
     for _ in 0..games {
-        let entry = index.entry().ok_or_else(|| other("its index is broken"))?;
+        let entry = Entry::read(&mut index).ok_or_else(|| other("its index is broken"))?;
         if !wanted.contains(&entry.app) {
             continue;
         }
@@ -137,41 +139,20 @@ struct Entry {
     kind: u32,
 }
 
-/// Bytes that are read one after the other. `None` when there are not enough.
-struct Bytes<'a>(&'a [u8]);
-
-impl<'a> Bytes<'a> {
-    fn take(&mut self, count: usize) -> Option<&'a [u8]> {
-        let (these, rest) = self.0.split_at_checked(count)?;
-        self.0 = rest;
-        Some(these)
-    }
-
-    fn number(&mut self) -> Option<u32> {
-        self.take(4)?.try_into().ok().map(u32::from_le_bytes)
-    }
-
-    /// Text ends with a zero.
-    fn text(&mut self) -> Option<&'a [u8]> {
-        let end = self.0.iter().position(|b| *b == 0)?;
-        let text = self.take(end);
-        self.take(1)?;
-        text
-    }
-
-    fn entry(&mut self) -> Option<Entry> {
-        let (app, at, size) = (self.number()?, self.number()?, self.number()?);
+impl Entry {
+    fn read(index: &mut Bytes) -> Option<Self> {
+        let (app, at, size) = (index.number()?, index.number()?, index.number()?);
         // The size of the rest, the number and time of the last change, a key, a mark, and the sum of the text.
-        self.take(4 + 4 + 4 + 8 + 1 + 20)?;
-        let kind = self.number()?;
+        index.take(4 + 4 + 4 + 8 + 1 + 20)?;
+        let kind = index.number()?;
         // The game it belongs to, and a mark.
-        self.take(4 + 1)?;
-        let extras = self.number()? as usize;
-        self.take(extras.checked_mul(4)?)?;
+        index.take(4 + 1)?;
+        let extras = index.number()? as usize;
+        index.take(extras.checked_mul(4)?)?;
         // Whether it is out, three times, a mark, and the countries that this is about.
-        self.take(3 * 4 + 1)?;
-        self.text()?;
-        Some(Entry {
+        index.take(3 * 4 + 1)?;
+        index.text()?;
+        Some(Self {
             app,
             at,
             size,
@@ -180,41 +161,24 @@ impl<'a> Bytes<'a> {
     }
 }
 
-/// The values of one game are blocks in blocks. The name and Steam's marks are in the block "common".
+/// The name and Steam's marks are in the block "common".
 fn describe(mut values: Bytes, words: &[&[u8]], kind: u32) -> Option<SteamApp> {
     // The sum of what follows.
     values.take(20)?;
-    let mut blocks: Vec<&[u8]> = Vec::new();
     let (mut name, mut adult) = (None, false);
-    while let Some([sort]) = values.take(1) {
-        if *sort == 8 {
-            // A block ends. The last one is the end of it all.
-            if blocks.pop().is_none() {
-                break;
-            }
-            continue;
-        }
-        let key = *words.get(values.number()? as usize)?;
+    let word = |bytes: &mut Bytes| words.get(bytes.number()? as usize).copied();
+    each(values, word, |blocks, key, value| match value {
         // Blocks further in can have the same names.
-        let in_common = blocks.len() <= 2 && blocks.ends_with(&[b"common"]);
-        match sort {
-            0 => blocks.push(key),
-            1 => {
-                let text = values.text()?;
-                if in_common && key == b"name" {
-                    name = Some(String::from_utf8_lossy(text));
-                }
-            }
-            2 => {
-                let number = values.number()?;
-                adult |= blocks.ends_with(&[b"common", b"content_descriptors"])
-                    && FOR_ADULTS.contains(&number);
-            }
-            3 | 4 | 6 => _ = values.take(4)?,
-            7 | 10 => _ = values.take(8)?,
-            _ => return None,
+        Value::Text(text)
+            if key == b"name" && blocks.len() <= 2 && blocks.ends_with(&[b"common"]) =>
+        {
+            name = Some(String::from_utf8_lossy(text));
         }
-    }
+        Value::Number(mark) if blocks.ends_with(&[b"common", b"content_descriptors"]) => {
+            adult |= FOR_ADULTS.contains(&mark);
+        }
+        _ => {}
+    })?;
     Some(SteamApp {
         name: name?.trim().to_owned(),
         program: kind & PROGRAM != 0,

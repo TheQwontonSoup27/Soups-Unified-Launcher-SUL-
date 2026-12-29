@@ -115,6 +115,16 @@ pub fn short_hash(input: &str) -> String {
     format!("{:08x}", (h as u32) ^ ((h >> 32) as u32))
 }
 
+/// The library's id of a Steam game, from Steam's number for it.
+pub fn steam_id(app: u32) -> String {
+    store_id("steam", &app.to_string())
+}
+
+/// Steam's number for a game, from the library's id. `None` for a game that is not from Steam.
+pub fn steam_app(id: &str) -> Option<u32> {
+    id.strip_prefix("steam-")?.parse().ok()
+}
+
 /// Id for entries with a launcher-provided identifier (Steam app id, Epic app name...).
 pub fn store_id(prefix: &str, external: &str) -> String {
     let s = slug(external, 64);
@@ -256,6 +266,11 @@ mod tests {
     #[test]
     fn ids_are_stable_and_distinct() {
         assert_eq!(store_id("steam", "359320"), "steam-359320");
+        assert_eq!(steam_id(359_320), "steam-359320");
+        assert_eq!(steam_app("steam-359320"), Some(359_320));
+        for other in ["gog-359320", "steam-abc-0123abcd", "steam-", "359320"] {
+            assert_eq!(steam_app(other), None, "{other}");
+        }
         assert_eq!(name_id("reg", "Foo", "k1"), name_id("reg", "Foo", "k1"));
         assert_ne!(name_id("reg", "Foo", "k1"), name_id("reg", "Foo", "k2"));
         assert_ne!(

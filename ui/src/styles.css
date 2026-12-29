@@ -181,3 +181,8 @@ button:focus-visible, input:focus-visible { outline:3px solid #fff; outline-offs
 .game-detail .tag-list { display:flex; flex-wrap:wrap; gap:8px; list-style:none; margin:0 0 8px; padding:0; }
 .game-detail .tag-list li { display:inline-flex; align-items:center; gap:6px; }
 .game-detail .tag-list .btn { padding:2px 8px; font-size:12px; }
+.achievements { display:flex; flex-direction:column; align-items:stretch; gap:10px; } .achievements .btn { align-self:start; }
+.achievements h5 { display:flex; align-items:center; gap:8px; margin:6px 0 0; font-size:inherit; }
+.achievements ul { list-style:none; display:grid; gap:8px; margin:6px 0 0; padding:0; }
+.achievements li { display:grid; grid-template-columns:1fr auto; gap:0 16px; }
+.achievement-side { grid-area:1/2; font-variant-numeric:tabular-nums; } .achievement-about { grid-area:2/1/auto/-1; font-size:13px; }

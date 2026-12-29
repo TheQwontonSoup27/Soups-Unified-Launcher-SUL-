@@ -1,5 +1,7 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
+import { expectSets, expectTallies, shareOf, type AchievementSet, type Tallies } from "./achievements";
 import { messageOf } from "./library";
+import { has, isList, notUnderstood } from "./shape";
 
 /** One game on the hours page. Mirrors `sul_launcher::hours` (serde), whose names a Rust test pins. Times are minutes. */
 export interface GameHours {
@@ -43,8 +45,12 @@ export interface HoursView {
 export interface HoursApi {
   /** Asking also writes today's totals down. */
   view(utcOffsetMinutes: number): Promise<HoursView>;
-  /** Deletes everything SUL wrote down. */
+  /** Deletes everything SUL wrote down, the achievements too. */
   forget(): Promise<void>;
+  /** How far the owner is with the achievements of every game. Asking also writes down what is new. */
+  tallies(): Promise<Tallies>;
+  /** The achievements of one game. None when Steam has no list of them on this PC. */
+  achievements(gameId: string): Promise<AchievementSet[]>;
 }
 
 /** The real backend, or null in a plain browser where there is none. */
@@ -53,17 +59,15 @@ export function tauriHoursApi(): HoursApi | null {
   return {
     view: (utcOffsetMinutes) => invoke<HoursView>("hours_view", { utcOffsetMinutes }),
     forget: () => invoke<void>("hours_forget"),
+    tallies: () => invoke<Tallies>("achievements_view"),
+    achievements: (gameId) => invoke<AchievementSet[]>("achievements_of", { gameId }),
   };
 }
 
-/** A wrong shape would otherwise crash the page. */
 function expectHours(v: unknown): HoursView {
-  const has = (o: unknown, names: string[]) => typeof o === "object" && o !== null && names.every((name) => name in o);
-  const isList = (list: unknown, names: string[]) => Array.isArray(list) && list.every((o) => has(o, names));
   const areGames = (list: unknown) => isList(list, ["id", "minutes", "last_day"]);
   const view = v as HoursView;
-  if (!has(v, ["problem", "since", "left_out"]) || !areGames(view.games) || !areGames(view.programs) || !isList(view.months, ["year", "month", "minutes"]))
-    throw new Error("The app sent the hours in a shape this page does not understand, so they were not used.");
+  if (!has(v, ["problem", "since", "left_out"]) || !areGames(view.games) || !areGames(view.programs) || !isList(view.months, ["year", "month", "minutes"])) throw notUnderstood("hours");
   return view;
 }
 
@@ -95,15 +99,18 @@ export function writeMonth({ year, month }: Month, style: "long" | "short"): str
 
 export const nameOf = (game: GameHours): string => game.name ?? `Steam game ${game.id.replace(/^steam-/, "")}`;
 
-export type SortBy = "minutes" | "two_weeks" | "last_day";
+export type SortBy = "minutes" | "two_weeks" | "last_day" | "achievements";
 
 /** The largest first. Games that are the same there keep their order, which is the most played first. */
-export function sortGames(games: GameHours[], by: SortBy): GameHours[] {
-  return [...games].sort((a, b) => (a[by] < b[by] ? 1 : a[by] > b[by] ? -1 : 0));
+export function sortGames(games: GameHours[], by: SortBy, tallies: Tallies = {}): GameHours[] {
+  const value = (game: GameHours) => (by === "achievements" ? shareOf(tallies[game.id]) : game[by]);
+  return [...games].sort((a, b) => (value(a) < value(b) ? 1 : value(a) > value(b) ? -1 : 0));
 }
 
 export interface HoursState {
   view: HoursView | null;
+  /** The achievements of the games. They come after the hours, which do not wait for them. */
+  tallies: Tallies;
   error: string | null;
 }
 
@@ -112,7 +119,7 @@ const STALE_MS = 30 * 60_000;
 
 /** One for the whole app, so the hours are there at once on every page that shows them. */
 export class HoursController {
-  private state: HoursState = { view: null, error: null };
+  private state: HoursState = { view: null, tallies: {}, error: null };
   private readonly listeners = new Set<() => void>();
   /** The last question. The next one waits for it. */
   private asked: Promise<void> = Promise.resolve();
@@ -148,10 +155,13 @@ export class HoursController {
       await this.look(api);
     });
 
+  achievementsOf = async (gameId: string): Promise<AchievementSet[]> => (this.api === null ? [] : expectSets(await this.api.achievements(gameId)));
+
   private async look(api: HoursApi): Promise<void> {
     this.askedAt = this.clock();
     const view = expectHours(await api.view(-new Date().getTimezoneOffset() + 0));
     this.set({ view, error: null });
+    this.set({ tallies: expectTallies(await api.tallies()) });
   }
 
   private ask(question: (api: HoursApi) => Promise<void>): Promise<void> {

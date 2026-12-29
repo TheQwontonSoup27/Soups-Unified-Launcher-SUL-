@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { MOCK_CAPABILITIES, STATUS_HELP, STATUS_ORDER, weakestStatus } from "../capabilities";
+import { Achievements } from "../components/Achievements";
 import { CategoryChips } from "../components/CategoryChips";
 import { FoldersPanel } from "../components/FoldersPanel";
 import { GameDetailPanel } from "../components/GameDetailPanel";
@@ -66,7 +67,7 @@ export default function GameLibrary({
   const warm = useMemo(() => new WarmController(warmApi === undefined ? (api === undefined ? tauriWarmApi() : null) : warmApi), [warmApi, api]);
   const warmState = useSyncExternalStore(warm.subscribe, warm.getSnapshot, warm.getSnapshot);
   const time = useMemo(() => hours ?? new HoursController(null), [hours]);
-  const { view: timeView } = useSyncExternalStore(time.subscribe, time.getSnapshot, time.getSnapshot);
+  const { view: timeView, tallies } = useSyncExternalStore(time.subscribe, time.getSnapshot, time.getSnapshot);
   const played = useMemo(() => new Map(timeView && [...timeView.games, ...timeView.programs].map((g) => [g.id, g])), [timeView]);
   const kinds = useKind(state.games);
   const categories = useMemo(() => categoriesAmong(cat.view, kinds.shown), [cat.view, kinds.shown]);
@@ -164,6 +165,7 @@ export default function GameLibrary({
         actions={controller}
         warm={{ controller: warm, state: warmState }}
         hours={played}
+        tallies={tallies}
         covers={covers}
         catalogue={
           catalogue.hasBackend
@@ -171,7 +173,17 @@ export default function GameLibrary({
                 categoriesOf: (id) => categoriesOf(cat.view, id),
                 openId: cat.openId,
                 onToggleDetails: (game) => void catalogue.open(game.id),
-                panel: (game) => <GameDetailPanel key={game.id} controller={catalogue} state={cat} name={game.name} hours={played.get(game.id)} onNewPicture={() => covers?.again(game.id)} />,
+                panel: (game) => (
+                  <GameDetailPanel
+                    key={game.id}
+                    controller={catalogue}
+                    state={cat}
+                    name={game.name}
+                    hours={played.get(game.id)}
+                    achievements={<Achievements hours={time} gameId={game.id} tally={tallies[game.id]} />}
+                    onNewPicture={() => covers?.again(game.id)}
+                  />
+                ),
               }
             : undefined
         }

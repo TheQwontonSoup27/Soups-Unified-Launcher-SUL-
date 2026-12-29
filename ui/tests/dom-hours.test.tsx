@@ -157,7 +157,7 @@ describe("the page with the hours", () => {
     const { host, unmount, fake } = await page();
     const kept = () => section(host, "What SUL keeps");
     const press = (text: string) => click(withText(kept(), "button", text));
-    assert.match(kept().textContent ?? "", /on this PC.*Nothing is sent anywhere/);
+    assert.match(kept().textContent ?? "", /how long each game was played.*achievements you unlocked.*on this PC.*Nothing is sent anywhere/);
     await press("Delete what SUL counted");
     await press("Keep it");
     await press("Delete what SUL counted");

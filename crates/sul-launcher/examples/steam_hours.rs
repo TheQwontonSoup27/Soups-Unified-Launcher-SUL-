@@ -4,7 +4,7 @@
 
 use std::time::Instant;
 
-use sul_launcher::registry::{system_hours, system_pictures};
+use sul_launcher::registry::{system_achievements, system_hours, system_pictures};
 
 fn main() {
     // Says which of Steam's files could not be read, and why.
@@ -40,5 +40,32 @@ fn main() {
         wanted.len(),
         found.iter().map(Vec::len).sum::<usize>(),
         start.elapsed(),
+    );
+
+    let start = Instant::now();
+    let achievements = system_achievements().expect("Steam is here, it has hours");
+    let games = achievements.games();
+    let listed = start.elapsed();
+    let sets: Vec<_> = games
+        .keys()
+        .filter_map(|app| achievements.of(*app))
+        .collect();
+    let took = start.elapsed();
+    let all = || sets.iter().flatten();
+    println!(
+        "{} games with achievement files (listed in {listed:?}), {} could be read, {} have achievements, {} unlocked, {} open of \
+         which {} show how far they are, {} hidden, {} sets apart from the game, {} of them sold apart, in {took:?}",
+        games.len(),
+        sets.len(),
+        sets.iter().filter(|sets| !sets.is_empty()).count(),
+        all().map(|s| s.unlocked.len()).sum::<usize>(),
+        all().map(|s| s.open.len()).sum::<usize>(),
+        all()
+            .flat_map(|s| &s.open)
+            .filter(|a| a.progress.is_some())
+            .count(),
+        all().map(|s| s.hidden).sum::<usize>(),
+        all().filter(|s| s.name.is_some()).count(),
+        all().filter(|s| s.dlc).count(),
     );
 }

@@ -6,6 +6,7 @@
 //!
 //! Errors reach the webview as plain text, which the UI shows as is.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock};
 
@@ -21,11 +22,13 @@ use sul_builds::catalogue::GameDetail;
 use sul_builds::process::{ProcessLauncher, StdLauncher};
 use sul_builds::roots::{DiskSpace, RootKind, SystemDiskSpace};
 use sul_core::Error;
+use sul_launcher::achievements::{AchievementsService, Tally};
 use sul_launcher::fsys::StdFs;
 use sul_launcher::hours::{Clock, HoursService, HoursView};
 use sul_launcher::pictures::{self, SteamPictures};
 use sul_launcher::registry::{
-    GameScanner, NoHours, SteamHours, system_hours, system_pictures, system_scanner,
+    AchievementSet, GameScanner, NoHours, SteamAchievements, SteamHours, paths,
+    system_achievements, system_hours, system_pictures, system_scanner,
 };
 use sul_launcher::service::{FolderView, GameView, LibraryService, MatrixView, ScanView};
 use sul_launcher::steam::SteamManager;
@@ -43,6 +46,9 @@ type Opened<T> = Arc<LazyLock<Result<T, String>, Box<dyn FnOnce() -> Result<T, S
 /// What Steam counted, or why that is not known.
 type HoursOf = Arc<dyn Fn() -> Result<SteamHours, NoHours> + Send + Sync>;
 
+/// Where Steam keeps the achievements of the account that is signed in now, if both are known.
+type AchievementsIn = Arc<dyn Fn() -> Option<SteamAchievements> + Send + Sync>;
+
 /// What the commands share, built once at startup. Cloning is cheap and every clone shares the
 /// same library and Steam manager, which is how a command hands it to the blocking thread pool.
 #[derive(Clone)]
@@ -58,6 +64,9 @@ pub struct AppState {
     hours: Opened<HoursService>,
     /// Asks Steam's files on this PC.
     hours_of: HoursOf,
+    /// The achievements the owner unlocked, kept beside the library file.
+    achievements: Opened<AchievementsService>,
+    achievements_in: AchievementsIn,
     /// Steam's own pictures on this PC, or why there are none.
     pictures: Opened<SteamPictures>,
 }
@@ -107,6 +116,7 @@ impl AppState {
             .unwrap_or_else(|| Path::new("."))
             .join(STATE_FOLDER);
         let hours_file = library_file.with_file_name("play-time.json");
+        let achievements_file = library_file.with_file_name("achievements.json");
         let library_file = library_file.to_owned();
         let library: Opened<LibraryService> = Arc::new(LazyLock::new(Box::new(move || {
             LibraryService::open(library_file)
@@ -132,6 +142,11 @@ impl AppState {
                     .map_err(|e| format!("the saved hours could not be opened: {e}"))
             }))),
             hours_of: Arc::new(system_hours),
+            achievements: Arc::new(LazyLock::new(Box::new(move || {
+                AchievementsService::open(achievements_file)
+                    .map_err(|e| format!("the saved achievements could not be opened: {e}"))
+            }))),
+            achievements_in: Arc::new(system_achievements),
             pictures: Arc::new(LazyLock::new(Box::new(|| {
                 system_pictures().ok_or_else(|| NoHours::NoSteam.to_string())
             }))),
@@ -163,6 +178,15 @@ impl AppState {
     pub(crate) fn with_pictures(self, pictures: SteamPictures) -> Self {
         Self {
             pictures: Arc::new(LazyLock::new(Box::new(|| Ok(pictures)))),
+            ..self
+        }
+    }
+
+    /// As it was, but the achievements are looked for in `achievements` and not in the Steam of this PC.
+    #[cfg(test)]
+    pub(crate) fn with_achievements(self, achievements: SteamAchievements) -> Self {
+        Self {
+            achievements_in: Arc::new(move || Some(achievements.clone())),
             ..self
         }
     }
@@ -278,6 +302,10 @@ impl AppState {
 
     fn hours(&self) -> Result<&HoursService, String> {
         (**self.hours).as_ref().map_err(Clone::clone)
+    }
+
+    fn achievements(&self) -> Result<&AchievementsService, String> {
+        (**self.achievements).as_ref().map_err(Clone::clone)
     }
 
     fn warm_up(&self, game_ids: &[String]) -> Result<WarmView, String> {
@@ -424,11 +452,42 @@ pub async fn hours_view(
     .await
 }
 
-/// Delete everything SUL wrote down about the hours. Steam's own files stay as they are.
+/// Delete everything SUL wrote down about the hours and the achievements. Steam's own files stay as they are.
 #[tauri::command]
 pub async fn hours_forget(state: State<'_, AppState>) -> Result<(), String> {
     let app = state.inner().clone();
-    blocking(move || app.hours()?.forget().map_err(|e| e.to_string())).await
+    blocking(move || {
+        app.hours()?.forget().map_err(told)?;
+        app.achievements()?.forget().map_err(told)
+    })
+    .await
+}
+
+/// How far the owner is with the achievements of every game that has some, by the game's id. Asking also writes down what is new.
+#[tauri::command]
+pub async fn achievements_view(
+    state: State<'_, AppState>,
+) -> Result<BTreeMap<String, Tally>, String> {
+    let app = state.inner().clone();
+    blocking(move || {
+        let steam = (app.achievements_in)();
+        Ok(app.achievements()?.look(steam.as_ref()))
+    })
+    .await
+}
+
+/// The achievements of one game, set by set. None when Steam has no files about them.
+#[tauri::command]
+pub async fn achievements_of(
+    game_id: String,
+    state: State<'_, AppState>,
+) -> Result<Vec<AchievementSet>, String> {
+    let app = state.inner().clone();
+    blocking(move || {
+        let sets = || (app.achievements_in)()?.of(paths::steam_app(&game_id)?);
+        Ok(sets().unwrap_or_default())
+    })
+    .await
 }
 
 // ---------------------------------------------------------------------------------------------

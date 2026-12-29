@@ -8,6 +8,7 @@ use std::fmt;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
+use super::steam_achievements::SteamAchievements;
 use super::steam_apps::SteamApps;
 use super::steam_library::start_folders;
 use super::vdf::{self, Value};
@@ -69,6 +70,11 @@ pub fn system_pictures() -> Option<SteamPictures> {
     steam_pictures(&Settings, &StdFs)
 }
 
+/// The achievements on this PC, of the account that is signed in. None without Steam or when that account is not known.
+pub fn system_achievements() -> Option<SteamAchievements> {
+    steam_achievements(&Settings, &StdFs)
+}
+
 #[cfg(windows)]
 use super::WindowsRegistry as Settings;
 
@@ -127,6 +133,16 @@ where
     let steam = steam_folder(registry, fs).ok()?;
     let account = signed_in(registry, fs, &steam, &accounts(fs, &steam)).ok();
     Some(SteamPictures::new(&steam, account))
+}
+
+fn steam_achievements<R, F>(registry: &R, fs: &F) -> Option<SteamAchievements>
+where
+    R: RegistryAccess + ?Sized,
+    F: FileSystem + ?Sized,
+{
+    let steam = steam_folder(registry, fs).ok()?;
+    let account = signed_in(registry, fs, &steam, &accounts(fs, &steam)).ok()?;
+    Some(SteamAchievements::new(&steam, account))
 }
 
 /// The folder Steam is installed in.
@@ -460,6 +476,16 @@ mod tests {
         // Steam's own pictures do not need an account.
         assert_eq!(pictures(&fs, None), of(None));
         assert_eq!(pictures(&FakeFs::new(), Some(SECOND)), None, "no Steam");
+    }
+
+    #[test]
+    fn the_achievements_are_those_of_the_same_account() {
+        let achievements = |fs: &FakeFs, active| steam_achievements(&registry(active), fs);
+        let fs = two(&[(FIRST, "One", ""), (SECOND, "Two", "")]);
+        let second = SteamAchievements::new(&steam(), SECOND);
+        assert_eq!(achievements(&fs, Some(SECOND)), Some(second));
+        assert_eq!(achievements(&fs, None), None, "nobody knows whose");
+        assert_eq!(achievements(&FakeFs::new(), Some(SECOND)), None, "no Steam");
     }
 
     #[test]

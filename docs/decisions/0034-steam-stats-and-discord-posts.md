@@ -1,6 +1,6 @@
 # Decision 0034: Steam stats and Discord posts (the owner's answers of 2026-12-17)
 
-Date: 2026-12-17 (Toronto), two rounds of questions. Records D-193 (`SUL-DECISIONS.md`). Steam's own files are read and shown since 2026-12-29 (D-210 to D-212); the web service, the recap and the Discord posts are design only. What already exists is the webhook-address check (`crates/sul-trust/src/webhook.rs`, decision 0004/0011), the log rule that hides webhook addresses (`crates/sul-core/src/logging.rs`), the Steam launch and attach code (decision 0003) and the empty network crate `sul-net` with both network surfaces declared (D-149). Earlier rules that bind this note: D-188 (clips post only on his OK), D-190 (overlay costs nothing it cannot afford), D-191 (voice lock; the emergency set).
+Date: 2026-12-17 (Toronto), two rounds of questions. Records D-193 (`SUL-DECISIONS.md`). Steam's own files are read and shown since 2026-12-29 (D-210 to D-212, achievements D-215); the web service, the recap and the Discord posts are design only. What already exists is the webhook-address check (`crates/sul-trust/src/webhook.rs`, decision 0004/0011), the log rule that hides webhook addresses (`crates/sul-core/src/logging.rs`), the Steam launch and attach code (decision 0003) and the empty network crate `sul-net` with both network surfaces declared (D-149). Earlier rules that bind this note: D-188 (clips post only on his OK), D-190 (overlay costs nothing it cannot afford), D-191 (voice lock; the emergency set).
 
 ## 1. What the owner said
 

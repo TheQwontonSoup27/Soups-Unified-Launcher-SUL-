@@ -3,6 +3,7 @@ import { CompatibilityMatrixOverlay } from "./CompatibilityMatrixOverlay";
 import { Cover } from "./Cover";
 import { StatusBadge } from "./StatusBadge";
 import { WarmUp } from "./WarmUp";
+import { describeTally, type Tallies, type Tally } from "../lib/achievements";
 import type { Covers } from "../lib/covers";
 import { describeDay, describeTime, type GameHours } from "../lib/hours";
 import { kindOf } from "../lib/kinds";
@@ -34,6 +35,8 @@ export interface GameLibraryGridProps {
   warm?: { controller: WarmController; state: WarmState };
   /** How long the games were played, by their id. */
   hours?: Map<string, GameHours>;
+  /** How far the owner is with their achievements, by their id. */
+  tallies?: Tallies;
   /** The pictures of the games. Absent when there is no backend for them. */
   covers?: Covers;
 }
@@ -42,18 +45,18 @@ export interface GameLibraryGridProps {
  * The scanned games side by side. Each card has a Play button (Steam games only for now), a Warm up button when the game is on
  * a drive that is slow enough for that to help, and a Compatibility button that opens the game's matrix inside the card.
  */
-export function GameLibraryGrid({ state, actions, catalogue, warm, hours, covers }: GameLibraryGridProps) {
+export function GameLibraryGrid({ state, actions, catalogue, warm, hours, tallies, covers }: GameLibraryGridProps) {
   if (state.games.length === 0) return null;
   return (
     <section className="game-library-grid" aria-label="Your games">
       {state.games.map((game) => (
-        <GameCard key={game.id} game={game} state={state} actions={actions} catalogue={catalogue} warm={warm} played={hours?.get(game.id)} covers={covers} />
+        <GameCard key={game.id} game={game} state={state} actions={actions} catalogue={catalogue} warm={warm} played={hours?.get(game.id)} tally={tallies?.[game.id]} covers={covers} />
       ))}
     </section>
   );
 }
 
-function GameCard({ game, state, actions, catalogue, warm, played, covers }: { game: GameView; played?: GameHours } & Omit<GameLibraryGridProps, "hours">) {
+function GameCard({ game, state, actions, catalogue, warm, played, tally, covers }: { game: GameView; played?: GameHours; tally?: Tally } & Omit<GameLibraryGridProps, "hours" | "tallies">) {
   const open = state.expanded[game.id] === true;
   const detailsOpen = catalogue !== undefined && catalogue.openId === game.id;
   const detailsId = `details-${game.id}`;
@@ -92,6 +95,7 @@ function GameCard({ game, state, actions, catalogue, warm, played, covers }: { g
               {describeTime(played.minutes)} played · last played {describeDay(played.last_day)}
             </p>
           )}
+          {tally && tally.unlocked > 0 && <p className="game-hint muted">{describeTally(tally)} achievements</p>}
         </div>
       </div>
 

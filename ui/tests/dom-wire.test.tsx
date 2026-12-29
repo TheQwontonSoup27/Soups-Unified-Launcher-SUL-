@@ -83,6 +83,8 @@ describe("commands the UI sends", () => {
     const hours = tauriHoursApi()!;
     await hours.view(-300);
     await hours.forget();
+    await hours.tallies();
+    await hours.achievements("g");
     await tauriCoversApi()!.cover("g");
     await getAppInfo();
     await setPresence(true, getInvoker(), "corner");
@@ -98,7 +100,7 @@ describe("commands the UI sends", () => {
   test("every app command the UI sends is registered in src-tauri", async () => {
     const registered = new Set(registeredCommands());
     const sent = (await everythingTheUiSends()).map((c) => c.cmd).filter((c) => !c.startsWith("plugin:"));
-    assert.deepEqual([...new Set(sent)].sort(), ["app_info", "discord_set_enabled", "folders_add", "folders_remove", "folders_view", "game_cover", "get_game_matrix", "hours_forget", "hours_view", "launch_game_command", "list_games", "scan_games_command", "update_feature_tick", "warm_games", "warm_start", "warm_stop", "warm_view"]);
+    assert.deepEqual([...new Set(sent)].sort(), ["achievements_of", "achievements_view", "app_info", "discord_set_enabled", "folders_add", "folders_remove", "folders_view", "game_cover", "get_game_matrix", "hours_forget", "hours_view", "launch_game_command", "list_games", "scan_games_command", "update_feature_tick", "warm_games", "warm_start", "warm_stop", "warm_view"]);
     for (const cmd of new Set(sent)) assert.ok(registered.has(cmd), `${cmd} is sent by the UI but not registered`);
   });
 

@@ -39,6 +39,7 @@ which the operating system hands to the running Steam client or uses to start St
   adds (D-207): `folders_view`, `folders_add`, `folders_remove`; each answers with the folders as they are now.
   For the hours (D-210): `hours_view`, which also writes today's totals down, and `hours_forget`.
   For the pictures (D-212): `game_cover`, which answers with the bytes of one picture, or none.
+  For the achievements (D-215): `achievements_view`, how far the owner is with every game, which also writes down what is new, and `achievements_of`, those of one game.
 - All rules live in `sul-launcher`: the matrix refuses a tick it does not allow (Steam headless on a non-Steam game), unknown games and
   feature ids are refused, and a change is saved atomically before it becomes the live state. The UI only explains the rules.
 - The library file lives in the data folder: next to the app in portable mode, the per-user app data folder otherwise.

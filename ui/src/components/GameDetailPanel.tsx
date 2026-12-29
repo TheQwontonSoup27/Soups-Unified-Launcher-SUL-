@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { StatusBadge } from "./StatusBadge";
 import type { CatalogueController, CatalogueState } from "../lib/catalogue";
 import { plainPath } from "../lib/catalogue";
@@ -20,12 +20,14 @@ export function GameDetailPanel({
   state,
   name,
   hours,
+  achievements,
   onNewPicture,
 }: {
   controller: CatalogueController;
   state: CatalogueState;
   name: string;
   hours?: GameHours;
+  achievements?: ReactNode;
   onNewPicture?: () => void;
 }) {
   const d = state.detail;
@@ -60,6 +62,7 @@ export function GameDetailPanel({
               <strong>Played:</strong> {describeTime(hours.minutes)} in all, {describeTime(hours.two_weeks)} in the last two weeks. Since SUL counts: {describeTime(hours.this_month)} this month, {describeTime(hours.this_year)} this year.
             </p>
           )}
+          {achievements}
 
           <div aria-label="Builds of this game">
             <h4>Builds</h4>

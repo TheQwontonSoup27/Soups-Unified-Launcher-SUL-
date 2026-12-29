@@ -4,17 +4,15 @@
 //! can tell the months apart. The numbers stay on this PC, in one file beside the library, and [`HoursService::forget`] empties it.
 
 use std::collections::BTreeMap;
-use std::io::ErrorKind;
-use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-use crate::registry::{NoHours, SteamApp, SteamHours, paths::store_id};
-use crate::service::{GameView, quarantine, unix_now};
-use crate::steam::lock;
-use sul_core::fsops::{ProtectedRoots, atomic_write};
-use sul_core::{Error, Result};
+use crate::kept::Kept;
+use crate::registry::paths::{steam_app, steam_id};
+use crate::registry::{NoHours, SteamApp, SteamHours};
+use crate::service::{GameView, unix_now};
+use sul_core::Result;
 use sul_stats::{Book, Total, civil, days_from_civil};
 
 /// The hours page.
@@ -104,28 +102,12 @@ struct Books {
 
 /// The saved hours plus what the page needs of them. Share it behind an `Arc`.
 #[derive(Debug)]
-pub struct HoursService {
-    path: PathBuf,
-    books: Mutex<Books>,
-}
+pub struct HoursService(Kept<Books>);
 
 impl HoursService {
-    /// Open the hours kept at `path`. A file that cannot be read as such is kept aside, as the library does it.
+    /// Open the hours kept at `path`.
     pub fn open(path: impl Into<PathBuf>) -> Result<Self> {
-        let path = path.into();
-        let books = match std::fs::read(&path) {
-            Ok(bytes) => serde_json::from_slice(&bytes).or_else(|error| {
-                let aside = quarantine(&path)?;
-                tracing::warn!(moved_to = %aside.display(), %error, "the saved hours could not be read; kept a copy and began anew");
-                Ok::<_, Error>(Books::default())
-            })?,
-            Err(e) if e.kind() == ErrorKind::NotFound => Books::default(),
-            Err(e) => return Err(Error::io(&path, e)),
-        };
-        Ok(Self {
-            path,
-            books: Mutex::new(books),
-        })
+        Kept::open(path).map(Self)
     }
 
     /// Write down what Steam says now, and give the page. `library` names the games and says which are for adults.
@@ -135,9 +117,27 @@ impl HoursService {
         library: &[GameView],
         now: Clock,
     ) -> HoursView {
+        let (mut view, saved) = self.0.change(|books| books.look(steam, library, now));
+        if let Err(e) = saved {
+            view.problem = Some(format!("Today's hours could not be saved: {e}"));
+        }
+        view
+    }
+
+    /// Empty every file in which SUL wrote hours down.
+    pub fn forget(&self) -> Result<()> {
+        self.0.forget()
+    }
+}
+
+impl Books {
+    fn look(
+        &mut self,
+        steam: std::result::Result<SteamHours, NoHours>,
+        library: &[GameView],
+        now: Clock,
+    ) -> HoursView {
         let today = now.day(now.unix);
-        let mut kept = lock(&self.books);
-        let mut books = kept.clone();
         let mut two_weeks = BTreeMap::new();
         let (account, problem) = match steam {
             Ok(hours) => {
@@ -145,7 +145,7 @@ impl HoursService {
                     .games
                     .iter()
                     .map(|g| Total {
-                        game: store_id("steam", &g.appid.to_string()),
+                        game: steam_id(g.appid),
                         minutes: g.minutes_total.unwrap_or(0),
                         last_day: g.last_played.map(|unix| now.day(unix)),
                     })
@@ -153,44 +153,27 @@ impl HoursService {
                 for (total, game) in totals.iter().zip(&hours.games) {
                     two_weeks.insert(total.game.clone(), game.minutes_2w.unwrap_or(0));
                 }
-                let book = books.accounts.entry(hours.account).or_default();
-                let mut new = book.note(today, &totals);
-                new |= books.last.replace(hours.account) != Some(hours.account);
+                let book = self.accounts.entry(hours.account).or_default();
+                book.note(today, &totals);
+                self.last = Some(hours.account);
                 let ids = book.totals().map(|(id, ..)| id);
-                let unknown = ids.filter(|id| !books.apps.contains_key(*id));
-                let unknown = unknown.filter_map(|id| id.strip_prefix("steam-")?.parse().ok());
-                let found = hours.apps.find(unknown);
-                new |= !found.is_empty();
-                let found = found.into_iter();
-                books
-                    .apps
-                    .extend(found.map(|(id, app)| (store_id("steam", &id.to_string()), app)));
-                let saved = if new {
-                    save(&self.path, &books)
-                } else {
-                    Ok(())
-                };
-                if saved.is_ok() {
-                    kept.clone_from(&books);
-                }
-                let problem = saved.err();
-                (
-                    hours.name,
-                    problem.map(|e| format!("Today's hours could not be saved: {e}")),
-                )
+                let unknown = ids.filter(|id| !self.apps.contains_key(*id));
+                let found = hours.apps.find(unknown.filter_map(steam_app));
+                let found = found.into_iter().map(|(app, about)| (steam_id(app), about));
+                self.apps.extend(found);
+                (hours.name, None)
             }
             Err(why) => (None, Some(why.to_string())),
         };
-        drop(kept);
 
-        let book = books.last.and_then(|account| books.accounts.get(&account));
+        let book = self.last.and_then(|account| self.accounts.get(&account));
         let book = book.cloned().unwrap_or_default();
         let marked = |id: &str| library.iter().any(|g| g.adult && g.id == id);
-        let adult = |id: &str| marked(id) || books.apps.get(id).is_some_and(|app| app.adult);
-        let program = |id: &str| books.apps.get(id).is_some_and(|app| app.program);
+        let adult = |id: &str| marked(id) || self.apps.get(id).is_some_and(|app| app.adult);
+        let program = |id: &str| self.apps.get(id).is_some_and(|app| app.program);
         let shown = book.only(|id| !adult(id) && !program(id));
         let programs = book.only(|id| !adult(id) && program(id));
-        let named = |book: &Book| games(book, library, &books.apps, &two_weeks, today);
+        let named = |book: &Book| games(book, library, &self.apps, &two_weeks, today);
         HoursView {
             problem,
             account,
@@ -201,34 +184,6 @@ impl HoursService {
             left_out: book.totals().filter(|(id, ..)| adult(id)).count(),
         }
     }
-
-    /// Empty every file in which SUL wrote hours down. The files stay: nothing of SUL deletes files outside the quarantine.
-    pub fn forget(&self) -> Result<()> {
-        let mut kept = lock(&self.books);
-        let (Some(folder), Some(file)) = (self.path.parent(), self.path.file_name()) else {
-            return Ok(());
-        };
-        let file = file.to_string_lossy();
-        let inside = match std::fs::read_dir(folder) {
-            Ok(inside) => inside,
-            Err(e) if e.kind() == ErrorKind::NotFound => return Ok(()),
-            Err(e) => return Err(Error::io(folder, e)),
-        };
-        for entry in inside {
-            let path = entry.map_err(|e| Error::io(folder, e))?.path();
-            let name = path.file_name().unwrap_or_default().to_string_lossy();
-            // The one in use, and any that was kept aside because it could not be read.
-            if name == file || name.starts_with(&format!("{file}.corrupt-")) {
-                save(&path, &Books::default())?;
-            }
-        }
-        *kept = Books::default();
-        Ok(())
-    }
-}
-
-fn save(path: &Path, books: &Books) -> Result<()> {
-    atomic_write(&ProtectedRoots::new(), path, &serde_json::to_vec(books)?)
 }
 
 fn games(
@@ -286,6 +241,8 @@ fn date(day: u32) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
     use super::*;
     use crate::capability::Status;
     use crate::registry::{GameSource, SteamApps, fake_apps};
