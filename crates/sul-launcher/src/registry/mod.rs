@@ -21,6 +21,7 @@ mod drives;
 mod gog;
 pub mod paths;
 mod search;
+mod steam_apps;
 mod steam_hours;
 mod steam_library;
 mod title;
@@ -34,6 +35,7 @@ use serde::{Deserialize, Serialize};
 
 pub use access::{Hive, KeyPath, RawKey, RegValue, RegistryAccess, View};
 pub use drives::{DriveLister, StaticDrives};
+pub use steam_apps::{SteamApp, SteamApps};
 pub use steam_hours::{NoHours, SteamHours, system_hours};
 
 #[cfg(windows)]
@@ -334,6 +336,9 @@ pub fn system_scanner(options: ScanOptions) -> Result<Box<dyn GameScanner>> {
 pub fn system_scanner(_options: ScanOptions) -> Result<Box<dyn GameScanner>> {
     Err(Error::Unsupported("registry scanning requires Windows"))
 }
+
+#[cfg(test)]
+pub(crate) use steam_apps::fake as fake_apps;
 
 #[cfg(test)]
 mod tests {

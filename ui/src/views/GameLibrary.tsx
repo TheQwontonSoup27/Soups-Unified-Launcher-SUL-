@@ -66,7 +66,7 @@ export default function GameLibrary({
   const warmState = useSyncExternalStore(warm.subscribe, warm.getSnapshot, warm.getSnapshot);
   const time = useMemo(() => hours ?? new HoursController(null), [hours]);
   const { view: timeView } = useSyncExternalStore(time.subscribe, time.getSnapshot, time.getSnapshot);
-  const played = useMemo(() => new Map(timeView?.games.map((g) => [g.id, g])), [timeView]);
+  const played = useMemo(() => new Map(timeView && [...timeView.games, ...timeView.programs].map((g) => [g.id, g])), [timeView]);
   const kinds = useKind(state.games);
   const categories = useMemo(() => categoriesAmong(cat.view, kinds.shown), [cat.view, kinds.shown]);
   const category = findCategory(categories, cat.selected)?.name ?? null;

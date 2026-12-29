@@ -10,7 +10,7 @@ use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 
-use crate::registry::{NoHours, SteamHours, paths::store_id};
+use crate::registry::{NoHours, SteamApp, SteamHours, paths::store_id};
 use crate::service::{GameView, quarantine, unix_now};
 use crate::steam::lock;
 use sul_core::fsops::{ProtectedRoots, atomic_write};
@@ -28,9 +28,11 @@ pub struct HoursView {
     pub since: Option<String>,
     /// Every game with at least a minute, the most played first.
     pub games: Vec<GameHours>,
+    /// What Steam calls a program or a tool. It can run all day, so it is counted nowhere else.
+    pub programs: Vec<GameHours>,
     /// The last twelve months, this one last.
     pub months: Vec<Month>,
-    /// How many games are left out because they are marked for adults.
+    /// How many games are left out because the owner or Steam marked them for adults.
     pub left_out: usize,
 }
 
@@ -39,7 +41,7 @@ pub struct HoursView {
 pub struct GameHours {
     /// Its id in the library, also when it is not installed.
     pub id: String,
-    /// What the library calls it. `None` when it is not there.
+    /// What the library calls it, or else Steam. `None` when neither knows it.
     pub name: Option<String>,
     /// Minutes in all.
     pub minutes: u32,
@@ -95,6 +97,9 @@ struct Books {
     /// The account whose hours were read last, by Steam's number on this PC.
     last: Option<u32>,
     accounts: BTreeMap<u32, Book>,
+    /// What Steam says about the games, by their id in the library. Read once and kept, because its lists are long.
+    #[serde(default)]
+    apps: BTreeMap<String, SteamApp>,
 }
 
 /// The saved hours plus what the page needs of them. Share it behind an `Arc`.
@@ -148,13 +153,19 @@ impl HoursService {
                 for (total, game) in totals.iter().zip(&hours.games) {
                     two_weeks.insert(total.game.clone(), game.minutes_2w.unwrap_or(0));
                 }
-                let new = books
-                    .accounts
-                    .entry(hours.account)
-                    .or_default()
-                    .note(today, &totals);
-                let other = books.last.replace(hours.account) != Some(hours.account);
-                let saved = if new || other {
+                let book = books.accounts.entry(hours.account).or_default();
+                let mut new = book.note(today, &totals);
+                new |= books.last.replace(hours.account) != Some(hours.account);
+                let ids = book.totals().map(|(id, ..)| id);
+                let unknown = ids.filter(|id| !books.apps.contains_key(*id));
+                let unknown = unknown.filter_map(|id| id.strip_prefix("steam-")?.parse().ok());
+                let found = hours.apps.find(unknown);
+                new |= !found.is_empty();
+                let found = found.into_iter();
+                books
+                    .apps
+                    .extend(found.map(|(id, app)| (store_id("steam", &id.to_string()), app)));
+                let saved = if new {
                     save(&self.path, &books)
                 } else {
                     Ok(())
@@ -174,16 +185,20 @@ impl HoursService {
 
         let book = books.last.and_then(|account| books.accounts.get(&account));
         let book = book.cloned().unwrap_or_default();
-        let adult: Vec<_> = library.iter().filter(|g| g.adult).collect();
-        let adult: Vec<_> = adult.iter().map(|g| g.id.as_str()).collect();
-        let shown = book.without(&adult);
+        let marked = |id: &str| library.iter().any(|g| g.adult && g.id == id);
+        let adult = |id: &str| marked(id) || books.apps.get(id).is_some_and(|app| app.adult);
+        let program = |id: &str| books.apps.get(id).is_some_and(|app| app.program);
+        let shown = book.only(|id| !adult(id) && !program(id));
+        let programs = book.only(|id| !adult(id) && program(id));
+        let named = |book: &Book| games(book, library, &books.apps, &two_weeks, today);
         HoursView {
             problem,
             account,
             since: shown.since().map(date),
-            games: games(&shown, library, &two_weeks, today),
+            games: named(&shown),
+            programs: named(&programs),
             months: last_twelve(&shown, today),
-            left_out: book.totals().count() - shown.totals().count(),
+            left_out: book.totals().filter(|(id, ..)| adult(id)).count(),
         }
     }
 
@@ -219,10 +234,15 @@ fn save(path: &Path, books: &Books) -> Result<()> {
 fn games(
     book: &Book,
     library: &[GameView],
+    apps: &BTreeMap<String, SteamApp>,
     two_weeks: &BTreeMap<String, u32>,
     today: u32,
 ) -> Vec<GameHours> {
-    let names: BTreeMap<_, _> = library.iter().map(|g| (g.id.as_str(), &g.name)).collect();
+    let mut names: BTreeMap<_, _> = apps
+        .iter()
+        .map(|(id, app)| (id.as_str(), &app.name))
+        .collect();
+    names.extend(library.iter().map(|g| (g.id.as_str(), &g.name)));
     let (year, month, _) = civil(today);
     let since = |month| book.played(days_from_civil(year, month, 1).unwrap_or(today), today);
     let (this_year, this_month) = (since(1), since(month));
@@ -268,7 +288,7 @@ fn date(day: u32) -> String {
 mod tests {
     use super::*;
     use crate::capability::Status;
-    use crate::registry::GameSource;
+    use crate::registry::{GameSource, SteamApps, fake_apps};
     use sul_stats::{LocalGame, days_from_civil};
 
     const DAY: u64 = 86_400;
@@ -301,6 +321,7 @@ mod tests {
             account: 1001,
             name: Some("One".into()),
             games,
+            apps: SteamApps::new(Path::new("not there")),
         })
     }
 
@@ -430,6 +451,7 @@ mod tests {
                 account: 2002,
                 name: None,
                 games: vec![game(10, 700, noon(2026, 12, 30))],
+                apps: SteamApps::new(Path::new("not there")),
             };
             Ok(hours)
         };
@@ -493,6 +515,84 @@ mod tests {
         assert_eq!(view.left_out, 1);
         assert_eq!(known(&view), [(12, Some(10))]);
         assert!(!serde_json::to_string(&view).unwrap().contains("steam-10"));
+    }
+
+    #[test]
+    fn a_game_that_is_not_installed_has_the_name_steam_gives_it_also_after_a_restart() {
+        let dir = tempfile::tempdir().unwrap();
+        let steam_folder = tempfile::tempdir().unwrap();
+        let now = clock(noon(2026, 12, 29));
+        let names = |view: HoursView| view.games.into_iter().map(|g| g.name).collect::<Vec<_>>();
+        let games = || vec![game(10, 300, 0), game(20, 200, 0), game(30, 100, 0)];
+        let look = |hours: SteamHours, library: &[GameView]| {
+            names(service(dir.path()).look(Ok(hours), library, now))
+        };
+        assert_eq!(look(steam(games()).unwrap(), &[]), [None, None, None]);
+
+        // Steam's lists are there now. Nothing else is new.
+        let made = [(10, 1, "Alpha", 0), (20, 1, "Beta by Steam", 5)];
+        let hours = SteamHours {
+            apps: fake_apps::write(steam_folder.path(), &made),
+            ..steam(games()).unwrap()
+        };
+        let some = |name: &str| Some(name.to_owned());
+        assert_eq!(
+            look(hours, &[in_library(20, "Beta", false)]),
+            [some("Alpha"), some("Beta"), None],
+            "the library's own name comes first"
+        );
+
+        let later = service(dir.path()).look(Err(NoHours::NoSteam), &[], now);
+        assert_eq!(names(later), [some("Alpha"), some("Beta by Steam"), None]);
+    }
+
+    /// A program for the wallpaper runs all day.
+    #[test]
+    fn a_program_is_counted_apart_from_the_games() {
+        let dir = tempfile::tempdir().unwrap();
+        let steam_folder = tempfile::tempdir().unwrap();
+        let made = [(10, 1, "Alpha", 0), (20, 2, "Wallpapers", 0)];
+        let apps = fake_apps::write(steam_folder.path(), &made);
+        let hours = service(dir.path());
+        let at = |ten, twenty, day| {
+            let when = noon(2026, 12, day);
+            let steam = SteamHours {
+                apps: apps.clone(),
+                ..steam(vec![game(10, ten, when), game(20, twenty, when)]).unwrap()
+            };
+            hours.look(Ok(steam), &[], clock(when))
+        };
+        at(500, 9000, 29);
+        let view = at(510, 10_000, 30);
+        assert_eq!(view.games.len(), 1);
+        assert_eq!(view.games[0].minutes, 510);
+        assert_eq!(view.programs.len(), 1);
+        let program = &view.programs[0];
+        assert_eq!(program.name.as_deref(), Some("Wallpapers"));
+        assert_eq!((program.minutes, program.this_month), (10_000, 1000));
+        assert_eq!(known(&view), [(12, Some(10))]);
+        assert_eq!(view.left_out, 0);
+    }
+
+    #[test]
+    fn what_steam_marks_for_adults_is_left_out_like_what_the_owner_marked() {
+        let dir = tempfile::tempdir().unwrap();
+        let steam_folder = tempfile::tempdir().unwrap();
+        let made = [
+            (10, 1, "Grown Up", 3),
+            (20, 1, "Beta", 0),
+            (30, 2, "Grown Up Program", 4),
+        ];
+        let steam = SteamHours {
+            apps: fake_apps::write(steam_folder.path(), &made),
+            ..steam(vec![game(10, 300, 0), game(20, 200, 0), game(30, 100, 0)]).unwrap()
+        };
+        let library = [in_library(10, "Grown Up", false)];
+        let view = service(dir.path()).look(Ok(steam), &library, clock(noon(2026, 12, 29)));
+        assert_eq!(view.left_out, 2);
+        assert_eq!((view.games.len(), view.programs.len()), (1, 0));
+        let text = serde_json::to_string(&view).unwrap();
+        assert!(!text.contains("Grown") && !text.contains("steam-10"));
     }
 
     #[test]
@@ -568,7 +668,7 @@ mod tests {
         let left = left
             .iter()
             .map(|n| std::fs::read_to_string(dir.path().join(n)).unwrap());
-        let nothing = r#"{"last":null,"accounts":{}}"#;
+        let nothing = r#"{"last":null,"accounts":{},"apps":{}}"#;
         assert_eq!(left.collect::<Vec<_>>(), ["the games", nothing, nothing]);
 
         for hours in [&hours, &service(dir.path())] {

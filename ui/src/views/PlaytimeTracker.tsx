@@ -46,7 +46,7 @@ export default function PlaytimeTracker({ hours }: { hours: HoursController }) {
         <>
           <Totals view={view} />
           <Months view={view} />
-          <Games games={view.games} leftOut={view.left_out} />
+          <Games games={view.games} programs={view.programs} leftOut={view.left_out} />
         </>
       )}
       {view !== null && view.since !== null && <Kept onDelete={() => void hours.forget()} />}
@@ -105,7 +105,7 @@ function Months({ view: { months, since } }: { view: HoursView }) {
   );
 }
 
-function Games({ games, leftOut }: { games: GameHours[]; leftOut: number }) {
+function Games({ games, programs, leftOut }: { games: GameHours[]; programs: GameHours[]; leftOut: number }) {
   const [by, setBy] = useState<SortBy>("minutes");
   const [all, setAll] = useState(false);
   const drawn = by === "two_weeks" ? "two_weeks" : "minutes";
@@ -146,6 +146,7 @@ function Games({ games, leftOut }: { games: GameHours[]; leftOut: number }) {
           {all ? "Show ten games" : `Show all ${games.length.toLocaleString()} games`}
         </button>
       )}
+      {programs.length > 0 && <p className="muted">Programs are not counted as games: {programs.map((p) => `${nameOf(p)} (${describeTime(p.minutes)})`).join(", ")}.</p>}
       {leftOut > 0 && (
         <p className="muted">
           {leftOut} {leftOut === 1 ? "game marked 18+ is" : "games marked 18+ are"} not counted here.

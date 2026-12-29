@@ -43,3 +43,8 @@ A row is not proof that a thing works or is safe: read its current documentation
 | `dtolnay/rust-toolchain` | Getting Rust | MIT |
 | `Swatinem/rust-cache` | Keeping compiled libraries between runs | LGPL-3.0 |
 | `taiki-e/install-action` | Installing `cargo-deny` | MIT OR Apache-2.0 |
+
+## Descriptions that SUL's own code follows (nothing of them is in SUL)
+| Description | Used for | Licence |
+|---|---|---|
+| `xPaw/SteamAppInfo` on GitHub | How Steam lays out its lists of games, for the names of games that are not installed | MIT |

@@ -90,7 +90,7 @@ describe("asking for the hours", () => {
   test("an answer in another shape is not used", async () => {
     const fake = fakeHours();
     const hours = new HoursController(fake.api);
-    for (const wrong of [null, [], {}, { ...hoursView(), games: {} }, { ...hoursView(), games: [null] }, { ...hoursView(), months: [{}] }, { ...hoursView(), months: null }]) {
+    for (const wrong of [null, [], {}, { ...hoursView(), games: {} }, { ...hoursView(), games: [null] }, { ...hoursView(), programs: undefined }, { ...hoursView(), months: [{}] }, { ...hoursView(), months: null }]) {
       fake.now = wrong as never;
       await hours.load();
       assert.match(hours.getSnapshot().error ?? "", /does not understand/, JSON.stringify(wrong));

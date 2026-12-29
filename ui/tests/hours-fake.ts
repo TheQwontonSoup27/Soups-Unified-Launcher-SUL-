@@ -23,6 +23,7 @@ export const hoursView = (extra: Partial<HoursView> = {}): HoursView => ({
   account: "One",
   since: "2026-12-29",
   games: [],
+  programs: [],
   months: months2026(0),
   left_out: 0,
   ...extra,

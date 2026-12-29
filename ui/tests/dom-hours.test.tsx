@@ -141,6 +141,18 @@ describe("the page with the hours", () => {
     none.unmount();
   });
 
+  test("programs are named apart from the games", async () => {
+    const programs = [played("steam-20", 72_000, { name: "Wallpapers", two_weeks: 9000 }), played("steam-21", 90, { name: "Paint" })];
+    const { host, unmount } = await page({ programs });
+    assert.match(section(host, "Games").textContent ?? "", /Programs are not counted as games: Wallpapers \(1,200 h\), Paint \(1 h 30 min\)\./);
+    assert.equal(names(host).length, 3);
+    assert.equal(figures(host)[0], "In all: 1,250 h");
+    unmount();
+    const none = await page();
+    assert.doesNotMatch(section(none.host, "Games").textContent ?? "", /Programs/);
+    none.unmount();
+  });
+
   test("it says what SUL keeps, and deletes it only after a second yes", async () => {
     const { host, unmount, fake } = await page();
     const kept = () => section(host, "What SUL keeps");
@@ -215,6 +227,14 @@ describe("the hours in the library", () => {
     await settle();
     assert.doesNotMatch(card(never.host, steamGame.name).textContent ?? "", /[Pp]layed/);
     never.unmount();
+  });
+
+  test("the card of a program says how long it ran too", async () => {
+    const fake = fakeHours(hoursView({ programs: [played(steamGame.id, 6000)] }));
+    const { host, unmount } = await mount(<GameLibrary api={library()} catalogueApi={fakeCatalogue([steamGame]).api} hours={new HoursController(fake.api)} />);
+    await settle();
+    assert.match(card(host, steamGame.name).textContent ?? "", /100 h played/);
+    unmount();
   });
 
   test("the app asks when it starts and keeps the answer for every page; coming back to it asks again only later", async () => {

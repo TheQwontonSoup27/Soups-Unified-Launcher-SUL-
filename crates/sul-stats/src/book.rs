@@ -70,10 +70,10 @@ impl Book {
         })
     }
 
-    /// The same book as if these games had never been in it.
-    pub fn without(&self, games: &[&str]) -> Self {
+    /// The same book as if only these games had ever been in it.
+    pub fn only(&self, games: impl Fn(&str) -> bool) -> Self {
         let mut book = self.clone();
-        book.games.retain(|game, _| !games.contains(&game.as_str()));
+        book.games.retain(|game, _| games(game));
         book
     }
 
@@ -258,14 +258,14 @@ mod tests {
     }
 
     #[test]
-    fn a_book_without_some_games_counts_the_others_as_before() {
+    fn a_book_with_only_some_games_counts_them_as_before() {
         let mut book = Book::default();
         book.note(100, &[t("a", 60, 90), t("b", 5, 20)]);
         book.note(110, &[t("a", 75, 108), t("b", 25, 109)]);
-        let without = book.without(&["b", "never played"]);
-        assert_eq!(without.totals().collect::<Vec<_>>(), [("a", 75, 108)]);
-        assert_eq!(played(&without, 101, 110), [("a", 15)]);
-        assert_eq!(without.since(), Some(100));
+        let only = book.only(|game| game == "a");
+        assert_eq!(only.totals().collect::<Vec<_>>(), [("a", 75, 108)]);
+        assert_eq!(played(&only, 101, 110), [("a", 15)]);
+        assert_eq!(only.since(), Some(100));
     }
 
     #[test]

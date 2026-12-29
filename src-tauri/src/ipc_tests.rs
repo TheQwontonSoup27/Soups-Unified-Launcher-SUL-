@@ -5,11 +5,13 @@
 //! a refused request reaches the page as plain text. The mock runtime opens no window.
 
 use std::collections::VecDeque;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
-use sul_launcher::registry::{GameScanner, GameSource, InstalledGame, NoHours, SteamHours};
+use sul_launcher::registry::{
+    GameScanner, GameSource, InstalledGame, NoHours, SteamApps, SteamHours,
+};
 use sul_launcher::service::LibraryService;
 use sul_launcher::steam::{ClientProbe, SteamManager, UrlOpener};
 use tauri::ipc::{CallbackFn, InvokeBody};
@@ -185,6 +187,7 @@ fn steam_counted() -> Result<SteamHours, NoHours> {
         account: 1001,
         name: Some("One".into()),
         games: vec![game(480, 30, None), game(553_850, 6000, Some(120))],
+        apps: SteamApps::new(Path::new("not there")),
     })
 }
 
@@ -927,7 +930,9 @@ fn the_page_gets_the_hours_and_can_delete_them() {
     let view = at(0).unwrap();
     assert_eq!(
         keys(&view),
-        ["account", "games", "left_out", "months", "problem", "since"]
+        [
+            "account", "games", "left_out", "months", "problem", "programs", "since"
+        ]
     );
     assert_eq!(
         (&view["problem"], &view["account"]),
@@ -948,6 +953,7 @@ fn the_page_gets_the_hours_and_can_delete_them() {
             },
         ])
     );
+    assert_eq!(view["programs"], json!([]));
     let kept = || std::fs::read_to_string(shell._dir.path().join("play-time.json")).unwrap();
     assert!(kept().contains("steam-480"));
     assert_eq!(shell.call("hours_forget", json!({})).unwrap(), json!(null));

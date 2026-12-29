@@ -5,7 +5,7 @@ import { messageOf } from "./library";
 export interface GameHours {
   /** The game's id in the library, also when it is not installed. */
   id: string;
-  /** Null when the library does not have it. */
+  /** Null when neither the library nor Steam's lists on this PC have it. */
   name: string | null;
   minutes: number;
   /** In the two weeks before Steam wrote its file. */
@@ -32,6 +32,8 @@ export interface HoursView {
   /** The first day SUL counted. */
   since: string | null;
   games: GameHours[];
+  /** Programs and tools from Steam. They can run all day, so they count nowhere else. */
+  programs: GameHours[];
   /** Twelve, this month last. */
   months: Month[];
   /** How many games for adults are left out. */
@@ -58,8 +60,9 @@ export function tauriHoursApi(): HoursApi | null {
 function expectHours(v: unknown): HoursView {
   const has = (o: unknown, names: string[]) => typeof o === "object" && o !== null && names.every((name) => name in o);
   const isList = (list: unknown, names: string[]) => Array.isArray(list) && list.every((o) => has(o, names));
+  const areGames = (list: unknown) => isList(list, ["id", "minutes", "last_day"]);
   const view = v as HoursView;
-  if (!has(v, ["problem", "since", "left_out"]) || !isList(view.games, ["id", "minutes", "last_day"]) || !isList(view.months, ["year", "month", "minutes"]))
+  if (!has(v, ["problem", "since", "left_out"]) || !areGames(view.games) || !areGames(view.programs) || !isList(view.months, ["year", "month", "minutes"]))
     throw new Error("The app sent the hours in a shape this page does not understand, so they were not used.");
   return view;
 }

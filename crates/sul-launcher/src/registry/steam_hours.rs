@@ -8,6 +8,7 @@ use std::fmt;
 use std::io::ErrorKind;
 use std::path::Path;
 
+use super::steam_apps::SteamApps;
 use super::steam_library::start_folders;
 use super::vdf::{self, Value};
 use super::{Hive, KeyPath, RegistryAccess, View};
@@ -29,6 +30,8 @@ pub struct SteamHours {
     pub name: Option<String>,
     /// Every game with play time or a day on which it was last played, by its Steam number.
     pub games: Vec<LocalGame>,
+    /// Where Steam keeps what the games are called.
+    pub apps: SteamApps,
 }
 
 /// Why there are no hours.
@@ -112,6 +115,7 @@ where
         account,
         name: name.and_then(|a| a.name),
         games,
+        apps: SteamApps::new(steam),
     })
 }
 
@@ -322,6 +326,7 @@ mod tests {
                 account: FIRST,
                 name: Some("One".into()),
                 games: vec![game(553_850, Some(6000), Some(120), Some(1_760_000_000))],
+                apps: SteamApps::new(&steam()),
             }
         );
     }
