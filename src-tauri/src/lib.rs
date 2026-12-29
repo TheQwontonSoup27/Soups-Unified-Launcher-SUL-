@@ -7,6 +7,7 @@ mod asks;
 mod commands;
 mod one_window;
 mod rest;
+mod unseen;
 
 use serde::Serialize;
 use sul_core::portability::{self, InstallMode};
@@ -214,6 +215,12 @@ pub fn run() {
         }
     };
 
+    let context = tauri::generate_context!();
+    #[cfg(windows)]
+    if let Some(window) = context.config().app.windows.first() {
+        unseen::until_painted(&window.title);
+    }
+
     tauri::Builder::default()
         .manage(DiscordState::default())
         .manage(rest::Rest::default())
@@ -224,6 +231,8 @@ pub fn run() {
             }
         })
         .setup(move |app| {
+            #[cfg(windows)]
+            unseen::show();
             tracing::info!("the window exists");
             #[cfg(windows)]
             if let Some(bell) = bell {
@@ -246,7 +255,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(handlers())
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("failed to run Soups Unified Launcher");
 }
 

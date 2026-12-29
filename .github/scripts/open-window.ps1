@@ -1,5 +1,5 @@
 # Starts the built app on GitHub's Windows machine and checks that a person would see SUL:
-#   1. a window with SUL's title appears;
+#   1. a window with SUL's title appears, and Windows does not leave it out of the picture;
 #   2. the interface loaded and reached the Rust side (`app_info` writes one line to the log when the page asks for it);
 #   3. opened a second time while minimised, the second SUL ends at once and the first one's window comes back;
 #   4. the window closes when asked, and the program ends without an error.
@@ -45,7 +45,7 @@ function Get-When([string]$Words) {
     if ("$line" -notmatch '(\d{4}-\d\d-\d\dT[\d:.]+Z)') { return 'unknown' }
     '{0:N2} s' -f ([DateTimeOffset]::Parse($Matches[1]) - [DateTimeOffset]$app.StartTime).TotalSeconds
 }
-Add-Type -Namespace Sul -Name Window -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindowAsync(System.IntPtr window, int how); [DllImport("user32.dll")] public static extern bool IsIconic(System.IntPtr window);'
+Add-Type -Namespace Sul -Name Window -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindowAsync(System.IntPtr window, int how); [DllImport("user32.dll")] public static extern bool IsIconic(System.IntPtr window); [DllImport("user32.dll")] public static extern System.IntPtr GetForegroundWindow(); [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(System.IntPtr window, int what, out int value, int size);'
 
 $title = ''
 $loaded = $false
@@ -71,6 +71,10 @@ if (-not $app.Responding) { Fail 'the window is not responding' }
 
 $open = Get-Memory
 $window = $app.MainWindowHandle
+$leftOut = 0
+$null = [Sul.Window]::DwmGetWindowAttribute($window, 14, [ref]$leftOut, 4)   # DWMWA_CLOAKED
+if ($leftOut) { Fail "the window is there, but nobody can see it (cloaked: $leftOut)" }
+$front = if ([Sul.Window]::GetForegroundWindow() -eq $window) { 'has the keyboard' } else { 'does not have the keyboard' }
 $null = [Sul.Window]::ShowWindowAsync($window, 6)   # minimise
 Start-Sleep -Seconds 15
 $small = Get-Memory
@@ -90,4 +94,4 @@ if (-not $app.Responding) { Fail 'the window is not responding after being minim
 if (-not $app.CloseMainWindow()) { Fail 'the window did not take the request to close' }
 if (-not $app.WaitForExit(30000)) { Fail 'it was still running 30 seconds after it was asked to close' }
 if ($app.ExitCode -ne 0) { Fail "it closed with code $($app.ExitCode)" }
-Write-Host "::notice::SUL opened its window, the interface loaded, and it closed cleanly. Opened a second time, it showed the same window. The start: $start. Memory held / own: open $open; minimised $small."
+Write-Host "::notice::SUL opened its window, the interface loaded, and it closed cleanly. Opened a second time, it showed the same window. After its start it $front. The start: $start. Memory held / own: open $open; minimised $small."
