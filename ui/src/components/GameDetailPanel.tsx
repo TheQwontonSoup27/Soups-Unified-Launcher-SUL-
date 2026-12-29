@@ -12,10 +12,22 @@ import { describeLaunchState } from "../lib/playing";
  * categories and artwork reference.
  *
  * Categories and the artwork reference are the owner's labels: changing them touches no game file. Artwork is only the
- * place of an image file the owner already has; SUL does not copy it, and it is not shown here because showing a local
- * image needs a permission in the app's configuration that has not been granted (an owner decision).
+ * place of an image file the owner already has; SUL does not copy it. The card shows it, and `onNewPicture` tells the card
+ * that there is another one.
  */
-export function GameDetailPanel({ controller, state, name, hours }: { controller: CatalogueController; state: CatalogueState; name: string; hours?: GameHours }) {
+export function GameDetailPanel({
+  controller,
+  state,
+  name,
+  hours,
+  onNewPicture,
+}: {
+  controller: CatalogueController;
+  state: CatalogueState;
+  name: string;
+  hours?: GameHours;
+  onNewPicture?: () => void;
+}) {
   const d = state.detail;
   const busy = state.busy !== null;
   const [category, setCategory] = useState("");
@@ -116,14 +128,18 @@ export function GameDetailPanel({ controller, state, name, hours }: { controller
               </p>
             )}
             <p className="muted">
-              SUL only remembers where the image is (a .png, .jpg, .jpeg or .webp file you already have); it does not copy it. It cannot be shown here yet: showing a local image needs a permission
-              in the app that has not been granted.
+              The card shows the image you choose here (a .png, .jpg, .jpeg or .webp file you already have). SUL only remembers where it is and does not copy it. Without one, the card shows the
+              picture that Steam keeps on this PC, if there is one.
             </p>
             <form
               className="row"
               onSubmit={(e) => {
                 e.preventDefault();
-                void controller.setArtwork(artwork).then((ok) => ok && setArtwork(""));
+                void controller.setArtwork(artwork).then((ok) => {
+                  if (!ok) return;
+                  setArtwork("");
+                  onNewPicture?.();
+                });
               }}
             >
               <label className="field">
@@ -134,7 +150,7 @@ export function GameDetailPanel({ controller, state, name, hours }: { controller
                 Use this image
               </button>
               {d.artwork !== null && (
-                <button type="button" className="btn btn-ghost" disabled={busy} aria-label="Clear artwork" onClick={() => void controller.clearArtwork()}>
+                <button type="button" className="btn btn-ghost" disabled={busy} aria-label="Clear artwork" onClick={() => void controller.clearArtwork().then((ok) => ok && onNewPicture?.())}>
                   Clear
                 </button>
               )}

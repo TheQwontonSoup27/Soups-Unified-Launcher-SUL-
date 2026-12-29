@@ -23,7 +23,10 @@ use sul_builds::roots::{DiskSpace, RootKind, SystemDiskSpace};
 use sul_core::Error;
 use sul_launcher::fsys::StdFs;
 use sul_launcher::hours::{Clock, HoursService, HoursView};
-use sul_launcher::registry::{GameScanner, NoHours, SteamHours, system_hours, system_scanner};
+use sul_launcher::pictures::{self, SteamPictures};
+use sul_launcher::registry::{
+    GameScanner, NoHours, SteamHours, system_hours, system_pictures, system_scanner,
+};
 use sul_launcher::service::{FolderView, GameView, LibraryService, MatrixView, ScanView};
 use sul_launcher::steam::SteamManager;
 use sul_launcher::warm::{WarmView, Warmer, Why, helps};
@@ -32,6 +35,7 @@ use sul_mod::builder::tools::{StoredRunRecords, ToolRunPlan};
 use sul_mod::mods::deploy::{DeployPlan, PurgePlan};
 use sul_trust::manifest::{Variant, VerifyReport};
 use tauri::State;
+use tauri::ipc::Response;
 
 /// A part of SUL, or why it could not be opened. It is opened once, by whoever needs it first; everyone else waits for that.
 type Opened<T> = Arc<LazyLock<Result<T, String>, Box<dyn FnOnce() -> Result<T, String> + Send>>>;
@@ -54,6 +58,8 @@ pub struct AppState {
     hours: Opened<HoursService>,
     /// Asks Steam's files on this PC.
     hours_of: HoursOf,
+    /// Steam's own pictures on this PC, or why there are none.
+    pictures: Opened<SteamPictures>,
 }
 
 impl AppState {
@@ -126,6 +132,9 @@ impl AppState {
                     .map_err(|e| format!("the saved hours could not be opened: {e}"))
             }))),
             hours_of: Arc::new(system_hours),
+            pictures: Arc::new(LazyLock::new(Box::new(|| {
+                system_pictures().ok_or_else(|| NoHours::NoSteam.to_string())
+            }))),
         };
         let opening = state.clone();
         std::thread::spawn(move || {
@@ -149,6 +158,15 @@ impl AppState {
         }
     }
 
+    /// As it was, but the pictures are looked for in `pictures` and not in the Steam of this PC.
+    #[cfg(test)]
+    pub(crate) fn with_pictures(self, pictures: SteamPictures) -> Self {
+        Self {
+            pictures: Arc::new(LazyLock::new(Box::new(|| Ok(pictures)))),
+            ..self
+        }
+    }
+
     fn library(&self) -> Result<&LibraryService, String> {
         (**self.library).as_ref().map_err(Clone::clone)
     }
@@ -158,13 +176,16 @@ impl AppState {
         (**self.manager).as_ref().map_err(Clone::clone)
     }
 
-    /// A game the last scan found. One it did not find is refused, because its folder may be gone or may now be something else.
-    fn present_game(&self, game_id: &str) -> Result<GameView, String> {
-        let game = self
-            .games()?
+    fn game(&self, game_id: &str) -> Result<GameView, String> {
+        self.games()?
             .into_iter()
             .find(|g| g.id == game_id)
-            .ok_or_else(|| format!("the library has no game {game_id:?}"))?;
+            .ok_or_else(|| format!("the library has no game {game_id:?}"))
+    }
+
+    /// A game the last scan found. One it did not find is refused, because its folder may be gone or may now be something else.
+    fn present_game(&self, game_id: &str) -> Result<GameView, String> {
+        let game = self.game(game_id)?;
         if !game.present {
             return Err(format!(
                 "the last scan did not find {}; scan again before using its folder",
@@ -242,6 +263,17 @@ impl AppState {
     fn launch(&self, app_id: u32) -> Result<(), String> {
         self.warmer.stop(Why::GameStarted);
         self.steam.launch_steam_game(app_id)
+    }
+
+    /// The picture the owner chose for a game, or else the one Steam has.
+    fn cover(&self, game_id: &str) -> Result<Option<Vec<u8>>, String> {
+        let game = self.game(game_id)?;
+        let chosen = || {
+            let file = self.manager().ok()?.artwork_of(game_id).ok()??;
+            pictures::read(&file)
+        };
+        let of_steam = || (**self.pictures).as_ref().ok()?.of(game.steam_app_id?);
+        Ok(chosen().or_else(of_steam))
     }
 
     fn hours(&self) -> Result<&HoursService, String> {
@@ -358,6 +390,18 @@ pub async fn warm_start(
 pub async fn warm_stop(state: State<'_, AppState>) -> Result<WarmView, String> {
     state.warmer.stop(Why::Asked);
     Ok(state.warmer.view())
+}
+
+// ---------------------------------------------------------------------------------------------
+// The pictures of the games
+// ---------------------------------------------------------------------------------------------
+
+/// The picture for a game's card: the one the owner chose, or else the one Steam keeps on this PC. The answer is the file as it
+/// is, and empty when there is none. The page says which game, never which file. Reads only.
+#[tauri::command]
+pub async fn game_cover(game_id: String, state: State<'_, AppState>) -> Result<Response, String> {
+    let app = state.inner().clone();
+    blocking(move || Ok(Response::new(app.cover(&game_id)?.unwrap_or_default()))).await
 }
 
 // ---------------------------------------------------------------------------------------------

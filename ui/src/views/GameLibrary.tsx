@@ -11,6 +11,7 @@ import { ManagedBuildsPanel } from "../components/ManagedBuildsPanel";
 import { PlayPanel } from "../components/PlayPanel";
 import { WarmList } from "../components/WarmList";
 import { CatalogueController, applyCategory, categoriesAmong, categoriesOf, filterSummary, findCategory, tauriCatalogueApi, type CatalogueApi } from "../lib/catalogue";
+import type { Covers } from "../lib/covers";
 import type { FoldersApi } from "../lib/folders";
 import { HoursController } from "../lib/hours";
 import { useKind } from "../lib/kinds";
@@ -34,7 +35,8 @@ function headline(game: string): Status {
  * folders-and-builds panel and `playApi` the backend of the Play panel; when a test hands the page a fake library
  * backend and no manager or play backend, that panel gets none rather than reaching for the real one. `catalogueApi` is the
  * backend of the categories and the game details, `warmApi` the one of the warm-up and `foldersApi` the one of the folders the
- * owner added, treated the same way. `hours` is the app's one controller of the hours; without it the cards say nothing about them.
+ * owner added, treated the same way. `hours` and `covers` are the app's one controller of the hours and its one store of the
+ * pictures; without them the cards say nothing about hours and have no picture.
  */
 export default function GameLibrary({
   api,
@@ -44,6 +46,7 @@ export default function GameLibrary({
   warmApi,
   foldersApi,
   hours,
+  covers,
   query = "",
 }: {
   api?: LibraryApi | null;
@@ -53,6 +56,7 @@ export default function GameLibrary({
   warmApi?: WarmApi | null;
   foldersApi?: FoldersApi | null;
   hours?: HoursController;
+  covers?: Covers;
   query?: string;
 }) {
   const controller = useMemo(() => new LibraryController(api === undefined ? tauriLibraryApi() : api), [api]);
@@ -160,13 +164,14 @@ export default function GameLibrary({
         actions={controller}
         warm={{ controller: warm, state: warmState }}
         hours={played}
+        covers={covers}
         catalogue={
           catalogue.hasBackend
             ? {
                 categoriesOf: (id) => categoriesOf(cat.view, id),
                 openId: cat.openId,
                 onToggleDetails: (game) => void catalogue.open(game.id),
-                panel: (game) => <GameDetailPanel key={game.id} controller={catalogue} state={cat} name={game.name} hours={played.get(game.id)} />,
+                panel: (game) => <GameDetailPanel key={game.id} controller={catalogue} state={cat} name={game.name} hours={played.get(game.id)} onNewPicture={() => covers?.again(game.id)} />,
               }
             : undefined
         }

@@ -353,15 +353,14 @@ describe("a game's categories, edited on the page", () => {
 });
 
 describe("a game's artwork reference", () => {
-  test("it says what is and is not done: only the place of the file is kept, nothing is copied, and no image is shown", async () => {
+  test("it says what is and is not done: only the place of the file is kept, nothing is copied, and the card shows it", async () => {
     const { host, unmount } = await page();
     await openDetails(host, ALPHA);
     const art = one(panel(host, ALPHA), "div[aria-label='Artwork of this game']");
     assert.match(art.textContent ?? "", /No image chosen\./);
-    assert.match(art.textContent ?? "", /SUL only remembers where the image is/);
-    assert.match(art.textContent ?? "", /it does not copy it/);
-    assert.match(art.textContent ?? "", /cannot be shown here yet/);
-    absent(panel(host, ALPHA).querySelector("img"), "no image element: the app has no permission to show a local file");
+    assert.match(art.textContent ?? "", /The card shows the image you choose here/);
+    assert.match(art.textContent ?? "", /SUL only remembers where it is and does not copy it/);
+    assert.match(art.textContent ?? "", /the picture that Steam keeps on this PC/);
     absent(art.querySelector("button[aria-label='Clear artwork']"), "nothing to clear yet");
     unmount();
   });
@@ -376,7 +375,6 @@ describe("a game's artwork reference", () => {
     assert.deepEqual(fake.edits(), [{ op: "setArtwork", args: [gogGame.id, "C:\\Pictures\\alpha.png"] }]);
     assert.equal(one(art(), "code").textContent, "C:\\Pictures\\alpha.png");
     assert.equal(one<HTMLInputElement>(art(), "input[type=text]").value, "");
-    absent(panel(host, ALPHA).querySelector("img"));
 
     await click(one(art(), "button[aria-label='Clear artwork']"));
     await waitFor(() => /Artwork reference cleared\./.test(statusOf(host, ALPHA)), "the notice");

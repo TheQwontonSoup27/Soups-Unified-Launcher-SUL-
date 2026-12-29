@@ -206,6 +206,7 @@ Calls made while building it (all inside the plan; say so if any should change):
 - **Artwork is a reference, not a copy, and it is not shown.** The service checks the path (a normal .png, .jpg, .jpeg or .webp file, not empty, not over 20 MB)
   and remembers it. It never copies, fetches or reads the file. Showing a local image in the app needs the asset protocol, which is a new Tauri permission;
   that is an owner decision (decision 0008's rule: no new plugin or permission without one), so the page says plainly that the image cannot be shown yet.
+  *Since 2026-12-29 (D-212) the card shows it: SUL reads the file and hands the picture to the page, so no permission was needed.*
 - **An edit is saved before it is shown, and it returns both views.** `catalogue_set_categories` and `catalogue_set_artwork` answer with the game's detail and the
   category view as they are after the change, so the page replaces both together. A change that cannot be saved leaves the file and the screen as they were.
   The page makes one change at a time.
@@ -221,6 +222,5 @@ Calls made while building it (all inside the plan; say so if any should change):
 - **Reading never starts or polls anything.** The detail view is gathered from the builds, the adapter registry and the launch state already held; it does not
   ask a program whether it ended.
 
-Still open from this slice: the artwork image cannot be shown until the owner decides on the asset-protocol permission; SUL checks the file's name ending, kind
-and size, not its contents; `Catalogue::search` is not connected to a page; a damaged `catalogue.json` stops the manager from opening and leaves the file
+Still open from this slice (the image itself is shown since D-212): `Catalogue::search` is not connected to a page; a damaged `catalogue.json` stops the manager from opening and leaves the file
 untouched (tested at the service level, not in the app); nothing was run in a real window or on a real disk.

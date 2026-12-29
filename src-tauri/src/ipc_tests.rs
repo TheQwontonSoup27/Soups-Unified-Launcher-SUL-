@@ -9,12 +9,13 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
+use sul_launcher::pictures::SteamPictures;
 use sul_launcher::registry::{
     GameScanner, GameSource, InstalledGame, NoHours, SteamApps, SteamHours,
 };
 use sul_launcher::service::LibraryService;
 use sul_launcher::steam::{ClientProbe, SteamManager, UrlOpener};
-use tauri::ipc::{CallbackFn, InvokeBody};
+use tauri::ipc::{CallbackFn, InvokeBody, InvokeResponseBody};
 use tauri::test::{
     INVOKE_KEY, MockRuntime, get_ipc_response, mock_builder, mock_context, noop_assets,
 };
@@ -165,7 +166,8 @@ fn shell_with(
         adapters,
         Box::new(launched.clone()),
     );
-    let (app, webview) = window(state.with_hours_of(steam_counted));
+    let pictures = SteamPictures::new(&dir.path().join("Steam"), None);
+    let (app, webview) = window(state.with_hours_of(steam_counted).with_pictures(pictures));
     Shell {
         webview,
         opened,
@@ -217,6 +219,14 @@ fn call(
     cmd: &str,
     args: Value,
 ) -> Result<Value, Value> {
+    ask(webview, cmd, args).map(|body| body.deserialize().unwrap())
+}
+
+fn ask(
+    webview: &tauri::WebviewWindow<MockRuntime>,
+    cmd: &str,
+    args: Value,
+) -> Result<InvokeResponseBody, Value> {
     let request = InvokeRequest {
         cmd: cmd.into(),
         callback: CallbackFn(0),
@@ -232,7 +242,7 @@ fn call(
         headers: Default::default(),
         invoke_key: INVOKE_KEY.to_string(),
     };
-    get_ipc_response(webview, request).map(|body| body.deserialize().unwrap())
+    get_ipc_response(webview, request)
 }
 
 fn keys(value: &Value) -> Vec<&str> {
@@ -276,6 +286,7 @@ fn every_command_the_page_knows_is_reachable() {
         ("warm_stop", json!({})),
         ("hours_view", json!({ "utcOffsetMinutes": 0 })),
         ("hours_forget", json!({})),
+        ("game_cover", json!({ "gameId": "x" })),
         ("folders_view", json!({})),
         (
             "folders_add",
@@ -961,6 +972,40 @@ fn the_page_gets_the_hours_and_can_delete_them() {
 
     // Nine hours further west it was still the evening before.
     assert_eq!(at(-540).unwrap()["games"][0]["last_day"], "2025-10-08");
+}
+
+/// Which picture Steam has is tested where that is written (`sul_launcher::pictures`).
+#[test]
+fn the_page_gets_the_picture_of_a_game_as_it_is() {
+    let dir = tempfile::tempdir().unwrap();
+    let kept = dir.path().join("Steam/appcache/librarycache/553850");
+    std::fs::create_dir_all(&kept).unwrap();
+    std::fs::write(kept.join("header.jpg"), b"\xFF\xD8\xFF by Steam").unwrap();
+    let own = dir.path().join("own.png");
+    std::fs::write(&own, b"\x89PNG\r\n\x1a\n by the owner").unwrap();
+
+    let shell = shell_in(dir, steam_and_gog());
+    let cover = |id: &str| match ask(&shell.webview, "game_cover", json!({ "gameId": id })) {
+        Ok(InvokeResponseBody::Raw(bytes)) => String::from_utf8_lossy(&bytes[..]).into_owned(),
+        other => panic!("{id}: {other:?}"),
+    };
+    let choose = |id: &str| {
+        let args = json!({ "gameId": id, "path": own });
+        shell.call("catalogue_set_artwork", args).unwrap();
+    };
+    assert!(cover("steam-553850").ends_with("by Steam"));
+    assert_eq!(cover("gog-1"), "", "there is none");
+    choose("steam-553850");
+    choose("gog-1");
+    assert!(cover("steam-553850").ends_with("by the owner"));
+    assert!(cover("gog-1").ends_with("by the owner"));
+    // The owner moved the file.
+    std::fs::rename(&own, own.with_file_name("moved.png")).unwrap();
+    assert!(cover("steam-553850").ends_with("by Steam"));
+    assert_eq!(cover("gog-1"), "");
+
+    let unknown = shell.call("game_cover", json!({ "gameId": "steam-480" }));
+    assert_eq!(unknown, Err(json!("the library has no game \"steam-480\"")));
 }
 
 #[test]

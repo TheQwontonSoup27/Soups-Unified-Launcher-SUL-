@@ -33,7 +33,7 @@ pub const CATALOGUE_SCHEMA: u32 = 1;
 pub const MAX_CATEGORIES_PER_GAME: usize = 20;
 pub const MAX_CATEGORY_LEN: usize = 40;
 /// The largest artwork file accepted: 20 MiB.
-pub const MAX_ARTWORK_BYTES: u64 = 20 * 1024 * 1024;
+pub const MAX_ARTWORK_BYTES: u64 = sul_launcher::pictures::MAX_BYTES;
 const ARTWORK_EXTENSIONS: [&str; 4] = ["png", "jpg", "jpeg", "webp"];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -20,7 +20,7 @@
 //! tag a program assigns by itself, or the search over names, ids and categories ([`sul_builds::catalogue::Catalogue::search`]),
 //! which exists in the library but is not connected to a page.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
@@ -124,6 +124,12 @@ impl ManagerService {
     pub fn game_detail(&self, game: &GameRef) -> Result<GameDetail> {
         let g = self.lock()?;
         Ok(detail_of(&g, game))
+    }
+
+    /// Where the image file is that the owner chose for a game.
+    pub fn artwork_of(&self, game_id: &str) -> Result<Option<PathBuf>> {
+        let g = self.lock()?;
+        Ok(g.catalogue.artwork_of(game_id).map(Path::to_path_buf))
     }
 
     /// Replace a game's categories. Names are trimmed, a repeat (ignoring ASCII case) is dropped, and a name that is

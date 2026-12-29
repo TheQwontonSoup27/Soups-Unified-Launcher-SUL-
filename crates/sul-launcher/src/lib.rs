@@ -31,6 +31,7 @@ pub mod fsys;
 pub mod hours;
 pub mod library;
 pub mod matrix;
+pub mod pictures;
 pub mod registry;
 pub mod service;
 pub mod steam;

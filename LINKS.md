@@ -48,3 +48,5 @@ A row is not proof that a thing works or is safe: read its current documentation
 | Description | Used for | Licence |
 |---|---|---|
 | `xPaw/SteamAppInfo` on GitHub | How Steam lays out its lists of games, for the names of games that are not installed | MIT |
+| Steamworks documentation, page "Library Assets" | Which pictures Steam has of a game, and their shapes | Valve's own page, read only |
+| `Nonary/Vibepollo` (pull request 555), `King4s/OptiScaler-GUI` (34) and `metalsharp/MetalSharp` (850) on GitHub | In which folder Steam keeps those pictures on a PC | MetalSharp: AGPL-3.0; of the other two not known. Only the folder's shape was read, nothing was copied |

@@ -2185,3 +2185,26 @@ The append-only rule applies to this file. Any future correction is a new D-NNNN
 - **Claude's calls** (the owner can overrule each): times are rounded down; SUL looks again when its window comes to the front and the numbers are older than half an hour; "delete" empties SUL's file instead of removing it, because only the quarantine may delete files.
 - **Open**: names of games that are not installed, covers, achievements, the yearly recap, games that are not from Steam, the overlay panel, J.A.R.V.I.S.'s answers.
 - **Rationale**: what Steam already counted is on the PC and costs nothing to read. What it does not keep, the months, is lost for every day that SUL does not write down, so this part comes first.
+
+### D-211 — The hours name every game Steam knows, and keep programs apart from games (2026-12-29)
+
+- **Status**: the second part of step 2. Built, tested, looked at in the window, and read once from the owner's real Steam files: nearly every game got its name, and no warning came up. Experimental.
+- **Decision**: (1) Steam keeps the name and the kind of every game on the PC, since the end of 2026 in 256 files (`appcache/appinfo`). SUL looks each played game up there once and writes the answer down beside the hours. (2) The time of a program or a tool from Steam, such as one for the wallpaper, is not in the totals and the months. The page names it in a line of its own. (3) A game that Steam marks for adults only is left out like one that the owner marked 18+ (D-207, D-210).
+- **Claude's calls** (the owner can overrule each): the name in SUL's library counts before Steam's; a file that is laid out in another way gives no names, never wrong ones.
+- **Open**: Valve does not describe these files, so a new version of Steam can end the names until SUL learns the new layout. The hours themselves do not depend on them.
+- **Rationale**: a page of hours with numbers in place of names tells nobody anything, and a wallpaper that ran all day is not play time.
+
+### D-212 — Pictures on the games' cards, from Steam's own folder on the PC, and the fast channel between SUL's two halves (2026-12-29)
+
+- **Status**: the third part of step 2. Built, tested and looked at in the window with a made-up Steam folder. Experimental until it has shown the owner's real pictures.
+- **Decision**: (1) A card shows the picture that the owner chose for the game in SUL; else the one chosen for it in Steam; else the upright one that Steam keeps, or the wide one. Without any it shows the first letter of the name. (2) SUL copies none and downloads none. It reads a picture when its card comes near the window, once, four at a time, and hands on only a whole JPEG, PNG or WebP file of 20 MB at most, told by its first bytes. (3) The page asks for the picture of a game and never names a file. So the image that the owner could already choose (note 0008) is now shown, without the asset protocol, a new permission which that note left to the owner.
+- **Found**: SUL's own safety rule for the page (`connect-src`) never allowed Tauri's channel to the Rust side. Tauri then quietly sent every question and answer as text; a picture arrived as a list of numbers. The rule now names that channel and nothing else, so the page still cannot reach the internet. In the cloud window a picture now takes a third of the time (1.7 ms, was 4.7 ms); the small answers take as long as before.
+- **Claude's calls** (the owner can overrule each): the picture stands left on the card, small, so that the buttons and the hours keep their place; a wide picture is cut to its middle.
+- **Open**: covers on the page with the hours; the speed of the channel on Windows; an installed game that Steam marks for adults only is still in the library like any other, now with its picture.
+- **Rationale**: people know their games by the picture before they read the name, and Steam already has the pictures on the PC.
+
+### D-213 — The white picture at the start is not gone with Tauri 2.12 (corrects D-209) (2026-12-29)
+
+- **Status**: ten starts were filmed on the owner's PC with the new version. White still shows for a moment before SUL's own colour, at every start.
+- **Decision**: the title of D-209 promises too much: the window does not have its colour from the first moment there. The new Tauri version stays, for its other repairs. The cause is looked for on that PC, the only machine that shows it.
+- **Found**: `.github/scripts/first-frames.ps1` looks at the screen, so another window in front of SUL makes it report "no white". It must say "could not be told" for such a start. GitHub's "no white in ten starts" may have the same reason and proves nothing until then.

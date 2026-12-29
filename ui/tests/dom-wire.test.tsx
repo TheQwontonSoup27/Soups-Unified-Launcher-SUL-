@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { TitleBar } from "../src/components/TitleBar";
 import { setPresence } from "../src/discord";
 import { getAppInfo, getInvoker } from "../src/lib/backend";
+import { tauriCoversApi } from "../src/lib/covers";
 import { tauriFoldersApi } from "../src/lib/folders";
 import { tauriHoursApi } from "../src/lib/hours";
 import { tauriLibraryApi } from "../src/lib/library";
@@ -82,6 +83,7 @@ describe("commands the UI sends", () => {
     const hours = tauriHoursApi()!;
     await hours.view(-300);
     await hours.forget();
+    await tauriCoversApi()!.cover("g");
     await getAppInfo();
     await setPresence(true, getInvoker(), "corner");
     const { host, unmount } = await mount(<TitleBar />);
@@ -96,7 +98,7 @@ describe("commands the UI sends", () => {
   test("every app command the UI sends is registered in src-tauri", async () => {
     const registered = new Set(registeredCommands());
     const sent = (await everythingTheUiSends()).map((c) => c.cmd).filter((c) => !c.startsWith("plugin:"));
-    assert.deepEqual([...new Set(sent)].sort(), ["app_info", "discord_set_enabled", "folders_add", "folders_remove", "folders_view", "get_game_matrix", "hours_forget", "hours_view", "launch_game_command", "list_games", "scan_games_command", "update_feature_tick", "warm_games", "warm_start", "warm_stop", "warm_view"]);
+    assert.deepEqual([...new Set(sent)].sort(), ["app_info", "discord_set_enabled", "folders_add", "folders_remove", "folders_view", "game_cover", "get_game_matrix", "hours_forget", "hours_view", "launch_game_command", "list_games", "scan_games_command", "update_feature_tick", "warm_games", "warm_start", "warm_stop", "warm_view"]);
     for (const cmd of new Set(sent)) assert.ok(registered.has(cmd), `${cmd} is sent by the UI but not registered`);
   });
 
@@ -146,13 +148,23 @@ describe("the shell's configuration the UI depends on", () => {
     for (const p of perms) assert.match(p, /^core:(default|window:allow-(minimize|toggle-maximize|close|start-dragging))$/, p);
   });
 
+  const csp = () => conf().app.security.csp;
+  const directive = (name: string) => new RegExp(`(?:^|;)\\s*${name}\\s+([^;]*)`).exec(csp())?.[1]?.split(/\s+/) ?? [];
+  /** How the page reaches SUL's own Rust side: Tauri's own channel, by its name on Windows and by its name elsewhere. */
+  const CHANNEL = ["ipc:", "http://ipc.localhost"];
+
   test("the content security policy allows the app's own files and blob: pictures/videos, and nothing remote or eval", () => {
-    const csp = conf().app.security.csp;
-    const directive = (name: string) => new RegExp(`(?:^|;)\\s*${name}\\s+([^;]*)`).exec(csp)?.[1]?.split(/\s+/) ?? [];
     assert.deepEqual(directive("default-src"), ["'self'"]);
     for (const name of ["img-src", "media-src"]) assert.ok(directive(name).includes("blob:"), `${name} needs blob: for the custom background`);
-    assert.ok(!/https?:|\*|unsafe-eval/.test(csp), `CSP is too open: ${csp}`);
+    const others = csp().split(";").filter((part) => !part.trim().startsWith("connect-src")).join(";");
+    assert.ok(!/https?:|\*|unsafe-eval/.test(others), `CSP is too open: ${others}`);
     assert.ok(!directive("script-src").includes("'unsafe-inline'"));
+  });
+
+  // Without this, WebView2 refuses the channel, and Tauri quietly sends every question and every answer as text instead:
+  // a picture then arrives as a list of numbers, and SUL shows none.
+  test("the page may use the channel to SUL's own Rust side, and connect to nothing else", () => {
+    assert.deepEqual(directive("connect-src"), CHANNEL);
   });
 
   test("the app identifier is the one the owner chose to keep", () => {

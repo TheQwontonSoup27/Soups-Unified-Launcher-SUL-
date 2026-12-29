@@ -6,13 +6,14 @@
 
 use std::fmt;
 use std::io::ErrorKind;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use super::steam_apps::SteamApps;
 use super::steam_library::start_folders;
 use super::vdf::{self, Value};
 use super::{Hive, KeyPath, RegistryAccess, View};
 use crate::fsys::{FileSystem, StdFs};
+use crate::pictures::SteamPictures;
 use sul_stats::LocalGame;
 
 /// Steam's first day, the twelfth of September 2003, in Unix seconds.
@@ -60,19 +61,23 @@ impl fmt::Display for NoHours {
 
 /// The hours on this PC.
 pub fn system_hours() -> Result<SteamHours, NoHours> {
-    #[cfg(windows)]
-    let settings = super::WindowsRegistry;
-    #[cfg(not(windows))]
-    let settings = NoSettings;
-    steam_hours(&settings, &StdFs)
+    steam_hours(&Settings, &StdFs)
 }
+
+/// The pictures on this PC. None without Steam.
+pub fn system_pictures() -> Option<SteamPictures> {
+    steam_pictures(&Settings, &StdFs)
+}
+
+#[cfg(windows)]
+use super::WindowsRegistry as Settings;
 
 /// SUL is made for Windows. Elsewhere only its developers run it, and there a made-up Steam folder can be tried.
 #[cfg(not(windows))]
-struct NoSettings;
+struct Settings;
 
 #[cfg(not(windows))]
-impl RegistryAccess for NoSettings {
+impl RegistryAccess for Settings {
     fn subkeys(&self, _: &KeyPath) -> sul_core::Result<Vec<super::RawKey>> {
         Ok(Vec::new())
     }
@@ -88,15 +93,9 @@ where
     R: RegistryAccess + ?Sized,
     F: FileSystem + ?Sized,
 {
-    let folders = start_folders(registry, fs).map_err(|e| NoHours::Unreadable(e.to_string()))?;
-    let steam = folders.iter().find(|dir| fs.is_dir(dir));
-    let steam = steam.ok_or(NoHours::NoSteam)?;
-    let accounts = accounts(fs, steam);
-    let account = match last_signed_in(&accounts).or_else(|| active_user(registry)) {
-        Some(account) => account,
-        None => the_only_one(fs, &steam.join("userdata"))?,
-    };
-
+    let steam = steam_folder(registry, fs)?;
+    let accounts = accounts(fs, &steam);
+    let account = signed_in(registry, fs, &steam, &accounts)?;
     let config = steam
         .join("userdata")
         .join(account.to_string())
@@ -115,8 +114,42 @@ where
         account,
         name: name.and_then(|a| a.name),
         games,
-        apps: SteamApps::new(steam),
+        apps: SteamApps::new(&steam),
     })
+}
+
+/// Steam's pictures, with those that the account that is signed in chose itself.
+fn steam_pictures<R, F>(registry: &R, fs: &F) -> Option<SteamPictures>
+where
+    R: RegistryAccess + ?Sized,
+    F: FileSystem + ?Sized,
+{
+    let steam = steam_folder(registry, fs).ok()?;
+    let account = signed_in(registry, fs, &steam, &accounts(fs, &steam)).ok();
+    Some(SteamPictures::new(&steam, account))
+}
+
+/// The folder Steam is installed in.
+fn steam_folder<R, F>(registry: &R, fs: &F) -> Result<PathBuf, NoHours>
+where
+    R: RegistryAccess + ?Sized,
+    F: FileSystem + ?Sized,
+{
+    let folders = start_folders(registry, fs).map_err(|e| NoHours::Unreadable(e.to_string()))?;
+    let there = folders.into_iter().find(|dir| fs.is_dir(dir));
+    there.ok_or(NoHours::NoSteam)
+}
+
+/// The account that is signed in: what Steam's own list says, then Windows' settings, then the only one there is.
+fn signed_in<R, F>(registry: &R, fs: &F, steam: &Path, accounts: &[Account]) -> Result<u32, NoHours>
+where
+    R: RegistryAccess + ?Sized,
+    F: FileSystem + ?Sized,
+{
+    match last_signed_in(accounts).or_else(|| active_user(registry)) {
+        Some(account) => Ok(account),
+        None => the_only_one(fs, &steam.join("userdata")),
+    }
 }
 
 struct Account {
@@ -212,8 +245,6 @@ fn game((name, app): &(String, Value)) -> Option<LocalGame> {
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
-
     use super::*;
     use crate::fsys::fake::FakeFs;
     use crate::registry::access::{MemoryRegistry, s};
@@ -418,6 +449,17 @@ mod tests {
         assert_eq!(account_in(&fs, None), Ok((FIRST, None)));
         // A list that makes no sense changes nothing.
         assert_eq!(account_in(&fs.file(list(), "{{{"), None), Ok((FIRST, None)));
+    }
+
+    #[test]
+    fn the_pictures_are_those_of_the_same_account() {
+        let of = |account| Some(SteamPictures::new(&steam(), account));
+        let pictures = |fs: &FakeFs, active| steam_pictures(&registry(active), fs);
+        let fs = two(&[(FIRST, "One", ""), (SECOND, "Two", "")]);
+        assert_eq!(pictures(&fs, Some(SECOND)), of(Some(SECOND)));
+        // Steam's own pictures do not need an account.
+        assert_eq!(pictures(&fs, None), of(None));
+        assert_eq!(pictures(&FakeFs::new(), Some(SECOND)), None, "no Steam");
     }
 
     #[test]
