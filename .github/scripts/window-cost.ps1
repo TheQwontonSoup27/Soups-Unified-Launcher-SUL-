@@ -20,10 +20,11 @@ function Get-Tree {
     $tree
 }
 
-# Graphics memory these programs hold. A machine without a graphics card has no such counter.
+# Graphics memory these programs hold. A machine without a graphics card has no such counter. `Local Usage` and not the better
+# known `Dedicated Usage`: that one counts a window's picture again for every program that shows it.
 function Get-GraphicsMemory([int[]]$Tree) {
     try {
-        $samples = (Get-Counter '\GPU Process Memory(*)\Dedicated Usage' -ErrorAction Stop).CounterSamples
+        $samples = (Get-Counter '\GPU Process Memory(*)\Local Usage' -ErrorAction Stop).CounterSamples
         $sum = 0
         foreach ($s in $samples) { if ($s.InstanceName -match '^pid_(\d+)_' -and [int]$Matches[1] -in $Tree) { $sum += $s.CookedValue } }
         '{0:N0} MB' -f ($sum / 1MB)
