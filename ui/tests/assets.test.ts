@@ -4,6 +4,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, isAbsolute, join, normalize, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import build from "../vite.config";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const read = (rel: string) => readFileSync(join(ROOT, rel));
@@ -66,7 +67,7 @@ test("nothing in the icon set or its list is for another operating system", () =
 });
 
 interface Wallpaper { id: string; name: string; file: string; thumb: string; lowRes: boolean }
-const wallpapers = (): Wallpaper[] => JSON.parse(read("ui/public/wallpapers/manifest.json").toString("utf8")) as Wallpaper[];
+const wallpapers = (): Wallpaper[] => JSON.parse(read("ui/src/wallpapers.json").toString("utf8")) as Wallpaper[];
 
 test("the wallpaper list is well formed: unique ids, every field present, files only inside the wallpapers folder", () => {
   const list = wallpapers();
@@ -82,4 +83,8 @@ test("the wallpaper list is well formed: unique ids, every field present, files 
     }
     assert.notEqual(w.file, w.thumb);
   }
+});
+
+test("the build tells the page which files are in the wallpapers folder", () => {
+  assert.ok((JSON.parse(String(build.define?.PICTURES)) as string[]).includes("wallpapers/README.md"));
 });

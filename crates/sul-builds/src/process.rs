@@ -276,6 +276,26 @@ fn drain(mut pipe: impl Read + Send + 'static, buffer: Arc<Mutex<Buffer>>, cap: 
     });
 }
 
+/// For a file that is no program, Windows first shows a message of its own. This start, and every other one, would wait until somebody
+/// clicks on it. Here it does not: the error comes back at once. That goes for this thread alone, not for what it starts.
+#[cfg(windows)]
+fn spawn(cmd: &mut Command) -> std::io::Result<std::process::Child> {
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn SetThreadErrorMode(how: u32, before: *mut u32) -> i32;
+    }
+    const SEM_FAILCRITICALERRORS: u32 = 1;
+
+    // SAFETY: a null pointer says that the value before this one is not wanted.
+    unsafe { SetThreadErrorMode(SEM_FAILCRITICALERRORS, std::ptr::null_mut()) };
+    cmd.spawn()
+}
+
+#[cfg(not(windows))]
+fn spawn(cmd: &mut Command) -> std::io::Result<std::process::Child> {
+    cmd.spawn()
+}
+
 impl ProcessLauncher for StdLauncher {
     fn start(&self, spec: &ProcessSpec) -> Result<Box<dyn Child>> {
         let mut cmd = Command::new(&spec.exe);
@@ -290,7 +310,7 @@ impl ProcessLauncher for StdLauncher {
         } else {
             cmd.stdout(Stdio::null()).stderr(Stdio::null());
         }
-        let mut child = cmd.spawn().map_err(io(&spec.exe))?;
+        let mut child = spawn(&mut cmd).map_err(io(&spec.exe))?;
         let buffer = spec.capture_bytes.map(|cap| {
             let buf = Arc::new(Mutex::new(Buffer::default()));
             if let Some(out) = child.stdout.take() {
@@ -618,5 +638,34 @@ mod tests {
         std::fs::write(base.join("game.exe"), "not a program").unwrap();
         let spec = resolve_plan(&base, &plan("game.exe"), None).unwrap();
         assert!(StdLauncher.start(&spec).is_err());
+    }
+
+    /// The test above once more, in a program that was opened as a double-click opens SUL. Windows then has a message of its own for a
+    /// program that is none, and whoever started it waits until somebody clicks on it.
+    #[cfg(windows)]
+    #[test]
+    fn a_program_that_cannot_start_does_not_wait_for_a_click() {
+        use std::os::windows::process::CommandExt;
+        const CREATE_DEFAULT_ERROR_MODE: u32 = 0x0400_0000;
+        let mut again = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "process::tests::a_program_that_cannot_start_is_an_error_not_a_panic",
+            ])
+            .creation_flags(CREATE_DEFAULT_ERROR_MODE)
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        for _ in 0..200 {
+            if again.try_wait().unwrap().is_some() {
+                let mut said = String::new();
+                again.stdout.unwrap().read_to_string(&mut said).unwrap();
+                assert!(said.contains("1 passed"), "{said}");
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        again.kill().unwrap();
+        panic!("it still waits after ten seconds");
     }
 }

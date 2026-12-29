@@ -180,35 +180,6 @@ export function resetBrowser(): void {
   localStorage.clear();
 }
 
-/** Answer every `fetch` with `body` as JSON (or with a failure when `ok` is false). Returns the undo. */
-export function stubFetch(body: unknown, ok = true): () => void {
-  const original = globalThis.fetch;
-  globalThis.fetch = (async () => ({ ok, json: async () => body })) as unknown as typeof fetch;
-  return () => {
-    globalThis.fetch = original;
-  };
-}
-
-/**
- * `new Image()` for tests: happy-dom never loads pictures, so this one answers `onload` when
- * `loads(url)` is true and `onerror` otherwise, as soon as `src` is set (in a microtask, so a
- * `settle()` is enough). Returns the undo.
- */
-export function stubImages(loads: (url: string) => boolean): () => void {
-  const original = globalThis.Image;
-  class FakeImage {
-    onload: (() => void) | null = null;
-    onerror: (() => void) | null = null;
-    set src(url: string) {
-      queueMicrotask(() => (loads(url) ? this.onload : this.onerror)?.());
-    }
-  }
-  globalThis.Image = FakeImage as unknown as typeof Image;
-  return () => {
-    globalThis.Image = original;
-  };
-}
-
 /** `URL.createObjectURL` for tests: a predictable `blob:` address per call. Returns the undo. */
 export function stubObjectUrls(): { revoked: string[]; restore(): void } {
   const revoked: string[] = [];

@@ -52,9 +52,9 @@ describe("SUL's own window code", () => {
     assert.ok(sources.length >= 25, `found ${sources.length} files`);
   });
 
-  test("the only request is for a file the app ships (the wallpaper list)", () => {
+  test("it asks for nothing: what the app ships is built in (the window's content policy refuses every request)", () => {
     const calls = sources.flatMap((p) => [...read(p).matchAll(/\bfetch\s*\(\s*([^)]*)\)/g)].map((m) => `${rel(p)}: ${m[1]!.trim()}`));
-    assert.deepEqual(calls, ['ui/src/background.ts: "wallpapers/manifest.json"']);
+    assert.deepEqual(calls, []);
   });
 
   test("no other way to reach a network is used, and no address is written into the code", () => {

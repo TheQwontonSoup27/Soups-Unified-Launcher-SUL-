@@ -170,6 +170,9 @@ jobs:
       - name: check tools/run-sul.ps1
         shell: powershell
         run: .\.github\scripts\test-run-sul.ps1
+      # The owner tests with it: a made-up SUL says things, and they have to be in the log.
+      - name: check tools/try-sul.py
+        run: python .github/scripts/test-try-sul.py
       # clippy only type-checks the app binary, so nothing above links it. build.rs hands the Common
       # Controls v6 manifest to the linker instead of to tauri-build; link the real binary and check
       # that the manifest is in it. (The test executable proves it for itself: it only starts with it.)

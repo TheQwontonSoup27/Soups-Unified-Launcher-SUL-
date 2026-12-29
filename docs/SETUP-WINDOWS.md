@@ -24,6 +24,8 @@ Windows 10/11 already ships WebView2, which Tauri uses, so no extra webview inst
    powershell -ExecutionPolicy Bypass -File .\tools\run-sul.ps1
    ```
    While changing the interface, `npm run dev` opens it with live updates instead.
+   To try SUL and keep a log of what goes wrong, open it with Python instead: `python .\tools\try-sul.py`. What you type there while
+   SUL is open goes into the log too. The logs lie in the folder `logs` and stay on the PC.
    Optional, for Discord presence: set `SUL_DISCORD_CLIENT_ID` first (see `docs/discord.md`).
 
 ## Status of these steps

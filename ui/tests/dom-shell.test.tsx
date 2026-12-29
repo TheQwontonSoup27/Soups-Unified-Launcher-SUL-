@@ -1,4 +1,4 @@
-import { absent, click, installTauri, keyOn, mount, one, resetBrowser, settle, stubFetch, type, withText, act } from "./dom";
+import { absent, click, installTauri, keyOn, mount, one, resetBrowser, settle, type, withText, act } from "./dom";
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { App } from "../src/App";
@@ -9,17 +9,13 @@ import { SIDEBAR_MODULES } from "../src/modules/registry";
 import { gogGame, steamGame } from "./fixtures";
 
 let tauri: ReturnType<typeof installTauri> | null = null;
-let undo: Array<() => void> = [];
 beforeEach(() => {
   resetBrowser();
-  undo.push(stubFetch([]));
   window.history.replaceState(null, "", "/");
 });
 afterEach(() => {
   tauri?.remove();
   tauri = null;
-  for (const f of undo.reverse()) f();
-  undo = [];
 });
 
 const wait = (ms: number) => act(async () => void (await new Promise((r) => setTimeout(r, ms))));

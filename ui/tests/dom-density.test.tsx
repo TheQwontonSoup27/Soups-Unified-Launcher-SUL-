@@ -1,9 +1,9 @@
 // Display density, clicked through: the Settings card, a module's own strip on the Performance Overview, the
 // inline "Details" panel, and the fact that the two doors edit one setting. Nothing here is measured yet, so a
 // test also checks that no figure appears anywhere.
-import { absent, click, mount, one, resetBrowser, settle, stubFetch, waitFor, withText } from "./dom";
+import { absent, click, mount, one, resetBrowser, settle, waitFor, withText } from "./dom";
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, describe, test } from "node:test";
+import { beforeEach, describe, test } from "node:test";
 import { App } from "../src/App";
 import { DensityCard } from "../src/components/DensityCard";
 import { DensityProvider } from "../src/densityContext";
@@ -12,15 +12,7 @@ import DiagnosticsView from "../src/views/DiagnosticsView";
 const ENGINE = "clipping-engine";
 const KEY = "sul.density";
 
-let undo: Array<() => void> = [];
-beforeEach(() => {
-  resetBrowser();
-  undo.push(stubFetch([]));
-});
-afterEach(() => {
-  for (const f of undo.reverse()) f();
-  undo = [];
-});
+beforeEach(() => resetBrowser());
 
 const saved = () => JSON.parse(localStorage.getItem(KEY) ?? "null");
 

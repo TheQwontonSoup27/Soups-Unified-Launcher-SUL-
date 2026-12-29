@@ -83,6 +83,14 @@ fn discord_set_enabled(
     small_image: Option<String>,
     state: tauri::State<'_, DiscordState>,
 ) -> Result<String, String> {
+    commands::answer(show_on_discord(enabled, small_image, &state))
+}
+
+fn show_on_discord(
+    enabled: bool,
+    small_image: Option<String>,
+    state: &DiscordState,
+) -> Result<String, String> {
     let mut guard = state
         .0
         .lock()

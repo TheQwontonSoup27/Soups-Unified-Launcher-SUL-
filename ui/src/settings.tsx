@@ -1,7 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
-  DEFAULT_BG, MAX_CUSTOM_BYTES, clearCustomBg, installedWallpapers, isAcceptedType, loadBg, loadCustomBg, loadManifest, saveBg,
-  saveCustomBg,
+  DEFAULT_BG, MAX_CUSTOM_BYTES, WALLPAPERS, clearCustomBg, isAcceptedType, loadBg, loadCustomBg, saveBg, saveCustomBg,
   type BgSettings, type Wallpaper,
 } from "./background";
 import {
@@ -35,11 +34,10 @@ const DEFAULT: SettingsApi = {
 const Ctx = createContext<SettingsApi>(DEFAULT);
 export const useSettings = () => useContext(Ctx);
 
-export function SettingsProvider({ children }: { children: ReactNode }) {
+export function SettingsProvider({ children, wallpapers = WALLPAPERS }: { children: ReactNode; wallpapers?: Wallpaper[] }) {
   const [themeId, setThemeIdState] = useState(loadThemeId);
   const [overrides, setOverrides] = useState(loadOverrides);
   const [bg, setBgState] = useState(loadBg);
-  const [wallpapers, setWallpapers] = useState<Wallpaper[]>([]);
   const [custom, setCustom] = useState<CustomMedia | null>(null);
   const urlRef = useRef<string | null>(null);
 
@@ -47,7 +45,6 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   useEffect(() => { applyTheme(theme); }, [theme]);
 
   useEffect(() => {
-    void loadManifest().then((list) => installedWallpapers(list)).then(setWallpapers);
     void loadCustomBg().then((c) => { if (c) show(c.blob, c.type, c.name); });
     return () => { if (urlRef.current) URL.revokeObjectURL(urlRef.current); };
     // eslint-disable-next-line react-hooks/exhaustive-deps

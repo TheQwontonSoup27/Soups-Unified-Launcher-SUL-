@@ -35,6 +35,21 @@ use sul_stats::LocalGame;
 use crate::commands::{AppState, Drives};
 use crate::{DiscordState, handlers};
 
+/// What SUL writes into its log while the tests run.
+static LOG: Mutex<Vec<u8>> = Mutex::new(Vec::new());
+
+struct Log;
+
+impl std::io::Write for Log {
+    fn write(&mut self, line: &[u8]) -> std::io::Result<usize> {
+        LOG.lock().unwrap().write(line)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
 /// A disk with 500 GB free, because the real free-space reader needs Windows.
 struct Plenty;
 
@@ -347,7 +362,10 @@ fn steam_and_gog() -> Vec<InstalledGame> {
 }
 
 #[test]
-fn every_command_the_page_knows_is_reachable() {
+fn every_command_the_page_knows_is_reachable_and_its_refusals_are_in_the_log() {
+    let log = tracing_subscriber::fmt().with_ansi(false);
+    log.with_writer(|| Log).init();
+    let mut refusals = 0;
     let shell = shell(vec![]);
     for (cmd, args) in [
         ("app_info", json!({})),
@@ -490,12 +508,22 @@ fn every_command_the_page_knows_is_reachable() {
         ),
     ] {
         // Whatever the answer is, it must not be Tauri's "not registered" refusal.
-        let answer = format!("{:?}", shell.call(cmd, args));
+        let Err(refusal) = shell.call(cmd, args) else {
+            continue;
+        };
+        let refusal = refusal.as_str().unwrap();
         assert!(
-            !answer.contains(&format!("Command {cmd} not found")),
-            "{cmd}: {answer}"
+            !refusal.contains(&format!("Command {cmd} not found")),
+            "{cmd}: {refusal}"
+        );
+        refusals += 1;
+        let log = String::from_utf8_lossy(&LOG.lock().unwrap()).into_owned();
+        assert!(
+            log.contains(&format!("the page was told: {refusal}")),
+            "{cmd}: {refusal}"
         );
     }
+    assert!(refusals > 20, "{refusals}");
 }
 
 #[test]

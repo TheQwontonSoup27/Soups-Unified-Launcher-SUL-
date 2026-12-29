@@ -1,4 +1,4 @@
-import { absent, click, key, mount, one, resetBrowser, settle, stubFetch, stubImages, stubObjectUrls, type, waitFor, withText, act } from "./dom";
+import { absent, click, key, mount, one, resetBrowser, settle, stubObjectUrls, type, waitFor, withText, act } from "./dom";
 import assert from "node:assert/strict";
 import { File as NodeFile } from "node:buffer";
 import { afterEach, beforeEach, describe, test } from "node:test";
@@ -14,20 +14,11 @@ const WALLPAPERS = [
   { id: "w02", name: "Small one", file: "wallpapers/w02.jpg", thumb: "wallpapers/thumbs/w02.jpg", lowRes: true },
 ];
 
-let undo: Array<() => void> = [];
-beforeEach(() => {
-  resetBrowser();
-  undo.push(stubFetch(WALLPAPERS));
-  undo.push(stubImages(() => true)); // every thumbnail is there unless a test says otherwise
-});
-afterEach(() => {
-  for (const f of undo.reverse()) f();
-  undo = [];
-});
+beforeEach(() => resetBrowser());
 
-async function settings() {
+async function settings(wallpapers = WALLPAPERS) {
   const m = await mount(
-    <SettingsProvider>
+    <SettingsProvider wallpapers={wallpapers}>
       <PresenceProvider>
         <SettingsView />
       </PresenceProvider>
@@ -167,25 +158,7 @@ describe("Appearance: background", () => {
   });
 
   test("with no gallery images it says where to put them", async () => {
-    undo.push(stubFetch([]));
-    const { host, unmount } = await settings();
-    assert.equal(host.querySelectorAll(".wall").length, 0);
-    assert.match(host.textContent ?? "", /No gallery images are installed/);
-    unmount();
-  });
-
-  test("a wallpaper whose picture is missing is left out, not shown as a broken tile", async () => {
-    undo.push(stubImages((url) => url.includes("w01"))); // a fresh clone: the list is there, the pictures are not
-    const { host, unmount } = await settings();
-    const tiles = [...host.querySelectorAll(".wall")];
-    assert.equal(tiles.length, 1);
-    assert.match(tiles[0]!.textContent ?? "", /Dusk shoreline/);
-    unmount();
-  });
-
-  test("when none of the listed pictures are there, the gallery says it is empty instead of showing broken tiles", async () => {
-    undo.push(stubImages(() => false));
-    const { host, unmount } = await settings();
+    const { host, unmount } = await settings([]);
     assert.equal(host.querySelectorAll(".wall").length, 0);
     assert.equal(host.querySelectorAll(".wall-grid").length, 0);
     assert.match(host.textContent ?? "", /No gallery images are installed/);

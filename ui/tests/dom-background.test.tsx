@@ -1,10 +1,9 @@
-import { absent, mount, resetBrowser, settle, stubFetch, stubImages, stubObjectUrls, waitFor } from "./dom";
+import { absent, mount, resetBrowser, settle, stubObjectUrls, waitFor } from "./dom";
 import assert from "node:assert/strict";
 import { File as NodeFile } from "node:buffer";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import {
-  ACCEPTED, DEFAULT_BG, clearCustomBg, imageLoads, installedWallpapers, isAcceptedType, isVideoType, loadBg, loadCustomBg, loadManifest,
-  saveBg, saveCustomBg,
+  ACCEPTED, DEFAULT_BG, clearCustomBg, isAcceptedType, isVideoType, loadBg, loadCustomBg, saveBg, saveCustomBg, withPictures,
 } from "../src/background";
 import { BackgroundLayer } from "../src/components/BackgroundLayer";
 import { SettingsProvider } from "../src/settings";
@@ -120,74 +119,20 @@ describe("the stored custom file (IndexedDB)", () => {
   });
 });
 
-describe("the gallery manifest", () => {
-  const list = [{ id: "w01", name: "One", file: "wallpapers/w01.jpg", thumb: "wallpapers/thumbs/w01.jpg", lowRes: false }];
-
-  test("a good manifest is returned as is", async () => {
-    undo.push(stubFetch(list));
-    assert.deepEqual(await loadManifest(), list);
-  });
-
-  test("a missing manifest, or one that is not a list, gives an empty gallery", async () => {
-    undo.push(stubFetch(list, false));
-    assert.deepEqual(await loadManifest(), []);
-    undo.push(stubFetch({ wallpapers: list }));
-    assert.deepEqual(await loadManifest(), []);
-  });
-
-  test("a network failure or unreadable JSON gives an empty gallery", async () => {
-    const original = globalThis.fetch;
-    undo.push(() => {
-      globalThis.fetch = original;
-    });
-    globalThis.fetch = (async () => {
-      throw new Error("offline");
-    }) as typeof fetch;
-    assert.deepEqual(await loadManifest(), []);
-    globalThis.fetch = (async () => ({
-      ok: true,
-      json: async () => {
-        throw new SyntaxError("bad json");
-      },
-    })) as unknown as typeof fetch;
-    assert.deepEqual(await loadManifest(), []);
-  });
-});
-
-describe("which gallery pictures are really there", () => {
+test("the gallery has only the pictures that are built in, in the order of the list", () => {
   const w = (id: string) => ({ id, name: id, file: `wallpapers/${id}.jpg`, thumb: `wallpapers/thumbs/${id}.jpg`, lowRes: false });
-
-  test("a picture the browser can load is there, one it cannot is not", async () => {
-    undo.push(stubImages((url) => url === "wallpapers/thumbs/ok.jpg"));
-    assert.equal(await imageLoads("wallpapers/thumbs/ok.jpg"), true);
-    assert.equal(await imageLoads("wallpapers/thumbs/nope.jpg"), false);
-  });
-
-  test("only wallpapers whose thumbnail loads are kept, in their original order", async () => {
-    const asked: string[] = [];
-    const kept = await installedWallpapers([w("a"), w("b"), w("c"), w("d")], async (url) => {
-      asked.push(url);
-      return url.endsWith("/a.jpg") || url.endsWith("/c.jpg");
-    });
-    assert.deepEqual(kept.map((x) => x.id), ["a", "c"]);
-    assert.deepEqual(asked, ["wallpapers/thumbs/a.jpg", "wallpapers/thumbs/b.jpg", "wallpapers/thumbs/c.jpg", "wallpapers/thumbs/d.jpg"],
-      "only the small thumbnails are fetched to find out, never the full-size pictures");
-  });
-
-  test("a fresh clone (nothing loads) leaves an empty gallery, and an empty list stays empty", async () => {
-    assert.deepEqual(await installedWallpapers([w("a"), w("b")], async () => false), []);
-    assert.deepEqual(await installedWallpapers([], async () => true), []);
-  });
+  const list = ["a", "b", "c", "d"].map(w);
+  const pictures = ["wallpapers/README.md", "wallpapers/d.jpg", "wallpapers/thumbs/d.jpg", "wallpapers/b.jpg", "wallpapers/thumbs/b.jpg", "wallpapers/c.jpg", "wallpapers/thumbs/a.jpg"];
+  assert.deepEqual(withPictures(list, pictures), [w("b"), w("d")], "c has no small picture, and a only that");
+  assert.deepEqual(withPictures(list, []), [], "a fresh clone has none");
 });
 
 describe("the background layer", () => {
-  const manifest = [{ id: "w01", name: "One", file: "wallpapers/w01.jpg", thumb: "wallpapers/thumbs/w01.jpg", lowRes: false }];
+  const wallpapers = [{ id: "w01", name: "One", file: "wallpapers/w01.jpg", thumb: "wallpapers/thumbs/w01.jpg", lowRes: false }];
 
   async function layer() {
-    undo.push(stubFetch(manifest));
-    undo.push(stubImages(() => true));
     const m = await mount(
-      <SettingsProvider>
+      <SettingsProvider wallpapers={wallpapers}>
         <BackgroundLayer />
       </SettingsProvider>,
     );
@@ -215,21 +160,6 @@ describe("the background layer", () => {
   test("a gallery choice that no longer exists shows nothing rather than a broken image", async () => {
     localStorage.setItem(KEY, JSON.stringify({ mode: "gallery", galleryId: "gone", overlay: 0.5 }));
     const { host, unmount } = await layer();
-    absent(host.querySelector("img, video"));
-    absent(host.querySelector(".bg-dim"));
-    unmount();
-  });
-
-  test("a gallery choice whose picture is not installed shows nothing rather than a broken image", async () => {
-    localStorage.setItem(KEY, JSON.stringify({ mode: "gallery", galleryId: "w01", overlay: 0.5 }));
-    undo.push(stubFetch(manifest));
-    undo.push(stubImages(() => false));
-    const { host, unmount } = await mount(
-      <SettingsProvider>
-        <BackgroundLayer />
-      </SettingsProvider>,
-    );
-    await settle();
     absent(host.querySelector("img, video"));
     absent(host.querySelector(".bg-dim"));
     unmount();

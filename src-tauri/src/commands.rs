@@ -416,16 +416,20 @@ where
     T: Send + 'static,
     F: FnOnce() -> Result<T, String> + Send + 'static,
 {
-    tauri::async_runtime::spawn_blocking(work)
-        .await
-        .map_err(|e| format!("background task failed: {e}"))?
+    let done = tauri::async_runtime::spawn_blocking(work).await;
+    answer(done.unwrap_or_else(|e| Err(format!("background task failed: {e}"))))
+}
+
+/// What the page is told. An error stays on the page only for a moment, so SUL's log gets it too.
+pub fn answer<T>(said: Result<T, String>) -> Result<T, String> {
+    said.inspect_err(|error| tracing::warn!("the page was told: {error}"))
 }
 
 /// The games the library already knows, without scanning. Games the last scan did not find are
 /// included and marked `present: false`.
 #[tauri::command]
 pub async fn list_games(state: State<'_, AppState>) -> Result<Vec<GameView>, String> {
-    state.games()
+    answer(state.games())
 }
 
 /// Scan the Windows registry, every Steam library (`libraryfolders.vdf`, on any drive) and the
@@ -443,7 +447,7 @@ pub async fn get_game_matrix(
     game_id: String,
     state: State<'_, AppState>,
 ) -> Result<MatrixView, String> {
-    state.matrix(&game_id)
+    answer(state.matrix(&game_id))
 }
 
 /// Tick or untick one feature (`feature` is a feature id such as `steam_headless`) and return
@@ -517,7 +521,7 @@ pub async fn warm_start(
     game_ids: Vec<String>,
     state: State<'_, AppState>,
 ) -> Result<WarmView, String> {
-    state.warm_up(&game_ids)
+    answer(state.warm_up(&game_ids))
 }
 
 #[tauri::command]
@@ -658,7 +662,7 @@ pub async fn achievements_of(
 /// The folders the owner told SUL to search, each with the number of its games.
 #[tauri::command]
 pub async fn folders_view(state: State<'_, AppState>) -> Result<Vec<FolderView>, String> {
-    Ok(state.library()?.folders())
+    answer(state.library().map(LibraryService::folders))
 }
 
 /// Search a folder from now on. `kind` says what games are in it, in the owner's words, and `adult` keeps them apart from

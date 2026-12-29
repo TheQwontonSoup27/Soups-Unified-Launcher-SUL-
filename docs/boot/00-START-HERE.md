@@ -27,7 +27,7 @@ First `docs/handoff/BATON.md` (2,000 characters or less), then the log front pag
 | [06](06-rig-and-commands.md) | The rig, check commands, CI, habits | 3,998 |
 | [07](07-agents-and-harness-rules.md) | Agent tiers, scope lock, protecting the text read | 3,500 |
 | [08](08-how-to-read-big-files.md) | Reading big files in small windows | 3,834 |
-| [09](09-repo-map.md) | Every important file with its size | 3,583 |
+| [09](09-repo-map.md) | Every important file with its size | 3,634 |
 | [10a](10a-recent-decisions.md) | D-160 to D-221 with line numbers | 3,955 |
 | [10b](10b-decision-notes.md) | Decision notes 0020 to 0043 | 3,595 |
 | [11](11-the-local-model.md) | Flint 1.0 research, fit on the rig | 3,867 |

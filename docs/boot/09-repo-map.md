@@ -31,7 +31,7 @@ Sizes are in characters on 2026-12-13 (tokens are roughly characters divided by 
 - `docs/decisions/`: 43 decision notes `0001` to `0043`; card 10b lists 0020 to 0043. Read one numbered section at a time.
 - `docs/` loose notes: `discord.md`, `steam-and-updates.md`, `section-2-wireframes.md`.
 - `docs/investigations/`: research and designs (sizes below). `docs/design-references/`: UI images.
-- `crates/`: the Rust crates (card 01). `src-tauri/`: the Tauri shell. `ui/`: React. `xtask/`: check commands. `tools/`: `run-sul.ps1` (the owner's PC), `cloud-window.sh` (a picture of the window) and `made-up-steam.mjs` (games to look at). `.github/`: CI. `deny.toml`: the dependency policy.
+- `crates/`: the Rust crates (card 01). `src-tauri/`: the Tauri shell. `ui/`: React. `xtask/`: check commands. `tools/`: `run-sul.ps1` (the owner's PC), `try-sul.py` (opens SUL and logs what goes wrong), `cloud-window.sh` (a picture of the window) and `made-up-steam.mjs` (games to look at). `.github/`: CI. `deny.toml`: the dependency policy.
 
 ## `docs/investigations/` (search or read one section)
 

@@ -1,3 +1,5 @@
+import wallpapers from "./wallpapers.json";
+
 export type BgMode = "solid" | "gallery" | "custom";
 export interface BgSettings { mode: BgMode; galleryId: string; overlay: number }
 export interface Wallpaper { id: string; name: string; file: string; thumb: string; lowRes: boolean }
@@ -66,37 +68,12 @@ export async function clearCustomBg(): Promise<void> {
   } catch { /* ignore */ }
 }
 
-/**
- * Whether the browser can load and show the picture at `url`. A fetch status would not tell: for a
- * missing file the dev server and the packaged app both answer with the app's own page.
- */
-export function imageLoads(url: string): Promise<boolean> {
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.onload = () => resolve(true);
-    img.onerror = () => resolve(false);
-    img.src = url;
-  });
+/** The pictures that are in this build, as `vite.config.ts` found them. The tests are not built, so they have none. */
+declare const PICTURES: string[] | undefined;
+
+/** The pictures are git-ignored (licences unconfirmed), so a fresh clone has none of those on the list. */
+export function withPictures(list: Wallpaper[], pictures: string[]): Wallpaper[] {
+  return list.filter((w) => pictures.includes(w.file) && pictures.includes(w.thumb));
 }
 
-/**
- * The wallpapers of the manifest whose thumbnail is really there. The pictures are git-ignored
- * (licences unconfirmed), so a fresh clone lists wallpapers it does not have; those are left out
- * instead of shown as broken tiles. `loads` is the check, replaceable for tests.
- */
-export async function installedWallpapers(
-  list: Wallpaper[],
-  loads: (url: string) => Promise<boolean> = imageLoads,
-): Promise<Wallpaper[]> {
-  const present = await Promise.all(list.map((w) => loads(w.thumb)));
-  return list.filter((_, i) => present[i]);
-}
-
-export async function loadManifest(): Promise<Wallpaper[]> {
-  try {
-    const r = await fetch("wallpapers/manifest.json");
-    if (!r.ok) return [];
-    const j = (await r.json()) as unknown;
-    return Array.isArray(j) ? (j as Wallpaper[]) : [];
-  } catch { return []; }
-}
+export const WALLPAPERS = withPictures(wallpapers, typeof PICTURES === "undefined" ? [] : PICTURES);
