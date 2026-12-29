@@ -7,7 +7,6 @@ import {
   describePurge,
   describeVerify,
   errorsOf,
-  formatSize,
   latestOfEachMod,
   leavesFile,
   modKey,
@@ -328,11 +327,7 @@ test("problems split by how serious they are, and purge actions say whether a fi
   for (const a of ["remove_mod_file", "remove_mod_file_and_restore_base", "restore_base_only", "forget"] as const) assert.equal(leavesFile(a), false, a);
 });
 
-test("sizes and report sentences read plainly", () => {
-  assert.equal(formatSize(0), "0 B");
-  assert.equal(formatSize(999), "999 B");
-  assert.equal(formatSize(999_999), "1.0 MB", "999,999 bytes must not print as 1000 KB");
-  assert.equal(formatSize(1_500_000_000), "1.5 GB");
+test("report sentences read plainly", () => {
   assert.equal(describeVerify({ missing: [], modified: [], extra: [] }), "Matches what was imported.");
   assert.equal(describeVerify({ missing: [], modified: [], extra: ["x"] }), "Matches what was imported (1 extra file not listed).");
   assert.equal(describeVerify({ missing: ["a"], modified: ["b", "c"], extra: [] }), "Does not match what was imported: 1 missing, 2 changed.");

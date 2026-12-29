@@ -188,19 +188,6 @@ export function slugId(name: string): string {
     .replace(/-+$/g, "");
 }
 
-export function formatBytes(n: number | null): string {
-  if (n === null) return "unknown";
-  const units = ["B", "KB", "MB", "GB", "TB", "PB"];
-  let value = n;
-  let i = 0;
-  // 999.5 and over would print as "1000" in the unit below, so it counts as the next unit up.
-  while (value >= 999.5 && i < units.length - 1) {
-    value /= 1000;
-    i += 1;
-  }
-  return `${i === 0 ? value : value.toFixed(value < 10 ? 1 : 0)} ${units[i]}`;
-}
-
 /** What is wrong with a folder right now, or null when it is fine. */
 export function rootProblem(r: RootView): string | null {
   if (!r.present) return "The folder is not there. If a drive was unplugged, plug it in; if the folder moved, point SUL at its new place.";

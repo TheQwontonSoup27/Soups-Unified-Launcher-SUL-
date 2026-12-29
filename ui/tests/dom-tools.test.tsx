@@ -203,7 +203,7 @@ describe("the tools panel, clicked through", () => {
     await click(withText(accept, "button", "Accept this file…"));
     const text = dialog(host).textContent ?? "";
     assert.match(text, /Accept the changed file as Audio\?/);
-    assert.match(text, /cdcdcdcdcdcd….*4\.1 KB.*Audio 2\.0/);
+    assert.match(text, /cdcdcdcdcdcd….*4\.0 KB.*Audio 2\.0/);
     assert.match(text, /SUL cannot tell whether the change is\s+wanted/);
     await click(withText(dialog(host), "button", "Cancel"));
     noDialog(host);

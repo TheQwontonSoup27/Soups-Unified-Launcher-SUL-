@@ -19,7 +19,7 @@ import type {
 export const EMPTY_MODS_VIEW: ModsView = { mods: [], profiles: [], builds: [], mod_roots: [], deployable_games: [] };
 
 export function modRoot(id = "modlib", label = "Mod library") {
-  return { id, label, path: `D:\\SUL\\${label}`, kind: "mods" as const, present: true, marker_ok: true, free_bytes: 500_000_000_000 };
+  return { id, label, path: `D:\\SUL\\${label}`, kind: "mods" as const, present: true, marker_ok: true, free_bytes: 500 * 1024 ** 3 };
 }
 
 export function mod(gameId: string, modId: string, version: string, extra: Partial<ModView> = {}): ModView {

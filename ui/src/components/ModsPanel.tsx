@@ -10,7 +10,6 @@ import {
   buildModsOf,
   canDeployGame,
   errorsOf,
-  formatSize,
   latestOfEachMod,
   leavesFile,
   modKey,
@@ -29,6 +28,7 @@ import {
   type ProfileView,
   type VerifyReport,
 } from "../lib/mods";
+import { formatBytes } from "../lib/size";
 
 /** Rows of a preview shown before "and N more"; the core still does every file. */
 const SHOWN_ROWS = 200;
@@ -292,7 +292,7 @@ function ModRow({ m, games, busy, check, controller }: { m: ModView; games: Game
     <li>
       <span className="trust-title">{m.name}</span> <span className="tag">{m.version}</span>
       <p className="muted">
-        <code>{m.mod_id}</code> · {nameOf(games, m.game_id)} · {m.file_count} {m.file_count === 1 ? "file" : "files"}, {formatSize(m.total_bytes)}
+        <code>{m.mod_id}</code> · {nameOf(games, m.game_id)} · {m.file_count} {m.file_count === 1 ? "file" : "files"}, {formatBytes(m.total_bytes)}
       </p>
       <p className="muted">
         {m.compatible_versions.length > 0 ? `Said to work with game version ${m.compatible_versions.join(", ")}` : "Nobody said which game versions it works with, so SUL does not assume any"}
@@ -706,7 +706,7 @@ function PreviewDialog({ preview, view, controller }: { preview: Preview; view: 
         {plan.files.length > 0 && (
           <>
             <p>
-              {plan.files.length} {plan.files.length === 1 ? "file" : "files"}, {formatSize(plan.total_bytes)}. A file it replaces is moved aside and kept, not deleted.
+              {plan.files.length} {plan.files.length === 1 ? "file" : "files"}, {formatBytes(plan.total_bytes)}. A file it replaces is moved aside and kept, not deleted.
             </p>
             <ul className="preview-list" aria-label="Files this deploy would change">
               {plan.files.slice(0, SHOWN_ROWS).map((f) => (

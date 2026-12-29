@@ -5,7 +5,7 @@ import type { GameView } from "../src/lib/library";
 import { WARM_POLL_MS, type WarmApi, type WarmGame, type WarmView } from "../src/lib/warm";
 import GameLibrary from "../src/views/GameLibrary";
 import { fakeCatalogue } from "./catalogue-fake";
-import { aLibrary, adultGame, gogGame, steamGame } from "./fixtures";
+import { GB, MB, aLibrary, adultGame, gogGame, steamGame } from "./fixtures";
 
 beforeEach(() => resetBrowser());
 
@@ -106,12 +106,12 @@ describe("warming a game up from its card", () => {
     assert.match(card(host, HD).textContent ?? "", /Looking which files/);
     assert.match(card(host, HD).textContent ?? "", /Experimental/);
 
-    fake.now = { state: "reading", games: hd(0, 40e9) };
+    fake.now = { state: "reading", games: hd(0, 40 * GB) };
     await says(host, /into free memory: 0 B of 40 GB/);
-    fake.now = { state: "reading", games: hd(12e9, 40e9, 5e9) };
+    fake.now = { state: "reading", games: hd(12 * GB, 40 * GB, 5 * GB) };
     await says(host, /12 GB of 40 GB/);
-    assert.equal(one<HTMLProgressElement>(host, "progress").getAttribute("value"), "12000000000");
-    assert.equal(one<HTMLProgressElement>(host, "progress").getAttribute("max"), "40000000000");
+    assert.equal(one<HTMLProgressElement>(host, "progress").getAttribute("value"), String(12 * GB));
+    assert.equal(one<HTMLProgressElement>(host, "progress").getAttribute("max"), String(40 * GB));
 
     assert.equal(button(host).textContent, "Stop");
     await click(button(host));
@@ -123,7 +123,7 @@ describe("warming a game up from its card", () => {
   test("at the end it says what is in memory and how much faster that is, and asks no more", async () => {
     const fake = new FakeWarm({ state: "reading", games: hd(1, 2) });
     const host = await page(fake);
-    fake.now = { state: "ready", games: hd(6.4e9, 6.4e9, 52e9), skipped: 3, first_speed: 35e6, speed_now: 3.5e9, ended_unix: 1_800_000_000 };
+    fake.now = { state: "ready", games: hd(6.4 * GB, 6.4 * GB, 52 * GB), skipped: 3, first_speed: 35 * MB, speed_now: 3.5 * GB, ended_unix: 1_800_000_000 };
     await says(host, /Ready to play/);
     const text = card(host, HD).textContent ?? "";
     const at = new Date(1_800_000_000_000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
@@ -137,17 +137,17 @@ describe("warming a game up from its card", () => {
   });
 
   test("what does not matter is not said", async () => {
-    const host = await page(new FakeWarm({ state: "ready", games: hd(6.4e9, 6.4e9), skipped: 0, first_speed: 35e6, speed_now: 3.5e9, ended_unix: 1_800_000_000 }));
+    const host = await page(new FakeWarm({ state: "ready", games: hd(6.4 * GB, 6.4 * GB), skipped: 0, first_speed: 35 * MB, speed_now: 3.5 * GB, ended_unix: 1_800_000_000 }));
     assert.doesNotMatch(card(host, HD).textContent ?? "", /did not fit|could not be read/);
   });
 
   test("a game that starts ends it, and the card says why", async () => {
     const fake = new FakeWarm({ state: "reading", games: hd(1, 2) });
     const host = await page(fake);
-    fake.now = { state: "stopped", games: hd(12e9, 40e9), why: "game_started" };
+    fake.now = { state: "stopped", games: hd(12 * GB, 40 * GB), why: "game_started" };
     await says(host, /Stopped after 12 GB, because a game started/);
 
-    const none = await page(new FakeWarm({ state: "stopped", games: hd(0, 40e9), why: "game_started" }));
+    const none = await page(new FakeWarm({ state: "stopped", games: hd(0, 40 * GB), why: "game_started" }));
     await says(none, /A game is running and needs the drive now/);
   });
 
@@ -210,14 +210,14 @@ describe("the warm-up list: several games with one button", () => {
   });
 
   test("while it reads, the list says how far each game is, and its button stops it", async () => {
-    const games = [part(game_id, 2e9, 30e9, 5e9), part(third.id, 1e9, 1e9)];
+    const games = [part(game_id, 2 * GB, 30 * GB, 5 * GB), part(third.id, GB, GB)];
     const fake = new FakeWarm({ state: "reading", games });
     const host = await page(fake, fakeCatalogue(GAMES, PICKED));
     const text = list(host).textContent ?? "";
     assert.match(text, /Reading 2 games into free memory: 3\.0 GB of 31 GB/);
     assert.match(text, /Helldivers 2: 2\.0 GB of 35 GB/);
     assert.match(text, /Beta: all 1\.0 GB/);
-    assert.equal(one(list(host), "progress").getAttribute("max"), "31000000000");
+    assert.equal(one(list(host), "progress").getAttribute("max"), String(31 * GB));
     absent(card(host, HD).querySelector("progress"));
     assert.equal(button(host).textContent, "Warm up", "the game's own button is for that game alone");
 
@@ -237,8 +237,8 @@ describe("the warm-up list: several games with one button", () => {
   });
 
   test("at the end it says what each game has in memory and what to do when not everything fits", async () => {
-    const games = [part(game_id, 11e9, 11e9, 24e9), part(third.id), part("gone-1", 5e9, 5e9)];
-    const ready = { state: "ready", games, skipped: 0, first_speed: 35e6, speed_now: 3.5e9, ended_unix: 1_800_000_000 } as const;
+    const games = [part(game_id, 11 * GB, 11 * GB, 24 * GB), part(third.id), part("gone-1", 5 * GB, 5 * GB)];
+    const ready = { state: "ready", games, skipped: 0, first_speed: 35 * MB, speed_now: 3.5 * GB, ended_unix: 1_800_000_000 } as const;
     const host = await page(new FakeWarm(ready), fakeCatalogue(GAMES, PICKED));
     const text = list(host).textContent ?? "";
     assert.match(text, /Ready to play. 16 GB was read into memory/);
@@ -251,13 +251,13 @@ describe("the warm-up list: several games with one button", () => {
   });
 
   test("with one game in the list, the list still says how it goes", async () => {
-    const host = await page(new FakeWarm({ state: "reading", games: hd(1e9, 2e9) }), fakeCatalogue(GAMES, { [game_id]: ["Warm-up"] }));
+    const host = await page(new FakeWarm({ state: "reading", games: hd(GB, 2 * GB) }), fakeCatalogue(GAMES, { [game_id]: ["Warm-up"] }));
     assert.match(list(host).textContent ?? "", /Reading the game into free memory: 1\.0 GB of 2\.0 GB/);
     absent(list(host).querySelector("li"));
   });
 
   test("the warm-up of a game that is started from its card is not the list's", async () => {
-    const host = await page(new FakeWarm({ state: "reading", games: hd(1e9, 2e9) }), fakeCatalogue(GAMES, PICKED));
+    const host = await page(new FakeWarm({ state: "reading", games: hd(GB, 2 * GB) }), fakeCatalogue(GAMES, PICKED));
     absent(list(host).querySelector("progress"));
     assert.ok(withText(list(host), "button", "Warm up 2 games"));
   });

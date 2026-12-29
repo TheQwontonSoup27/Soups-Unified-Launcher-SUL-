@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Dialog } from "./Dialog";
 import { StatusBadge } from "./StatusBadge";
-import { formatSize } from "../lib/mods";
+import { formatBytes } from "../lib/size";
 import {
   EMPTY_REGISTER,
   REDISTRIBUTION_LABEL,
@@ -71,7 +71,7 @@ function RecordBody({ record }: { record: ToolRunRecord }) {
       )}
       {record.comparison_error === null && (
         <>
-          <Rows items={record.added.map((f) => `${f.path} (${formatSize(f.size)})`)} label="Files added" />
+          <Rows items={record.added.map((f) => `${f.path} (${formatBytes(f.size)})`)} label="Files added" />
           <Rows items={record.changed.map((f) => f.path)} label="Files changed" />
           <Rows items={record.removed} label="Files removed" />
         </>
@@ -222,7 +222,7 @@ function ToolRow({ t, busy, status, controller }: { t: ToolRecord; busy: boolean
     <li aria-label={`Tool ${t.display_name}`}>
       <span className="trust-title">{t.display_name}</span> <span className="tag">{t.version}</span>
       <p className="muted">
-        <code>{t.id}</code> · <code>{t.exe_path}</code> · {formatSize(t.exe_size)} · SHA-256 <code>{shortHash(t.exe_sha256)}</code>
+        <code>{t.id}</code> · <code>{t.exe_path}</code> · {formatBytes(t.exe_size)} · SHA-256 <code>{shortHash(t.exe_sha256)}</code>
       </p>
       <p className="muted">
         Redistribution: {REDISTRIBUTION_LABEL[t.redistribution]}. SUL bundles nothing whatever this says.
@@ -275,7 +275,7 @@ function ToolRow({ t, busy, status, controller }: { t: ToolRecord; busy: boolean
         >
           <p>
             The file at <code>{t.exe_path}</code> is no longer the one SUL recorded. If you accept it, SUL will treat the file with SHA-256 <code>{shortHash(status.exe_sha256)}</code> (
-            {formatSize(status.exe_size)}) as {t.display_name} {version.trim() === "" ? "(write its version first)" : version.trim()} and may start it. SUL cannot tell whether the change is
+            {formatBytes(status.exe_size)}) as {t.display_name} {version.trim() === "" ? "(write its version first)" : version.trim()} and may start it. SUL cannot tell whether the change is
             wanted: only accept a file you know where it came from. The recorded one is kept in the tool&apos;s history.
           </p>
         </Dialog>

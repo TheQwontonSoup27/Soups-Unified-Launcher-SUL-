@@ -6,7 +6,6 @@ import {
   canRollBack,
   describeCheck,
   describeLocation,
-  formatBytes,
   gamesWithBuilds,
   rootProblem,
   slugId,
@@ -162,19 +161,6 @@ test("slugId keeps letters and digits, joins the rest with single dashes, and ne
   assert.equal(slugId("!!!"), "");
   assert.equal(slugId("x".repeat(40)).length, 32);
   assert.ok(!slugId("a".repeat(31) + " b").endsWith("-"));
-});
-
-test("formatBytes uses decimal units and says unknown for an unknown size", () => {
-  assert.equal(formatBytes(null), "unknown");
-  assert.equal(formatBytes(0), "0 B");
-  assert.equal(formatBytes(999), "999 B");
-  assert.equal(formatBytes(1_500), "1.5 KB");
-  assert.equal(formatBytes(500_000_000_000), "500 GB");
-  assert.equal(formatBytes(12_300_000_000), "12 GB");
-  // The edges of a unit: 1000 is the first KB, and a size that would print as "1000 KB" is shown as 1.0 MB.
-  assert.equal(formatBytes(1_000), "1.0 KB");
-  assert.equal(formatBytes(999_499), "999 KB");
-  assert.equal(formatBytes(999_999), "1.0 MB");
 });
 
 test("a folder that is gone, or has a different folder in its place, is described as a problem; a good one is not", () => {

@@ -12,7 +12,6 @@ import {
   canRollBack,
   describeCheck,
   describeLocation,
-  formatBytes,
   gamesWithBuilds,
   rootProblem,
   slugId,
@@ -23,6 +22,7 @@ import {
   type RootView,
   type Variant,
 } from "../lib/manager";
+import { formatBytes } from "../lib/size";
 
 type Confirm =
   | { kind: "import"; game: GameView; root: RootView; variant: Variant; version: string; description: string }

@@ -1,7 +1,7 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { messageOf } from "./library";
 import { expectIds } from "./shape";
-import { formatBytes } from "./manager";
+import { formatBytes } from "./size";
 
 /** The category that keeps which games are on the warm-up list. */
 export const WARM_LIST = "Warm-up";

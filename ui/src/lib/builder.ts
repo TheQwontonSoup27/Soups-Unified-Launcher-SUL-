@@ -1,7 +1,8 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { messageOf } from "./library";
 import { slugId, type RootView } from "./manager";
-import { formatSize, type ModView, type VerifyReport } from "./mods";
+import type { ModView, VerifyReport } from "./mods";
+import { formatBytes } from "./size";
 
 // ---------------------------------------------------------------------------
 // Wire types. They mirror `sul_mod::builder` (recipe, patch, book) and `sul_app::manager` (the `building` part),
@@ -262,7 +263,7 @@ export function hunksToText(hunks: Hunk[]): string {
 }
 
 export function describePlan(p: RunPlan): string {
-  return `${count(p.files.length, "file")}, ${formatSize(p.total_bytes)}, from ${count(p.inputs.length, "mod")} and ${count(p.patches.length, "patch", "patches")}.`;
+  return `${count(p.files.length, "file")}, ${formatBytes(p.total_bytes)}, from ${count(p.inputs.length, "mod")} and ${count(p.patches.length, "patch", "patches")}.`;
 }
 
 export function describeVerifyRun(r: VerifyReport): string {

@@ -336,17 +336,6 @@ export function leavesFile(a: PurgeAction): boolean {
   return a === "leave_changed_since_deploy" || a === "leave_base_copy_problem";
 }
 
-export function formatSize(n: number): string {
-  const units = ["B", "KB", "MB", "GB", "TB"];
-  let value = n;
-  let i = 0;
-  while (value >= 999.5 && i < units.length - 1) {
-    value /= 1000;
-    i += 1;
-  }
-  return `${i === 0 ? value : value.toFixed(value < 10 ? 1 : 0)} ${units[i]}`;
-}
-
 /** The errors among a list of problems: they block a deploy. */
 export function errorsOf(problems: Problem[]): Problem[] {
   return problems.filter((p) => p.severity === "error");

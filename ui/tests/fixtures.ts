@@ -1,5 +1,8 @@
 import type { Compatibility, FeatureId, FeatureRowView, GameView, LibraryApi, MatrixView } from "../src/lib/library";
 
+export const MB = 1024 ** 2;
+export const GB = 1024 ** 3;
+
 export const steamGame: GameView = {
   id: "steam-553850",
   name: "Helldivers 2",

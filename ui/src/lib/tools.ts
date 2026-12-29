@@ -1,7 +1,7 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { messageOf } from "./library";
 import { slugId, type RootView } from "./manager";
-import { formatSize } from "./mods";
+import { formatBytes } from "./size";
 import type { Status } from "../types";
 
 // ---------------------------------------------------------------------------
@@ -284,7 +284,7 @@ export function describeToolStatus(s: ToolStatus): string {
     case "missing":
       return "There is no file at the recorded path any more.";
     case "changed":
-      return `The file is NOT the one that was recorded (it is now ${formatSize(s.exe_size)}, SHA-256 starting ${shortHash(s.exe_sha256)}). SUL will not run it until you accept it.`;
+      return `The file is NOT the one that was recorded (it is now ${formatBytes(s.exe_size)}, SHA-256 starting ${shortHash(s.exe_sha256)}). SUL will not run it until you accept it.`;
   }
 }
 

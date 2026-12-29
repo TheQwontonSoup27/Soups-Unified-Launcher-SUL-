@@ -6,7 +6,7 @@ import type { BuildRequest, BuildView, BuiltView, ManagerApi, ManagerView, RootK
 export const EMPTY_VIEW: ManagerView = { roots: [], builds: [], slots: [], retired: [], interrupted: [] };
 
 export function root(id: string, label: string, kind: RootKind = "builds", extra: Partial<RootView> = {}): RootView {
-  return { id, label, path: `D:\\SUL\\${label}`, kind, present: true, marker_ok: true, free_bytes: 500_000_000_000, ...extra };
+  return { id, label, path: `D:\\SUL\\${label}`, kind, present: true, marker_ok: true, free_bytes: 500 * 1024 ** 3, ...extra };
 }
 
 export function build(id: string, gameId: string, slot: string, extra: Partial<BuildView> = {}): BuildView {

@@ -3,7 +3,8 @@ import { Dialog } from "./Dialog";
 import { StatusBadge } from "./StatusBadge";
 import { NOTHING_HIDDEN, withoutGames } from "../lib/kinds";
 import type { GameView } from "../lib/library";
-import { formatSize, modKey, type ModView, type VerifyReport } from "../lib/mods";
+import { modKey, type ModView, type VerifyReport } from "../lib/mods";
+import { formatBytes } from "../lib/size";
 import {
   BuilderController,
   EMPTY_DRAFT,
@@ -391,7 +392,7 @@ function Editor({
                       <ul className="trust-list" aria-label="Files of the mod">
                         {state.files.files.map((f) => (
                           <li key={f.path}>
-                            <code>{f.path}</code> · {formatSize(f.size)} · <code>{shortHash(f.sha256)}</code>{" "}
+                            <code>{f.path}</code> · {formatBytes(f.size)} · <code>{shortHash(f.sha256)}</code>{" "}
                             <button type="button" className="btn btn-ghost" aria-label={`Use ${f.path} in step ${i + 1}`} onClick={() => editStep(i, { path: f.path, expect_sha256: f.sha256 })}>
                               Use this file
                             </button>
@@ -512,7 +513,7 @@ function PlanBody({ plan }: { plan: RunPlan }) {
       <ul aria-label="Files the run builds">
         {shown.map((f) => (
           <li key={f.path}>
-            <code>{f.path}</code> · {formatSize(f.size)} · from {f.origin}
+            <code>{f.path}</code> · {formatBytes(f.size)} · from {f.origin}
             {f.replaced.length > 0 && <> · replaces the same path from {f.replaced.join(", ")}</>}
           </li>
         ))}
@@ -586,7 +587,7 @@ function RecordDialog({ record, onClose }: { record: RunRecord; onClose: () => v
       <ul aria-label="Files of the run">
         {shown.map((f) => (
           <li key={f.path}>
-            <code>{f.path}</code> · {formatSize(f.size)} · from {f.origin}
+            <code>{f.path}</code> · {formatBytes(f.size)} · from {f.origin}
           </li>
         ))}
       </ul>
