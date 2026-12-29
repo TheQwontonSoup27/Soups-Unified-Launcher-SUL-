@@ -28,7 +28,7 @@ Sizes are in characters on 2026-12-13 (tokens are roughly characters divided by 
 ## Folders
 
 - `docs/boot/` (these cards, each 4,000 characters or less, and `CORE.md` for the harness to pin), `docs/handoff/` (baton, task board, task cards, session journals, Claude's review ledger: card 13a), `docs/session-log/` (history, each file about 7,500 characters or less and read in windows, index in its `README.md`).
-- `docs/decisions/`: 42 decision notes `0001` to `0042`; card 10b lists 0020 to 0042. Read one numbered section at a time.
+- `docs/decisions/`: 43 decision notes `0001` to `0043`; card 10b lists 0020 to 0043. Read one numbered section at a time.
 - `docs/` loose notes: `discord.md`, `steam-and-updates.md`, `section-2-wireframes.md`.
 - `docs/investigations/`: research and designs (sizes below). `docs/design-references/`: UI images.
 - `crates/`: the Rust crates (card 01). `src-tauri/`: the Tauri shell. `ui/`: React. `xtask/`: check commands. `tools/`: `run-sul.ps1` (the owner's PC) and `cloud-window.sh` (a picture of the window). `.github/`: CI. `deny.toml`: the dependency policy.

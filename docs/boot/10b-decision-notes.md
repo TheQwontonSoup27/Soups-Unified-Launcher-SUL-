@@ -26,5 +26,6 @@ These notes give the longer reasoning behind the decisions in card 10a. Read one
 - `0040`: Helium (Gemini) as planner and light coder: where its skills, manifest and one-file handoff are (D-200)
 - `0041`: the repository recheck of 2026-12-26 and 2026-12-29: checks run, stale paths and sizes fixed, nothing redundant (D-201)
 - `0042`: the whole reference list read for SUL: what was built, what was left out, what joins which build step, his six choices (D-203)
+- `0043`: deep research: what makes SUL faster (built and measured), 25 new features by rank, what the plan got wrong, his three choices (D-205)
 Full text: the files named. Older decisions: `grep -n "^### D-" SUL-DECISIONS.md` and the older `D-NNN ·` lines (card 08).
 Next card: 11.
