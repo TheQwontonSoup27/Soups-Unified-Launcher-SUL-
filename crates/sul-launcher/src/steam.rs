@@ -21,8 +21,8 @@
 //!   the operating system hands to the running Steam client, or starts Steam first if it is closed.
 //!
 //! So [`SteamManager::launch_steam_game`] checks whether a client is up (a connected session, or the
-//! "active process" value Steam keeps in the registry), reports which situation it found, and
-//! hands the URL to the system either way. `-silent` (tray only, see [`STEAM_SILENT_ARG`]) is not
+//! "active process" Steam notes in the registry, if that really is Steam), reports which situation it
+//! found, and hands the URL to the system either way. `-silent` (tray only, see [`STEAM_SILENT_ARG`]) is not
 //! used on the cold-start path yet, so a closed Steam shows its window.
 //!
 //! The real attachment is behind the `steam` feature, which is off by default: on Windows the
@@ -158,14 +158,75 @@ pub trait ClientProbe: Send + Sync {
 
 /// Reads the `pid` value Steam keeps under `HKCU\SOFTWARE\Valve\Steam\ActiveProcess`.
 ///
-/// Read-only and free of side effects (unlike attaching with `steamworks`). As far as is known,
-/// Steam sets `pid` to 0 when it exits cleanly, so after a crash the value can be stale; the
-/// consequence is only that [`LaunchRoute::RunningClient`] is reported for a client that is gone.
-/// The launch itself still starts Steam. Unverified on a real machine.
+/// Read-only and free of side effects (unlike attaching with `steamworks`). Steam can leave its number
+/// there after it has closed (seen on a real PC, 2026-12-29), and Windows hands numbers out again. So
+/// the number counts only while the program that runs under it is `steam.exe`.
 #[derive(Debug, Clone, Copy, Default)]
-pub struct RegistryProbe<R>(pub R);
+pub struct RegistryProbe<R, P>(pub R, pub P);
 
-impl<R: RegistryAccess + Send + Sync> ClientProbe for RegistryProbe<R> {
+/// Says which program runs under a process number.
+pub trait Programs: Send + Sync {
+    /// The program's file name (`steam.exe`), or `None` when nothing runs under that number.
+    fn name_of(&self, pid: u32) -> Option<String>;
+}
+
+/// The programs that run on this PC.
+#[cfg(windows)]
+#[derive(Debug, Clone, Copy, Default)]
+pub struct RunningPrograms;
+
+#[cfg(windows)]
+mod windows_impl {
+    use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle, RawHandle};
+
+    use super::{Programs, RunningPrograms};
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn OpenProcess(access: u32, inherit_handle: i32, process_id: u32) -> RawHandle;
+        fn QueryFullProcessImageNameW(
+            process: RawHandle,
+            flags: u32,
+            path: *mut u16,
+            length: *mut u32,
+        ) -> i32;
+    }
+
+    /// The least a program can ask for. Windows grants it for programs with more rights too.
+    const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
+
+    impl Programs for RunningPrograms {
+        fn name_of(&self, pid: u32) -> Option<String> {
+            // SAFETY: takes no pointers and has no preconditions.
+            let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
+            if process.is_null() {
+                return None;
+            }
+            // SAFETY: `process` is a valid handle that nothing else owns; it is closed when this goes out of scope.
+            let process = unsafe { OwnedHandle::from_raw_handle(process) };
+
+            let mut path = [0u16; 1024];
+            let mut length = path.len() as u32;
+            // SAFETY: the handle is open, `path` has room for `length` units, and both outlive the call.
+            let known = unsafe {
+                QueryFullProcessImageNameW(
+                    process.as_raw_handle(),
+                    0,
+                    path.as_mut_ptr(),
+                    &mut length,
+                )
+            };
+            // Windows has no answer for a program that has ended, even while something still holds on to it.
+            if known == 0 {
+                return None;
+            }
+            let path = String::from_utf16_lossy(&path[..length as usize]);
+            path.rsplit('\\').next().map(str::to_owned)
+        }
+    }
+}
+
+impl<R: RegistryAccess + Send + Sync, P: Programs> ClientProbe for RegistryProbe<R, P> {
     fn client_running(&self) -> bool {
         let key = KeyPath::new(
             Hive::CurrentUser,
@@ -173,7 +234,10 @@ impl<R: RegistryAccess + Send + Sync> ClientProbe for RegistryProbe<R> {
             r"SOFTWARE\Valve\Steam\ActiveProcess",
         );
         match self.0.key(&key) {
-            Ok(Some(key)) => key.dword("pid").is_some_and(|pid| pid != 0),
+            Ok(Some(key)) => key
+                .dword("pid")
+                .and_then(|pid| self.1.name_of(pid))
+                .is_some_and(|program| program.eq_ignore_ascii_case("steam.exe")),
             Ok(None) => false,
             Err(error) => {
                 tracing::debug!(%error, "could not read Steam's active process");
@@ -261,7 +325,10 @@ impl SteamManager {
     /// Wired to the live system.
     pub fn system() -> Self {
         #[cfg(windows)]
-        let probe: Box<dyn ClientProbe> = Box::new(RegistryProbe(crate::registry::WindowsRegistry));
+        let probe: Box<dyn ClientProbe> = Box::new(RegistryProbe(
+            crate::registry::WindowsRegistry,
+            RunningPrograms,
+        ));
         #[cfg(not(windows))]
         let probe: Box<dyn ClientProbe> = Box::new(NeverRunning);
         Self::with_parts(probe, Box::new(SystemOpener))
@@ -566,18 +633,42 @@ mod tests {
 
     // --- the registry probe ---------------------------------------------
 
+    /// The programs on a pretend PC, by process number.
+    struct Open(&'static [(u32, &'static str)]);
+
+    impl Programs for Open {
+        fn name_of(&self, pid: u32) -> Option<String> {
+            let (_, name) = self.0.iter().find(|(number, _)| *number == pid)?;
+            Some((*name).to_owned())
+        }
+    }
+
     #[test]
     fn the_probe_reads_steams_active_process() {
-        assert!(RegistryProbe(Fake::Pid(4242)).client_running());
+        let steam = &[(4242, "steam.exe")];
+        assert!(RegistryProbe(Fake::Pid(4242), Open(steam)).client_running());
         assert!(
-            !RegistryProbe(Fake::Pid(0)).client_running(),
+            RegistryProbe(Fake::Pid(4242), Open(&[(4242, "Steam.exe")])).client_running(),
+            "Windows does not tell capitals apart in file names"
+        );
+        assert!(
+            !RegistryProbe(Fake::Pid(0), Open(steam)).client_running(),
             "pid 0 = exited"
         );
-        assert!(!RegistryProbe(Fake::Missing).client_running());
+        assert!(!RegistryProbe(Fake::Missing, Open(steam)).client_running());
         assert!(
-            !RegistryProbe(Fake::Fails).client_running(),
+            !RegistryProbe(Fake::Fails, Open(steam)).client_running(),
             "unreadable = not running"
         );
+    }
+
+    #[test]
+    fn a_number_that_steam_left_behind_is_not_a_running_client() {
+        // Seen on a real PC: Steam was closed and its number was still there.
+        assert!(!RegistryProbe(Fake::Pid(4242), Open(&[])).client_running());
+        // Windows hands numbers out again, so by now it can belong to anything.
+        let other = Open(&[(4242, "notsteam.exe"), (7, "steam.exe")]);
+        assert!(!RegistryProbe(Fake::Pid(4242), other).client_running());
     }
 
     // --- the attachment --------------------------------------------------

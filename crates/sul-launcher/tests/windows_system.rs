@@ -8,6 +8,7 @@
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
+use std::process::Command;
 
 use sul_core::storage::validate_game_id;
 use sul_launcher::discord::IpcTransport;
@@ -16,7 +17,7 @@ use sul_launcher::registry::{
     paths, system_scanner,
 };
 use sul_launcher::service::LibraryService;
-use sul_launcher::steam::{ClientProbe, RegistryProbe, SteamManager};
+use sul_launcher::steam::{ClientProbe, Programs, RegistryProbe, RunningPrograms, SteamManager};
 
 fn lm(view: View, path: &str) -> KeyPath {
     KeyPath::new(Hive::LocalMachine, view, path)
@@ -136,10 +137,28 @@ fn the_drive_list_has_the_system_drive_and_only_well_formed_roots() {
 #[test]
 fn the_steam_running_check_answers_without_touching_anything_and_agrees_with_itself() {
     // Whether Steam runs on the machine is not known here; the check must simply answer, and the same way twice.
-    let probe = RegistryProbe(WindowsRegistry);
+    let probe = RegistryProbe(WindowsRegistry, RunningPrograms);
     let first = probe.client_running();
     assert_eq!(first, probe.client_running());
     assert_eq!(first, SteamManager::system().client_running());
+}
+
+#[test]
+fn a_running_program_is_known_by_name_and_an_ended_one_is_not() {
+    let own = std::env::current_exe().unwrap();
+    let own = own.file_name().unwrap().to_str().unwrap();
+    let seen = RunningPrograms.name_of(std::process::id());
+    assert!(
+        seen.as_deref()
+            .is_some_and(|name| name.eq_ignore_ascii_case(own)),
+        "{seen:?} is not {own}"
+    );
+
+    let mut ended = Command::new("cmd").args(["/C", "exit"]).spawn().unwrap();
+    ended.wait().unwrap();
+    // `ended` still holds on to the program, so Windows has not given its number to another one yet.
+    assert_eq!(RunningPrograms.name_of(ended.id()), None);
+    assert_eq!(RunningPrograms.name_of(0), None);
 }
 
 fn scan(options: ScanOptions) -> Vec<sul_launcher::registry::InstalledGame> {

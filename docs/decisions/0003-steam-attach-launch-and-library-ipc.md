@@ -24,7 +24,8 @@ which the operating system hands to the running Steam client or uses to start St
   `launch(app_id) -> Result<LaunchRoute>` also says which situation it found (`RunningClient` / `StartedSteam`). One launch at a time.
   App id 0 is refused. A poisoned lock is recovered rather than wedging the manager.
 - "Is a client up?" is answered without side effects: a connected `steamworks` session, or the `pid` under
-  `HKCU\SOFTWARE\Valve\Steam\ActiveProcess` (Windows). Attaching on every launch would have shown the user as playing a test game each time.
+  `HKCU\SOFTWARE\Valve\Steam\ActiveProcess` (Windows), if the program that runs under that number is `steam.exe` (D-204). Attaching on
+  every launch would have shown the user as playing a test game each time.
 - `connect()` / `disconnect()`: the explicit, opt-in `steamworks` attachment (feature `steam`), as Valve's public test app 480, reporting
   SteamID64 (as text) and persona name. Nothing calls it yet; the UI does not offer it.
 - The real URL opener passes on only the exact string `steam://run/<digits>` (checked by parsing and re-formatting), so it cannot be made
@@ -45,6 +46,7 @@ which the operating system hands to the running Steam client or uses to start St
 - Public player metrics over HTTP (rule 3).
 - `-silent` is not used when Steam has to be started, so a closed Steam shows its window. Starting Steam with `-silent` first is a possible
   refinement, untested.
-- Nothing here has been run against a real Steam client. Whether Steam starts the game depends on Steam (ownership, installation, updates).
-- The `ActiveProcess\pid` convention is from memory of how Steam behaves and is unverified on a real machine; if it is wrong the only effect
-  is the reported route, not the launch.
+- Run against a real Steam client for the first time on 2026-12-29, on the owner's PC (D-204): Play started a closed Steam and then the
+  game, and the owner started another game the same way. Whether Steam starts a game still depends on Steam (ownership, installation, updates).
+- That run also showed that the number under `ActiveProcess\pid` can outlive Steam, and Windows hands numbers out again. So the number alone
+  no longer counts. Only the reported route was ever wrong, not the launch.
