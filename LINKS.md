@@ -17,6 +17,7 @@ A row is not proof that a thing works or is safe: read its current documentation
 | `chacha20poly1305`, `zeroize` | Encryption and wiping secrets | Apache-2.0 OR MIT |
 | `notify` | Watching files | CC0-1.0 |
 | `winreg` | Windows registry | MIT |
+| `webview2-com`, `windows-core` | Letting the page engine rest while SUL is minimised (Windows) | MIT (`windows-core` MIT OR Apache-2.0) |
 | `tracing`, `tracing-subscriber` | Logging | MIT |
 | `thiserror`, `miette` | Errors | MIT OR Apache-2.0 (`miette` Apache-2.0) |
 | `arc-swap`, `parking_lot`, `crossbeam-utils` | Threads and shared state | MIT OR Apache-2.0 |
@@ -34,3 +35,11 @@ A row is not proof that a thing works or is safe: read its current documentation
 | `tsx`, `happy-dom`, `@happy-dom/global-registrator` | Interface tests | MIT |
 | `fake-indexeddb` | Interface tests | Apache-2.0 |
 | `@types/*` | Type definitions | MIT |
+
+## Test runs on GitHub (used there only, nothing of them is in SUL; licences read 2026-12-29)
+| Building block | Used for | Licence |
+|---|---|---|
+| `actions/checkout`, `actions/setup-node` | Getting the code and Node.js | MIT |
+| `dtolnay/rust-toolchain` | Getting Rust | MIT |
+| `Swatinem/rust-cache` | Keeping compiled libraries between runs | LGPL-3.0 |
+| `taiki-e/install-action` | Installing `cargo-deny` | MIT OR Apache-2.0 |

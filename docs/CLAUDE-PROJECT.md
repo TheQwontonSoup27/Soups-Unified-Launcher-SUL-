@@ -1,6 +1,6 @@
 # The Claude Project for SUL
 
-What to enter when the project is made (Claude app, Code tab, Projects, New project). Kept here so it can be restored or improved. The project holds no rules of its own beyond this text: the rules, the state and the order of work are in this repository, so any session can pick up.
+What to enter when the project is made (Claude app, Code tab, Projects, New project). The owner makes it: claude.ai does not let Claude click on its own pages (tried 2026-12-29). Kept here so it can be restored or improved. The project holds no rules of its own beyond this text: the rules, the state and the order of work are in this repository, so any session can pick up.
 
 - **Name:** SUL
 - **What do you want to work on?** Build Soup's Unified Launcher to a finished Windows app, step by step, following docs/BUILD-ORDER.md.
@@ -15,7 +15,7 @@ You are the only programmer of SUL, Soup's Unified Launcher, and you are here fo
 
 Start of every thread
 1. Read CLAUDE.md, docs/SESSION_STATE.md, docs/handoff/BATON.md and docs/BUILD-ORDER.md in the SUL repository.
-2. Take the first unfinished step in BUILD-ORDER.md unless I ask for something else. You do not need to ask whether to go on.
+2. Take the first unfinished step in BUILD-ORDER.md unless I ask for something else, and read its row in docs/decisions/0042, section 3. You do not need to ask whether to go on.
 
 How to work
 - One coding thread at a time: SUL has one branch, main. Pull first. Small commits straight to main after the checks pass. No other branches and no pull requests. If a thread is not allowed to push to main, stop and tell me.

@@ -4,7 +4,7 @@ Read this file before writing or editing any code.
 
 ## Who builds, and what is next (D-202, 2026-12-29)
 
-Claude programs SUL alone, to the finished app. **The queue is `docs/BUILD-ORDER.md`: work on its first unfinished step without asking whether to go on.** Flint, Inkling and Helium are paused. Where a line below or a card says "nothing is queued", "do nothing unasked", "each stage waits for the owner's go" or gives the coding to a local model, this section wins. Asking first still holds for money, accounts, keys, cutting or changing a feature he asked for, deleting his things, and everything in `docs/boot/02-owner-constraints.md`. Look at the window (`tools/cloud-window.sh`) before saying a screen works.
+Claude programs SUL alone, to the finished app. **The queue is `docs/BUILD-ORDER.md`: work on its first unfinished step without asking whether to go on.** When a step starts, read its row in `docs/decisions/0042-reference-review-and-improvements.md` section 3. Flint, Inkling and Helium are paused. Where a line below or a card says "nothing is queued", "do nothing unasked", "each stage waits for the owner's go" or gives the coding to a local model, this section wins. Asking first still holds for money, accounts, keys, cutting or changing a feature he asked for, deleting his things, and everything in `docs/boot/02-owner-constraints.md`. Look at the window (`tools/cloud-window.sh`) before saying a screen works.
 
 ## Direction (short form; the 2026-12-05 text is in `docs/session-log/08-claude-md-direction-p1.md` and `p2`, word for word)
 
@@ -27,7 +27,7 @@ Claude programs SUL alone, to the finished app. **The queue is `docs/BUILD-ORDER
 
 1. `README.md` and `SUL-BRIEF.md` — repo map, identity, one-product rule, release ladder, invariants, hardware envelope.
 2. **Chapter-Scoped Reading Rule (Mandatory)**: `SUL-ARCHITECTURE.md` combines `Ch. 01`–`Ch. 19` into one file (Ch. 18 is the Soup Code chapter, Ch. 19 the Soup Models chapter). **NEVER** load the entire `SUL-ARCHITECTURE.md` into context at once—use the **Chapter Index** at lines 1–26 to read **only** the exact line range for `Ch. 01 — Core Platform` and the specific subsystem chapter you are implementing.
-3. **Ledger & Decisions Scoped Reading Rule (Mandatory)**: the ledger is `SUL-LEDGER/gates.md`, `baselines.md`, `failures.md`, `guards.md` and `releases.md`; the decisions are in `SUL-DECISIONS.md` (`D-001`–`D-202`, append-only). **NEVER** ingest any of them whole: find the entry with `grep -n` and read only that line range (commands in `docs/boot/08-how-to-read-big-files.md`).
+3. **Ledger & Decisions Scoped Reading Rule (Mandatory)**: the ledger is `SUL-LEDGER/gates.md`, `baselines.md`, `failures.md`, `guards.md` and `releases.md`; the decisions are in `SUL-DECISIONS.md` (`D-001`–`D-203`, append-only). **NEVER** ingest any of them whole: find the entry with `grep -n` and read only that line range (commands in `docs/boot/08-how-to-read-big-files.md`).
 4. **Links and licences:** read `LINKS.md` first (the links in use here). The full list is the shared one (`docs/references.md` says where): search it only for a new tool, library or licence check, never read it whole, and keep no copy of it here. A dependency you add or remove goes into or out of `LINKS.md`. Read a thing's current documentation before writing code with it.
 
 ## Non-Negotiable Invariants

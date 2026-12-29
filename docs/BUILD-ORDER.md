@@ -1,6 +1,6 @@
 # Build order: from today to the finished app
 
-Since 2026-12-29 Claude programs SUL alone (D-202). This is the queue. Work on the first step that is not done, in small pieces that each leave SUL working. The order is Claude's proposal; the owner can move, add or stop anything. The full plan stays in `SUL-ARCHITECTURE.md`; the designs he agreed to are in the notes named below.
+Since 2026-12-29 Claude programs SUL alone (D-202). This is the queue. Work on the first step that is not done, in small pieces that each leave SUL working. The order is Claude's proposal; the owner can move, add or stop anything. The full plan stays in `SUL-ARCHITECTURE.md`; the designs he agreed to are in the notes named below. **What to adopt at each step: note 0042, section 3.**
 
 **Three things that keep it honest**
 - A step is done only when the owner can use it in the window, not when its rules pass tests.
