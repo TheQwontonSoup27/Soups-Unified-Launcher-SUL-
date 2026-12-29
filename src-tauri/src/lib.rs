@@ -181,6 +181,9 @@ fn handlers<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Sen
 
 pub fn run() {
     tracing_subscriber::fmt::init();
+    // This line and three more ("the window exists", "the library is open", "the interface is connected") say where the time of
+    // a start goes; the Windows window check reports them (.github/scripts/open-window.ps1).
+    tracing::info!("SUL starts");
 
     let root = app_root();
     let mode = portability::detect_mode(&root);
@@ -209,6 +212,7 @@ pub fn run() {
             }
         })
         .setup(move |app| {
+            tracing::info!("the window exists");
             #[cfg(windows)]
             if let Some(bell) = bell {
                 let app = app.handle().clone();
@@ -227,6 +231,7 @@ pub fn run() {
                 tracing::warn!(path = %dir.display(), %error, "cannot create the data folder");
             }
             app.manage(commands::AppState::open(&dir.join("library.json")));
+            tracing::info!("the library is open");
             Ok(())
         })
         .invoke_handler(handlers())

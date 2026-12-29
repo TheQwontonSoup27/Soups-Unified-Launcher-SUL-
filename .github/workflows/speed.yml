@@ -1,0 +1,64 @@
+name: Speed
+# Slower measurements that are not needed on every push: what SUL's window costs, and how fast files are copied. They inform and
+# never judge SUL. Started by hand (Actions, Speed, Run workflow), or by a push that changes the measuring tools themselves.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/speed.yml
+      - .github/scripts/window-cost.ps1
+      - src-tauri/examples/window_cost.rs
+      - crates/sul-core/examples/copy_speed.rs
+
+permissions:
+  contents: read
+
+concurrency:
+  group: speed-${{ github.ref }}
+  cancel-in-progress: true
+
+# The building blocks are pinned to the same commits as in ci.yml; change both together.
+jobs:
+  window:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: npm run ui:build
+      # `try` is the released program without the slowest build step, so these numbers are close to what a person gets.
+      - run: cargo build --profile try -p sul-tauri --bin sul-tauri --example window_cost --features tauri/custom-protocol --locked
+      - name: open the window
+        shell: pwsh
+        timeout-minutes: 5
+        run: ./.github/scripts/open-window.ps1 -Exe target\try\sul-tauri.exe
+      - name: what the window costs
+        shell: pwsh
+        timeout-minutes: 6
+        run: ./.github/scripts/window-cost.ps1 -Exe target\try\examples\window_cost.exe
+
+  files:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: cargo build --profile try -p sul-core --example copy_speed --locked
+      - name: how fast files are copied
+        shell: pwsh
+        timeout-minutes: 10
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $said = @(target\try\examples\copy_speed.exe $env:RUNNER_TEMP 2>&1 | ForEach-Object { "$_" })
+          $code = $LASTEXITCODE
+          $said | Write-Host
+          Write-Host "::notice title=How fast files are copied::$($said -join '%0A')"
+          exit $code

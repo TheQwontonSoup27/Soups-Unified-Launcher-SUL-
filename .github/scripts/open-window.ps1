@@ -3,8 +3,8 @@
 #   2. the interface loaded and reached the Rust side (`app_info` writes one line to the log when the page asks for it);
 #   3. opened a second time while minimised, the second SUL ends at once and the first one's window comes back;
 #   4. the window closes when asked, and the program ends without an error.
-# It also measures, and says in the same notice: how long until the interface was connected, and how much memory SUL and its page
-# engine hold when open and 15 seconds after being minimised. A measurement never fails the check: the machine is shared and slow.
+# It also measures, and says in the same notice: when each part of the start was done, and how much memory SUL and its page engine
+# hold when open and 15 seconds after being minimised. A measurement never fails the check: the machine is shared and slow.
 # It runs in portable mode in a temporary folder, so it reads and writes no one's settings. It scans no games.
 param([Parameter(Mandatory)][string]$Exe)
 $ErrorActionPreference = 'Stop'
@@ -17,7 +17,6 @@ $log = Join-Path $root 'out.txt'
 $errors = Join-Path $root 'err.txt'
 $connected = 'the interface is connected'
 
-$clock = [System.Diagnostics.Stopwatch]::StartNew()
 $app = Start-Process -FilePath $Exe -PassThru -RedirectStandardOutput $log -RedirectStandardError $errors
 $null = $app.Handle   # keeps the exit code readable after the program ends
 
@@ -40,6 +39,12 @@ function Get-Memory {
     foreach ($p in Get-Process -Id $tree -ErrorAction SilentlyContinue) { $held += $p.WorkingSet64; $own += $p.PrivateMemorySize64 }
     '{0:N0} / {1:N0} MB in {2} processes' -f ($held / 1MB), ($own / 1MB), $tree.Count
 }
+# When SUL wrote a line with these words, in seconds after Windows started the program.
+function Get-When([string]$Words) {
+    $line = Select-String -Path $log -SimpleMatch $Words | Select-Object -First 1
+    if ("$line" -notmatch '(\d{4}-\d\d-\d\dT[\d:.]+Z)') { return 'unknown' }
+    '{0:N2} s' -f ([DateTimeOffset]::Parse($Matches[1]) - [DateTimeOffset]$app.StartTime).TotalSeconds
+}
 Add-Type -Namespace Sul -Name Window -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindowAsync(System.IntPtr window, int how); [DllImport("user32.dll")] public static extern bool IsIconic(System.IntPtr window);'
 
 $title = ''
@@ -57,7 +62,7 @@ if (-not $title) { Fail 'no window appeared in 90 seconds' }
 if ($title -ne 'Soups Unified Launcher') { Fail "the window is called '$title'" }
 if (-not $loaded) { Fail 'the window opened, but the interface never reached the Rust side' }
 
-$ready = $clock.Elapsed.TotalSeconds
+$start = "SUL's own code ran after $(Get-When 'SUL starts'), the window existed after $(Get-When 'the window exists'), the library was open after $(Get-When 'the library is open'), the interface was connected after $(Get-When $connected)"
 
 Start-Sleep -Seconds 10   # past the opening picture, and settled
 $app.Refresh()
@@ -85,4 +90,4 @@ if (-not $app.Responding) { Fail 'the window is not responding after being minim
 if (-not $app.CloseMainWindow()) { Fail 'the window did not take the request to close' }
 if (-not $app.WaitForExit(30000)) { Fail 'it was still running 30 seconds after it was asked to close' }
 if ($app.ExitCode -ne 0) { Fail "it closed with code $($app.ExitCode)" }
-Write-Host "::notice::SUL opened its window, the interface loaded, and it closed cleanly. Opened a second time, it showed the same window. Interface connected after $('{0:N1}' -f $ready) s. Memory held / own: open $open; minimised $small."
+Write-Host "::notice::SUL opened its window, the interface loaded, and it closed cleanly. Opened a second time, it showed the same window. The start: $start. Memory held / own: open $open; minimised $small."
