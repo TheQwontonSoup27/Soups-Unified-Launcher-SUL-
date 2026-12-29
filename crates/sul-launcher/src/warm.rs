@@ -13,7 +13,7 @@ use sul_core::drive::Kind;
 use sul_core::warm::{self, Memory, Part, Plan};
 
 use crate::service::{GameView, unix_now};
-use crate::steam::{SteamManager, lock};
+use crate::steam::lock;
 
 /// How much is read a second time to show that it comes from memory now.
 const SAMPLE: u64 = 256 * 1024 * 1024;
@@ -216,11 +216,11 @@ impl Run {
 }
 
 impl Warmer {
-    /// Wired to this computer. `steam` says when a game runs.
-    pub fn system(steam: SteamManager) -> Self {
+    /// Wired to this computer.
+    pub fn system(game_running: impl Fn() -> bool + Send + Sync + 'static) -> Self {
         Self::new(Around {
             memory: Box::new(warm::memory),
-            game_running: Box::new(move || steam.game_running()),
+            game_running: Box::new(game_running),
             every: Duration::from_secs(1),
         })
     }

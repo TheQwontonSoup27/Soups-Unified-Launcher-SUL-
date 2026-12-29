@@ -4,10 +4,10 @@ import { afterEach, beforeEach, describe, test } from "node:test";
 import { App } from "../src/App";
 import { Cover } from "../src/components/Cover";
 import { Covers, type CoversApi } from "../src/lib/covers";
-import type { GameView, LibraryApi } from "../src/lib/library";
+import type { GameView } from "../src/lib/library";
 import GameLibrary from "../src/views/GameLibrary";
 import { fakeCatalogue } from "./catalogue-fake";
-import { gogGame, steamGame } from "./fixtures";
+import { aLibrary, gogGame, steamGame } from "./fixtures";
 
 /** What watches whether a card is near the window. The test says when it is. */
 class FakeWatcher {
@@ -42,17 +42,6 @@ afterEach(() => {
 });
 
 const GAMES = [steamGame, gogGame];
-const library: LibraryApi = {
-  list: async () => GAMES,
-  scan: async () => ({ games: GAMES, added: 0, updated: 0, returned: 0, missing: 0 }),
-  matrix: async () => {
-    throw "not used here";
-  },
-  tick: async () => {
-    throw "not used here";
-  },
-  play: async () => {},
-};
 
 /** `sizes` says how large the picture of each game is; its address then ends in that number. */
 function fakeCovers(sizes: Record<string, number>) {
@@ -67,7 +56,7 @@ function fakeCovers(sizes: Record<string, number>) {
 }
 
 async function show(covers: Covers | undefined, catalogue = fakeCatalogue(GAMES)) {
-  const page = await mount(<GameLibrary api={library} managerApi={null} playApi={null} catalogueApi={catalogue.api} warmApi={null} covers={covers} />);
+  const page = await mount(<GameLibrary api={aLibrary(GAMES)} managerApi={null} playApi={null} catalogueApi={catalogue.api} warmApi={null} covers={covers} />);
   pages.push(page);
   await settle();
   return page.host;

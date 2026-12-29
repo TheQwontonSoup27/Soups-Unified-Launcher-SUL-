@@ -12,6 +12,7 @@ import {
   type GameView,
   type LibraryApi,
   type MatrixView,
+  type Played,
   type ScanView,
 } from "../src/lib/library";
 import { adultGame, gogGame, matrixFor, steamGame } from "./fixtures";
@@ -23,6 +24,9 @@ class FakeApi implements LibraryApi {
   failNext: Record<string, string> = {};
   /** Holds a call open until released, to test overlapping operations. */
   gate: Promise<void> | null = null;
+  /** The programs to pick from, when it cannot tell which one is the game. */
+  unclear: string[] | null = null;
+  runs: string[] = [];
 
   private async enter(name: string): Promise<void> {
     this.calls.push(name);
@@ -59,6 +63,20 @@ class FakeApi implements LibraryApi {
   async play(appId: number) {
     await this.enter(`play:${appId}`);
   }
+  async start(id: string, program: string | null): Promise<Played> {
+    await this.enter(`start:${id}:${program}`);
+    if (program === null && this.unclear) return { state: "unclear", programs: this.unclear };
+    this.runs = [id];
+    return { state: "started", program: program ?? "bin/Alpha.exe" };
+  }
+  async programs(id: string) {
+    await this.enter(`programs:${id}`);
+    return { programs: ["bin/Alpha.exe", "tools/other.exe"], now: "bin/Alpha.exe" };
+  }
+  async running() {
+    await this.enter("running");
+    return this.runs;
+  }
   private build(id: string): MatrixView {
     return matrixFor(this.games.find((g) => g.id === id)!, this.ticked[id] ?? []);
   }
@@ -75,7 +93,7 @@ test("opening the page shows the saved library without scanning", async () => {
   const lib = new LibraryController(api);
   assert.equal(lib.getSnapshot().loaded, false);
   await lib.load();
-  assert.deepEqual(api.calls, ["list"]);
+  assert.deepEqual(api.calls, ["list", "running"]);
   assert.equal(lib.getSnapshot().loaded, true);
   assert.deepEqual(lib.getSnapshot().games.map((g) => g.id), ["steam-553850", "gog-1"]);
 });
@@ -163,7 +181,7 @@ test("scan summaries and Play reasons read plainly", () => {
   assert.equal(describeScan(view({ games: [steamGame, ...adults], added: 2 })), "Found 3 games (2 new). Marked 18+ and shown only while their button is pressed: 2.");
 
   assert.equal(playBlockedReason(steamGame), null);
-  assert.match(playBlockedReason(gogGame)!, /Only Steam games/);
+  assert.equal(playBlockedReason(gogGame), null);
   assert.match(playBlockedReason({ ...steamGame, present: false })!, /Not found on the last scan/);
   assert.equal(messageOf("text"), "text");
   assert.equal(messageOf(new Error("boom")), "boom");
@@ -280,29 +298,132 @@ test("the grid's headline follows the saved matrix", async () => {
 // ---------------------------------------------------------------------------
 
 test("Play hands a Steam game's app id to the backend and confirms", async () => {
-  const api = new FakeApi();
-  const lib = new LibraryController(api);
-  await lib.load();
+  const { api, lib } = await listed();
   lib.play(steamGame);
   assert.equal(lib.getSnapshot().pending[pendingKey("steam-553850", "play")], true);
   await settle();
-  assert.deepEqual(api.calls.filter((c) => c.startsWith("play:")), ["play:553850"]);
+  assert.deepEqual(api.calls, ["play:553850"]);
   assert.equal(lib.getSnapshot().notices["steam-553850"], "Asked Steam to start Helldivers 2.");
   assert.equal(lib.getSnapshot().pending[pendingKey("steam-553850", "play")], undefined);
 });
 
-test("Play never reaches the backend for a game that is not from Steam or not found", async () => {
+test("Play never reaches the backend for a game that the last scan did not find", async () => {
   const api = new FakeApi();
   const lib = new LibraryController(api);
   await lib.load();
+  api.calls.length = 0;
 
+  for (const game of [steamGame, gogGame]) {
+    lib.play({ ...game, present: false });
+    await settle();
+    assert.match(lib.getSnapshot().gameErrors[game.id]!, /Not found on the last scan/);
+  }
+  assert.deepEqual(api.calls, []);
+});
+
+/** A library with its games listed, and the calls from then on. */
+async function listed() {
+  const api = new FakeApi();
+  const lib = new LibraryController(api);
+  await lib.load();
+  api.calls.length = 0;
+  return { api, lib };
+}
+
+test("Play starts a game that no store starts, says with which program, and shows that it runs until it has ended", async () => {
+  const { api, lib } = await listed();
+  const key = pendingKey("gog-1", "play");
+  const button: string[] = [];
+  lib.subscribe(() => {
+    const s = lib.getSnapshot();
+    button.push(s.pending[key] ? "starting" : s.running.includes("gog-1") ? "running" : "play");
+  });
   lib.play(gogGame);
-  lib.play({ ...steamGame, present: false });
   await settle();
+  assert.deepEqual(api.calls, ["start:gog-1:null", "running"]);
+  assert.match(lib.getSnapshot().notices["gog-1"]!, /^Started Alpha with bin\/Alpha\.exe\./);
+  assert.deepEqual([...new Set(button)], ["starting", "running"], "never back to Play in between");
 
-  assert.deepEqual(api.calls.filter((c) => c.startsWith("play:")), []);
-  assert.match(lib.getSnapshot().gameErrors["gog-1"]!, /Only Steam games/);
-  assert.match(lib.getSnapshot().gameErrors["steam-553850"]!, /Not found on the last scan/);
+  api.runs = [];
+  await lib.poll();
+  assert.equal(button.at(-1), "play");
+});
+
+test("a page that opens while a game runs shows that, and one that cannot ask keeps what it knew", async () => {
+  const api = new FakeApi();
+  api.runs = ["gog-1"];
+  const lib = new LibraryController(api);
+  await lib.load();
+  assert.deepEqual(lib.getSnapshot().running, ["gog-1"]);
+  api.failNext["running"] = "no answer";
+  await lib.poll();
+  assert.deepEqual(lib.getSnapshot().running, ["gog-1"]);
+  assert.equal(lib.getSnapshot().error, null);
+});
+
+test("a game that was started runs, also when something went wrong after that", async () => {
+  const { api, lib } = await listed();
+  api.failNext["start"] = "Alpha was started, but SUL cannot remember your choice: the drive is full";
+  api.runs = ["gog-1"];
+  lib.play(gogGame);
+  await settle();
+  assert.match(lib.getSnapshot().gameErrors["gog-1"]!, /cannot remember/);
+  assert.deepEqual(lib.getSnapshot().running, ["gog-1"]);
+});
+
+test("when SUL cannot tell which program is the game it asks, and the answer starts it", async () => {
+  const { api, lib } = await listed();
+  api.unclear = ["one.exe", "two.exe"];
+  lib.play(gogGame);
+  await settle();
+  assert.deepEqual(lib.getSnapshot().asking, { game: gogGame, programs: ["one.exe", "two.exe"], now: null });
+  assert.equal(lib.getSnapshot().notices["gog-1"], undefined);
+
+  api.failNext["start"] = "Windows could not start two.exe";
+  lib.pick("two.exe");
+  await settle();
+  assert.ok(lib.getSnapshot().asking, "the question stays, so another one can be picked");
+  assert.equal(lib.getSnapshot().gameErrors["gog-1"], "Windows could not start two.exe");
+
+  api.calls.length = 0;
+  lib.pick("two.exe");
+  await settle();
+  assert.deepEqual(api.calls, ["start:gog-1:two.exe", "running"]);
+  assert.equal(lib.getSnapshot().asking, null);
+  assert.match(lib.getSnapshot().notices["gog-1"]!, /two\.exe/);
+});
+
+test("the owner can choose another program than the one Play takes, or leave it", async () => {
+  const { api, lib } = await listed();
+  api.failNext["programs"] = "there is no program (.exe) in the folder of Alpha";
+  lib.choose(gogGame);
+  await settle();
+  assert.equal(lib.getSnapshot().asking, null);
+  assert.match(lib.getSnapshot().gameErrors["gog-1"]!, /no program/);
+
+  lib.choose(gogGame);
+  lib.choose(gogGame); // A double-click asks once.
+  await settle();
+  assert.deepEqual(lib.getSnapshot().asking, { game: gogGame, programs: ["bin/Alpha.exe", "tools/other.exe"], now: "bin/Alpha.exe" });
+  assert.equal(lib.getSnapshot().gameErrors["gog-1"], undefined);
+  lib.leave();
+  assert.equal(lib.getSnapshot().asking, null);
+  assert.deepEqual(api.calls, ["programs:gog-1", "programs:gog-1"], "nothing was started");
+});
+
+test("an answer that comes late does not close the question about another game", async () => {
+  const { api, lib } = await listed();
+  const other = { ...gogGame, id: "gog-2", name: "Beta" };
+  let release!: () => void;
+  api.gate = new Promise<void>((resolve) => (release = resolve));
+  lib.play(gogGame); // Windows asks something first.
+  api.gate = null;
+  lib.choose(other);
+  await settle();
+  release();
+  await settle();
+  assert.match(lib.getSnapshot().notices["gog-1"]!, /^Started Alpha/);
+  assert.equal(lib.getSnapshot().asking?.game.id, "gog-2");
 });
 
 test("a failed launch is shown and replaces an earlier confirmation", async () => {

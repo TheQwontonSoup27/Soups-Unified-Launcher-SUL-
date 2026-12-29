@@ -2,10 +2,9 @@ import { absent, act, choose, click, installTauri, mount, one, resetBrowser, set
 import assert from "node:assert/strict";
 import { beforeEach, describe, test } from "node:test";
 import { ModsPanel } from "../src/components/ModsPanel";
-import type { LibraryApi } from "../src/lib/library";
 import ModsView from "../src/views/ModsView";
 import { tauriModsApi, type DeployPlan, type PurgeItem } from "../src/lib/mods";
-import { gogGame, steamGame } from "./fixtures";
+import { aLibrary, gogGame, steamGame } from "./fixtures";
 import { buildMods, fakeMods, mod, modRoot, problem, profile } from "./mods-fake";
 
 beforeEach(() => resetBrowser());
@@ -685,21 +684,10 @@ describe("what the panel sends to the real invoke", () => {
 });
 
 describe("the Mods & Mod Builder page", () => {
-  const libraryApi = (): LibraryApi => ({
-    list: async () => GAMES,
-    scan: async () => ({ games: GAMES, added: 0, updated: 0, returned: 0, missing: 0 }),
-    matrix: async () => {
-      throw "not used here";
-    },
-    tick: async () => {
-      throw "not used here";
-    },
-    play: async () => {},
-  });
 
   test("it says what is built and what is not, uses the library's game names, and the mods panel sits between them", async () => {
     const fake = fakeMods(world());
-    const { host, unmount } = await mount(<ModsView api={fake.api} libraryApi={libraryApi()} />);
+    const { host, unmount } = await mount(<ModsView api={fake.api} libraryApi={aLibrary(GAMES)} />);
     await settle();
     assert.equal(one(host, "h1").textContent, "Mods & Mod Builder");
     assert.match(host.textContent ?? "", /mod profiles, deploy\/purge, the builder, patches and external tools are built and Experimental; conflict analysis and measured comparisons are not built/);
@@ -717,7 +705,7 @@ describe("the Mods & Mod Builder page", () => {
     const calls = installTauri(() => {
       throw "the real mods backend must not be used here";
     });
-    const { host, unmount } = await mount(<ModsView libraryApi={libraryApi()} />);
+    const { host, unmount } = await mount(<ModsView libraryApi={aLibrary(GAMES)} />);
     await settle();
     assert.match(panel(host).textContent ?? "", /Browser preview/);
     assert.deepEqual(calls.calls.filter((c) => c.cmd.startsWith("mods_") || c.cmd.startsWith("builder_") || c.cmd.startsWith("tools_")), []);

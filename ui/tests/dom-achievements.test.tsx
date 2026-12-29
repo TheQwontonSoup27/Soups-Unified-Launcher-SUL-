@@ -5,11 +5,10 @@ import { createRoot } from "react-dom/client";
 import { Achievements } from "../src/components/Achievements";
 import type { AchievementSet, Tally } from "../src/lib/achievements";
 import { HoursController } from "../src/lib/hours";
-import type { LibraryApi } from "../src/lib/library";
 import GameLibrary from "../src/views/GameLibrary";
 import PlaytimeTracker from "../src/views/PlaytimeTracker";
 import { fakeCatalogue } from "./catalogue-fake";
-import { gogGame, steamGame } from "./fixtures";
+import { aLibrary, gogGame, steamGame } from "./fixtures";
 import { achievement, achievementSet, at, fakeHours, hoursView, played, tally } from "./hours-fake";
 
 beforeEach(() => resetBrowser());
@@ -128,14 +127,12 @@ describe("the achievements in the details of a game", () => {
 });
 
 describe("the achievements in the library", () => {
-  const none = async () => Promise.reject("not used here");
-  const library: LibraryApi = { list: async () => [steamGame, gogGame], scan: none, matrix: none, tick: none, play: none };
   const card = (host: HTMLElement, name: string) => withText(one(host, "[aria-label='Your games']"), "article h3", name).closest("article")!;
   async function shelf(known: Tally, hours = [played(steamGame.id, 6000, { last_day: "2024-05-01" })]) {
     const fake = fakeHours(hoursView({ games: hours }));
     fake.tallies = { [steamGame.id]: known };
     fake.sets = { [steamGame.id]: [achievementSet({ unlocked: [achievement("Spoon")] })] };
-    const { host, unmount } = await mount(<GameLibrary api={library} catalogueApi={fakeCatalogue([steamGame, gogGame]).api} hours={new HoursController(fake.api)} />);
+    const { host, unmount } = await mount(<GameLibrary api={aLibrary([steamGame, gogGame])} catalogueApi={fakeCatalogue([steamGame, gogGame]).api} hours={new HoursController(fake.api)} />);
     await settle();
     return { host, unmount };
   }

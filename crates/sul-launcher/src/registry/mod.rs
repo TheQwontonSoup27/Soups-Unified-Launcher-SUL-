@@ -20,6 +20,7 @@ mod access;
 mod drives;
 mod gog;
 pub mod paths;
+mod program;
 mod search;
 mod steam_achievements;
 mod steam_apps;
@@ -37,6 +38,8 @@ use serde::{Deserialize, Serialize};
 
 pub use access::{Hive, KeyPath, RawKey, RegValue, RegistryAccess, View};
 pub use drives::{DriveLister, StaticDrives};
+pub(crate) use program::only_helps;
+pub use program::{program, programs};
 pub use steam_achievements::{Achievement, AchievementSet, SteamAchievements};
 pub use steam_apps::{SteamApp, SteamApps};
 pub use steam_hours::{NoHours, SteamHours, system_achievements, system_hours, system_pictures};
@@ -167,6 +170,14 @@ pub(crate) fn expand_env(value: &str) -> String {
 pub(crate) fn program_name(file: &str) -> Option<&str> {
     let (name, ending) = file.rsplit_once('.')?;
     ending.eq_ignore_ascii_case("exe").then_some(name)
+}
+
+/// What two names have in common however they are written: `Some_Game` and `SomeGame` are the same.
+fn letters_and_digits(text: &str) -> String {
+    text.chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect()
 }
 
 /// How deep in its folder a game's program may be. Unreal games that start without a helper need all

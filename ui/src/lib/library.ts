@@ -1,5 +1,6 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import type { Status } from "../types";
+import { expectIds } from "./shape";
 
 // ---------------------------------------------------------------------------
 // Wire types. They mirror `sul_launcher::service` (serde, snake_case); the Rust side has a test
@@ -66,9 +67,23 @@ export interface MatrixView {
   rows: FeatureRowView[];
 }
 
+/** What came of Play for a game that no store starts. Mirrors `sul_launcher::play::Played`. */
+export type Played = { state: "started"; program: string } | { state: "unclear"; programs: string[] };
+
+/** What a game can be started with. Every program is a path below its folder. */
+export interface ProgramsView {
+  /** The likeliest comes first. */
+  programs: string[];
+  /** The one that starts it now, if that is clear. */
+  now: string | null;
+}
+
 // ---------------------------------------------------------------------------
 // Backend
 // ---------------------------------------------------------------------------
+
+/** How often SUL is asked whether a game still runs. */
+export const PLAY_POLL_MS = 2000;
 
 /** The commands of `src-tauri/src/commands.rs`. */
 export interface LibraryApi {
@@ -76,7 +91,13 @@ export interface LibraryApi {
   scan(): Promise<ScanView>;
   matrix(gameId: string): Promise<MatrixView>;
   tick(gameId: string, feature: FeatureId, enabled: boolean): Promise<MatrixView>;
+  /** Asks Steam to start one of its games. */
   play(appId: number): Promise<void>;
+  /** Starts a game that no store starts. With no `program`, SUL takes the one it knows, or answers with those to pick from. */
+  start(gameId: string, program: string | null): Promise<Played>;
+  programs(gameId: string): Promise<ProgramsView>;
+  /** The ids of the games that were started with `start` and still run. */
+  running(): Promise<string[]>;
 }
 
 /** The real backend, or null in a plain browser (`npm run dev`) where there is none. */
@@ -88,6 +109,9 @@ export function tauriLibraryApi(): LibraryApi | null {
     matrix: (gameId) => invoke<MatrixView>("get_game_matrix", { gameId }),
     tick: (gameId, feature, enabled) => invoke<MatrixView>("update_feature_tick", { gameId, feature, enabled }),
     play: (appId) => invoke<void>("launch_game_command", { appId }),
+    start: (gameId, program) => invoke<Played>("play_game", { gameId, program }),
+    programs: (gameId) => invoke<ProgramsView>("play_programs", { gameId }),
+    running: async () => expectIds(await invoke<unknown>("play_now")),
   };
 }
 
@@ -132,9 +156,7 @@ export const SOURCE_LABEL: Record<GameSource, string> = {
 
 /** Why Play is unavailable for a game, or null when it can be pressed. */
 export function playBlockedReason(game: GameView): string | null {
-  if (game.steam_app_id === null) return "Only Steam games can be started from here for now.";
-  if (!game.present) return "Not found on the last scan.";
-  return null;
+  return game.present ? null : "Not found on the last scan.";
 }
 
 export function describeScan(scan: ScanView): string {
@@ -183,8 +205,12 @@ export interface LibraryState {
   gameErrors: Record<string, string>;
   /** Confirmations for one game, such as "Asked Steam to start it". */
   notices: Record<string, string>;
-  /** Operations in flight: `${gameId}:${feature}`, `${gameId}:matrix` and `${gameId}:play`. */
+  /** Operations in flight: `${gameId}:${feature}`, `${gameId}:matrix`, `${gameId}:programs` and `${gameId}:play`. */
   pending: Record<string, true>;
+  /** The ids of the games that run. Those that Steam starts are not among them. */
+  running: string[];
+  /** The game whose program the owner is asked for now. */
+  asking: ({ game: GameView } & ProgramsView) | null;
 }
 
 export const EMPTY_LIBRARY: LibraryState = {
@@ -198,6 +224,8 @@ export const EMPTY_LIBRARY: LibraryState = {
   gameErrors: {},
   notices: {},
   pending: {},
+  running: [],
+  asking: null,
 };
 
 /** What the grid and its cards may ask for. */
@@ -284,6 +312,17 @@ export class LibraryController implements LibraryActions {
     } catch (error) {
       this.set({ loaded: true, error: messageOf(error) });
     }
+    await this.poll();
+  }
+
+  /** Ask which games run. The page calls this on a timer while one does. */
+  async poll(): Promise<void> {
+    if (!this.api) return;
+    try {
+      this.set({ running: await this.api.running() });
+    } catch {
+      // Then the page keeps what it knew.
+    }
   }
 
   /** Scan this machine, then refresh the matrices that are open. */
@@ -350,25 +389,71 @@ export class LibraryController implements LibraryActions {
   }
 
   play = (game: GameView): void => {
-    void this.playAsync(game);
+    void this.playAsync(game, null);
   };
 
-  async playAsync(game: GameView): Promise<void> {
+  private async playAsync(game: GameView, program: string | null): Promise<void> {
     if (!this.api) return;
     const blocked = playBlockedReason(game);
-    if (blocked !== null || game.steam_app_id === null) {
-      this.showError(game.id, blocked ?? "Only Steam games can be started from here for now.");
+    if (blocked !== null) {
+      this.showError(game.id, blocked);
       return;
     }
     const key = pendingKey(game.id, "play");
     if (!this.begin(key)) return;
+    let unclear: string[] | null = null;
     try {
-      await this.api.play(game.steam_app_id);
-      this.showNotice(game.id, `Asked Steam to start ${game.name}.`);
+      if (game.steam_app_id === null) {
+        const played = await this.api.start(game.id, program);
+        if (played.state === "unclear") unclear = played.programs;
+        else this.showStarted(game, played.program);
+      } else {
+        await this.api.play(game.steam_app_id);
+        this.showNotice(game.id, `Asked Steam to start ${game.name}.`);
+      }
+    } catch (error) {
+      this.showError(game.id, messageOf(error));
+    } finally {
+      // Before the wait ends, so the button does not say "Play" in between.
+      if (game.steam_app_id === null) await this.poll();
+      this.end(key);
+    }
+    if (unclear !== null) this.ask(game, { programs: unclear, now: null });
+  }
+
+  private showStarted(game: GameView, program: string): void {
+    if (this.state.asking?.game.id === game.id) this.leave();
+    this.showNotice(game.id, `Started ${game.name} with ${program}. If that is the wrong program, choose another one under Details.`);
+  }
+
+  private ask(game: GameView, programs: ProgramsView): void {
+    this.clearError(game.id);
+    this.set({ asking: { game, ...programs } });
+  }
+
+  /** Ask the owner for the program of a game, also when SUL knows one. */
+  choose = (game: GameView): void => {
+    void this.chooseAsync(game);
+  };
+
+  private async chooseAsync(game: GameView): Promise<void> {
+    if (!this.api) return;
+    const key = pendingKey(game.id, "programs");
+    if (!this.begin(key)) return;
+    try {
+      this.ask(game, await this.api.programs(game.id));
     } catch (error) {
       this.showError(game.id, messageOf(error));
     } finally {
       this.end(key);
     }
   }
+
+  /** The owner's answer: start the game with this program, and remember it. */
+  pick = (program: string): void => {
+    if (this.state.asking) void this.playAsync(this.state.asking.game, program);
+  };
+
+  /** Close the question without an answer. */
+  leave = (): void => this.set({ asking: null });
 }

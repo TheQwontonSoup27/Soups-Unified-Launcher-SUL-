@@ -1,11 +1,11 @@
 import { absent, click, installTauri, mount, one, pass, resetBrowser, settle, withText, type Mounted } from "./dom";
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, test } from "node:test";
-import type { GameView, LibraryApi } from "../src/lib/library";
+import type { GameView } from "../src/lib/library";
 import { WARM_POLL_MS, type WarmApi, type WarmGame, type WarmView } from "../src/lib/warm";
 import GameLibrary from "../src/views/GameLibrary";
 import { fakeCatalogue } from "./catalogue-fake";
-import { adultGame, gogGame, steamGame } from "./fixtures";
+import { aLibrary, adultGame, gogGame, steamGame } from "./fixtures";
 
 beforeEach(() => resetBrowser());
 
@@ -22,17 +22,6 @@ const part = (game_id: string, read = 0, total = 0, left_out = 0): WarmGame => (
 /** Helldivers 2 alone. */
 const hd = (read = 0, total = 0, left_out = 0) => [part(game_id, read, total, left_out)];
 
-const library = (games: GameView[]): LibraryApi => ({
-  list: async () => games,
-  scan: async () => ({ games, added: 0, updated: 0, returned: 0, missing: 0 }),
-  matrix: async () => {
-    throw "not used here";
-  },
-  tick: async () => {
-    throw "not used here";
-  },
-  play: async () => {},
-});
 
 /** A backend whose warm-up does what the test says. Helldivers 2 and Beta are on a hard disk, Alpha is on a solid drive. */
 class FakeWarm implements WarmApi {
@@ -58,7 +47,7 @@ class FakeWarm implements WarmApi {
 }
 
 async function page(fake: WarmApi | null, catalogue: ReturnType<typeof fakeCatalogue> | null = null, games = GAMES) {
-  const m = await mount(<GameLibrary api={library(games)} managerApi={null} playApi={null} catalogueApi={catalogue?.api ?? null} warmApi={fake} />);
+  const m = await mount(<GameLibrary api={aLibrary(games)} managerApi={null} playApi={null} catalogueApi={catalogue?.api ?? null} warmApi={fake} />);
   open.push(m);
   await settle();
   return m.host;

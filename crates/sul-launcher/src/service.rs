@@ -12,7 +12,7 @@
 //! * a library file that cannot be parsed is moved aside, not overwritten, before starting empty.
 
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Mutex, MutexGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
@@ -22,7 +22,7 @@ use crate::folders::GameFolder;
 use crate::fsys::FileSystem;
 use crate::library::{LibraryEntry, LibraryIndex, MergeReport};
 use crate::matrix::{Compatibility, Feature};
-use crate::registry::{GameScanner, GameSource, ScanOptions};
+use crate::registry::{self, GameScanner, GameSource, ScanOptions};
 use crate::steam::lock;
 use sul_core::{Error, Result};
 
@@ -56,6 +56,15 @@ pub struct FolderView {
     pub adult: bool,
     /// How many of the games in it the last scan found.
     pub games: usize,
+}
+
+/// What a game can be started with. Every program is a path below its folder.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ProgramsView {
+    /// The likeliest comes first.
+    pub programs: Vec<String>,
+    /// The one that starts it now, if that is clear.
+    pub now: Option<String>,
 }
 
 /// The result of a scan: the whole library afterwards, and what the scan changed.
@@ -233,11 +242,11 @@ impl LibraryService {
     pub fn scan(&self, scanner: &dyn GameScanner) -> Result<ScanView> {
         let scanned = scanner.scan()?; // slow: the lock is not held
 
-        let mut live = lock(&self.index);
-        let mut next = live.clone();
-        let report = next.merge_scan(scanned);
-        next.save(&self.path)?;
-        *live = next;
+        let mut report = MergeReport::default();
+        let live = self.change(|index| {
+            report = index.merge_scan(scanned);
+            Ok(())
+        })?;
         Ok(scan_view(&live, &report))
     }
 
@@ -276,27 +285,75 @@ impl LibraryService {
                 folder.path.display()
             )));
         }
-        self.change_folders(|index| {
+        let live = self.change(|index| {
             index.set_folder(folder);
             Ok(())
-        })
+        })?;
+        Ok(folder_views(&live))
     }
 
     /// Take a folder out, and with it the games that only its search found. Nothing on the disk is touched.
     pub fn remove_folder(&self, id: &str) -> Result<Vec<FolderView>> {
-        self.change_folders(|index| index.remove_folder(id))
+        let live = self.change(|index| index.remove_folder(id))?;
+        Ok(folder_views(&live))
     }
 
-    fn change_folders(
+    /// Apply a change to a copy, save it, and only then make it the live library.
+    fn change(
         &self,
         change: impl FnOnce(&mut LibraryIndex) -> Result<()>,
-    ) -> Result<Vec<FolderView>> {
+    ) -> Result<MutexGuard<'_, LibraryIndex>> {
         let mut live = lock(&self.index);
         let mut next = live.clone();
         change(&mut next)?;
         next.save(&self.path)?;
         *live = next;
-        Ok(folder_views(&live))
+        Ok(live)
+    }
+
+    /// The program that starts a game, as a path below its folder: the one the owner picked, or else the one that is surely it.
+    pub fn program(&self, fs: &dyn FileSystem, game_id: &str) -> Result<Option<String>> {
+        let entry = self.entry(game_id)?;
+        let dir = &entry.game.install_dir;
+        let is_there = |program: &String| {
+            let mut path = dir.clone();
+            path.extend(program.split('/'));
+            fs.is_file(&path)
+        };
+        let picked = entry.program.filter(is_there);
+        Ok(picked.or_else(|| registry::program(fs, dir, &entry.game.name)))
+    }
+
+    pub fn programs(&self, fs: &dyn FileSystem, game_id: &str) -> Result<ProgramsView> {
+        let game = self.entry(game_id)?.game;
+        let (dir, name) = (&game.install_dir, &game.name);
+        if !fs.is_dir(dir) {
+            return Err(Error::Invalid(format!(
+                "SUL cannot reach the folder of {name}. Is its drive connected?"
+            )));
+        }
+        let programs = registry::programs(fs, dir, name);
+        if programs.is_empty() {
+            return Err(Error::Invalid(format!(
+                "there is no program (.exe) in the folder of {name}"
+            )));
+        }
+        let now = self.program(fs, game_id)?;
+        Ok(ProgramsView { programs, now })
+    }
+
+    /// From now on this program starts the game.
+    pub fn remember_program(&self, game_id: &str, program: &str) -> Result<()> {
+        self.change(|index| index.set_program(game_id, program))
+            .map(drop)
+    }
+
+    /// A copy, so nothing waits for the library while the drive is asked.
+    fn entry(&self, game_id: &str) -> Result<LibraryEntry> {
+        lock(&self.index)
+            .get(game_id)
+            .cloned()
+            .ok_or_else(|| Error::UnknownGame(game_id.to_owned()))
     }
 
     /// One game's matrix as the UI shows it.
@@ -315,11 +372,7 @@ impl LibraryService {
         let feature = Feature::from_id(feature)
             .ok_or_else(|| Error::Invalid(format!("unknown feature {feature:?}")))?;
 
-        let mut live = lock(&self.index);
-        let mut next = live.clone();
-        next.set_feature_enabled(game_id, feature, enabled)?;
-        next.save(&self.path)?;
-        *live = next;
+        let live = self.change(|index| index.set_feature_enabled(game_id, feature, enabled))?;
         live.get(game_id)
             .map(matrix_view)
             .ok_or_else(|| Error::UnknownGame(game_id.to_owned()))
@@ -490,6 +543,82 @@ mod tests {
     fn scanning_the_system_is_unsupported_off_windows() {
         let (_dir, service) = fresh();
         assert!(matches!(service.scan_system(), Err(Error::Unsupported(_))));
+    }
+
+    // --- programs --------------------------------------------------------
+
+    /// The library with the game "Alpha", and its folder with these programs.
+    fn alpha_with(programs: &[&str]) -> (tempfile::TempDir, LibraryService, FakeFs) {
+        let (dir, service) = fresh();
+        service.scan(&two_games()).unwrap();
+        let folder = PathBuf::from(r"D:\Games\gog-1");
+        let fs = programs.iter().fold(FakeFs::new(), |fs, program| {
+            let mut path = folder.clone();
+            path.extend(program.split('/'));
+            fs.file(path, "")
+        });
+        (dir, service, fs)
+    }
+
+    #[test]
+    fn a_game_starts_with_the_program_that_is_surely_its_own() {
+        let (_dir, service, fs) = alpha_with(&["setup.exe", "bin/Alpha.exe"]);
+        let program = service.program(&fs, "gog-1").unwrap();
+        assert_eq!(program.as_deref(), Some("bin/Alpha.exe"));
+        let ProgramsView { programs, now } = service.programs(&fs, "gog-1").unwrap();
+        assert_eq!(programs, ["bin/Alpha.exe", "setup.exe"]);
+        assert_eq!(now, program);
+        for unknown in [
+            service.program(&fs, "nope").map(|_| ()),
+            service.programs(&fs, "nope").map(|_| ()),
+            service.remember_program("nope", "x.exe"),
+        ] {
+            assert!(matches!(unknown, Err(Error::UnknownGame(_))));
+        }
+    }
+
+    #[test]
+    fn the_program_the_owner_picked_comes_first() {
+        let (dir, service, fs) = alpha_with(&["one.exe", "sub/two.exe", "sub/three.exe"]);
+        assert_eq!(
+            service.program(&fs, "gog-1").unwrap().as_deref(),
+            Some("one.exe")
+        );
+        service.remember_program("gog-1", "sub/two.exe").unwrap();
+        let again = LibraryService::open(dir.path().join("library.json")).unwrap();
+        assert_eq!(
+            again.program(&fs, "gog-1").unwrap().as_deref(),
+            Some("sub/two.exe")
+        );
+    }
+
+    #[test]
+    fn a_picked_program_that_is_gone_no_longer_counts() {
+        let (_dir, service, fs) = alpha_with(&["Alpha.exe", "other.exe"]);
+        service.remember_program("gog-1", "old/Alpha.exe").unwrap();
+        assert_eq!(
+            service.program(&fs, "gog-1").unwrap().as_deref(),
+            Some("Alpha.exe")
+        );
+    }
+
+    #[test]
+    fn it_says_why_there_is_no_program_to_choose_from() {
+        let (_dir, service, fs) = alpha_with(&["readme.txt"]);
+        assert_eq!(service.program(&fs, "gog-1").unwrap(), None);
+        let why = service.programs(&fs, "gog-1").unwrap_err().to_string();
+        assert!(
+            why.contains("no program (.exe)") && why.contains("Alpha"),
+            "{why}"
+        );
+
+        let unplugged = FakeFs::new();
+        assert_eq!(service.program(&unplugged, "gog-1").unwrap(), None);
+        let why = service
+            .programs(&unplugged, "gog-1")
+            .unwrap_err()
+            .to_string();
+        assert!(why.contains("cannot reach the folder of Alpha"), "{why}");
     }
 
     // --- added folders ---------------------------------------------------

@@ -16,6 +16,7 @@
 //! | The persisted library: scan results plus each game's ticks                                            | [`library`]    |
 //! | The library as the UI uses it (scan, list, matrix, tick)                                              | [`service`]    |
 //! | Warming a game up: its files are read ahead of time, one game at a time                               | [`warm`]       |
+//! | Playing the games that no store starts, and knowing which of them run                                 | [`play`]       |
 //! | How long the games were played: Steam's totals, written down day by day                                | [`hours`]      |
 //! | Which achievements are unlocked, of all games together                                                | [`achievements`] |
 //! | Discord Rich Presence over local IPC (opt-in)                                                         | [`discord`]    |
@@ -35,6 +36,9 @@ mod kept;
 pub mod library;
 pub mod matrix;
 pub mod pictures;
+pub mod play;
+#[cfg(windows)]
+mod processes;
 pub mod registry;
 pub mod service;
 pub mod steam;

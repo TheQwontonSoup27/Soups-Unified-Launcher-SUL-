@@ -4,8 +4,7 @@ import { beforeEach, describe, test } from "node:test";
 import { BuilderPanel } from "../src/components/BuilderPanel";
 import { tauriBuilderApi } from "../src/lib/builder";
 import ModsView from "../src/views/ModsView";
-import type { LibraryApi } from "../src/lib/library";
-import { gogGame, steamGame } from "./fixtures";
+import { aLibrary, gogGame, steamGame } from "./fixtures";
 import { HEX64, aPlan, aRecipe, fakeBuilder, mod, modRoot, recipeView } from "./builder-fake";
 import { fakeMods } from "./mods-fake";
 
@@ -536,24 +535,11 @@ describe("what the panel sends to the real invoke", () => {
 });
 
 describe("the Mods page", () => {
-  const libraryApi = (): LibraryApi => ({
-    list: async () => GAMES,
-    scan: async () => ({ games: GAMES, added: 0, updated: 0, returned: 0, missing: 0 }),
-    matrix: async () => {
-      throw "not used here";
-    },
-    tick: async () => {
-      throw "not used here";
-    },
-    play: async () => {
-      throw "not used here";
-    },
-  });
 
   test("shows the builder panel after the mods panel, and the not-built note no longer names the builder, patches or external tools", async () => {
     const builder = fakeBuilder(world());
     const mods = fakeMods();
-    const { host, unmount } = await mount(<ModsView api={mods.api} builderApi={builder.api} libraryApi={libraryApi()} />);
+    const { host, unmount } = await mount(<ModsView api={mods.api} builderApi={builder.api} libraryApi={aLibrary(GAMES)} />);
     await settle();
     const text = host.textContent ?? "";
     assert.match(text, /mod profiles, deploy\/purge, the builder, patches and external tools are built and Experimental/);

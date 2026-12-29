@@ -71,7 +71,7 @@ describe("the play panel, clicked through", () => {
     assert.match(text, /No adapter for a real game exists yet, so Play is refused for every real game today/);
     assert.match(text, /game-file risk checks \(integrity and anti-cheat signals\) are not connected to\s+launching yet/);
     assert.match(text, /SUL cannot stop a program it started/);
-    assert.match(text, /Play button on a game card \(Steam\) is separate and unchanged/);
+    assert.match(text, /Play button on a game card is separate: it starts the game as it is installed/);
   });
 
   test("it lists builds under their game's name, with how each is kept and its state", async () => {

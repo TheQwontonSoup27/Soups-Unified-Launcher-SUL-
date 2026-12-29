@@ -11,6 +11,8 @@ import { describeLaunchState } from "../lib/playing";
  * adapter and the weakest capability label, whether it is running, plain notes about what is missing, and the owner's own
  * categories and artwork reference.
  *
+ * `onChooseProgram` asks for the program that starts it; without it, the game is one that Steam starts.
+ *
  * Categories and the artwork reference are the owner's labels: changing them touches no game file. Artwork is only the
  * place of an image file the owner already has; SUL does not copy it. The card shows it, and `onNewPicture` tells the card
  * that there is another one.
@@ -20,6 +22,8 @@ export function GameDetailPanel({
   state,
   name,
   hours,
+  running = false,
+  onChooseProgram,
   achievements,
   onNewPicture,
 }: {
@@ -27,6 +31,9 @@ export function GameDetailPanel({
   state: CatalogueState;
   name: string;
   hours?: GameHours;
+  /** It was started from its card, and still runs. */
+  running?: boolean;
+  onChooseProgram?: () => void;
   achievements?: ReactNode;
   onNewPicture?: () => void;
 }) {
@@ -55,8 +62,13 @@ export function GameDetailPanel({
             <strong>Adapter:</strong> {d.adapter ? `${d.adapter.id} ${d.adapter.version}` : "none registered"}
           </p>
           <p>
-            <strong>Now:</strong> {describeLaunchState(d.launch)}
+            <strong>Now:</strong> {running ? "Running" : describeLaunchState(d.launch)}
           </p>
+          {onChooseProgram && (
+            <button type="button" className="btn btn-ghost" onClick={onChooseProgram}>
+              Choose another program
+            </button>
+          )}
           {hours && (
             <p>
               <strong>Played:</strong> {describeTime(hours.minutes)} in all, {describeTime(hours.two_weeks)} in the last two weeks. Since SUL counts: {describeTime(hours.this_month)} this month, {describeTime(hours.this_year)} this year.

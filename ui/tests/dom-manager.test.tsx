@@ -3,9 +3,8 @@ import assert from "node:assert/strict";
 import { beforeEach, describe, test } from "node:test";
 import { ManagedBuildsPanel } from "../src/components/ManagedBuildsPanel";
 import { tauriManagerApi } from "../src/lib/manager";
-import type { LibraryApi, ScanView } from "../src/lib/library";
 import GameLibrary from "../src/views/GameLibrary";
-import { gogGame, steamGame } from "./fixtures";
+import { aLibrary, gogGame, steamGame } from "./fixtures";
 import { build, fakeManager, root } from "./manager-fake";
 
 beforeEach(() => resetBrowser());
@@ -300,25 +299,10 @@ describe("the folders-and-builds panel, clicked through", () => {
 });
 
 describe("the panel on the Game Library page", () => {
-  const libraryApi = (games = GAMES): LibraryApi => ({
-    async list() {
-      return games;
-    },
-    async scan(): Promise<ScanView> {
-      return { games, added: 0, updated: 0, returned: 0, missing: 0 };
-    },
-    async matrix() {
-      throw "unused";
-    },
-    async tick() {
-      throw "unused";
-    },
-    async play() {},
-  });
 
   test("it appears below the games and offers the games the library found", async () => {
     const fake = fakeManager({ roots: [root("main", "Main")] });
-    const { host, unmount } = await mount(<GameLibrary api={libraryApi()} managerApi={fake.api} />);
+    const { host, unmount } = await mount(<GameLibrary api={aLibrary(GAMES)} managerApi={fake.api} />);
     await settle();
     const options = [...field(form(host, "Add a build"), "Game").querySelectorAll("option")].map((o) => o.textContent);
     assert.deepEqual(options, ["Helldivers 2", "Alpha"]);
@@ -329,7 +313,7 @@ describe("the panel on the Game Library page", () => {
     const calls = installTauri(() => {
       throw "the real manager backend must not be used here";
     });
-    const { host, unmount } = await mount(<GameLibrary api={libraryApi()} />);
+    const { host, unmount } = await mount(<GameLibrary api={aLibrary(GAMES)} />);
     await settle();
     assert.match(panel(host).textContent ?? "", /Browser preview/);
     assert.deepEqual(calls.calls, []);

@@ -11,12 +11,13 @@ import { StatusBadge } from "../components/StatusBadge";
 import { ManagedBuildsPanel } from "../components/ManagedBuildsPanel";
 import { PlayPanel } from "../components/PlayPanel";
 import { WarmList } from "../components/WarmList";
+import { WhichProgram } from "../components/WhichProgram";
 import { CatalogueController, applyCategory, categoriesAmong, categoriesOf, filterSummary, findCategory, tauriCatalogueApi, type CatalogueApi } from "../lib/catalogue";
 import type { Covers } from "../lib/covers";
 import type { FoldersApi } from "../lib/folders";
 import { HoursController } from "../lib/hours";
 import { useKind } from "../lib/kinds";
-import { LibraryController, filterGames, tauriLibraryApi, type LibraryApi } from "../lib/library";
+import { LibraryController, PLAY_POLL_MS, filterGames, tauriLibraryApi, type LibraryApi } from "../lib/library";
 import type { ManagerApi } from "../lib/manager";
 import type { PlayApi } from "../lib/playing";
 import { WARM_POLL_MS, WarmController, tauriWarmApi, type WarmApi } from "../lib/warm";
@@ -91,6 +92,13 @@ export default function GameLibrary({
   useEffect(() => {
     if (state.loaded) void time.load();
   }, [time, state.loaded, state.games]);
+
+  const playing = state.running.length > 0;
+  useEffect(() => {
+    if (!playing) return;
+    const timer = setInterval(() => void controller.poll(), PLAY_POLL_MS);
+    return () => clearInterval(timer);
+  }, [controller, playing]);
 
   const warming = warmState.now.state === "reading";
   useEffect(() => {
@@ -180,6 +188,8 @@ export default function GameLibrary({
                     state={cat}
                     name={game.name}
                     hours={played.get(game.id)}
+                    running={state.running.includes(game.id)}
+                    onChooseProgram={game.present && game.steam_app_id === null ? () => controller.choose(game) : undefined}
                     achievements={<Achievements hours={time} gameId={game.id} tally={tallies[game.id]} />}
                     onNewPicture={() => covers?.again(game.id)}
                   />
@@ -188,6 +198,8 @@ export default function GameLibrary({
             : undefined
         }
       />
+
+      <WhichProgram controller={controller} state={state} />
 
       <ManagedBuildsPanel api={managerApi === undefined && api !== undefined ? null : managerApi} games={kinds.named} hidden={kinds.hidden} />
 

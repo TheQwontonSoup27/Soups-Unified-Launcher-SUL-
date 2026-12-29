@@ -6,4 +6,10 @@ export const has = (o: unknown, names: string[]): boolean => typeof o === "objec
 /** A list of objects that all have these names. */
 export const isList = (list: unknown, names: string[]): boolean => Array.isArray(list) && list.every((o) => has(o, names));
 
+/** The list, if it holds ids of games. */
+export function expectIds(list: unknown): string[] {
+  if (Array.isArray(list) && list.every((id) => typeof id === "string")) return list;
+  throw notUnderstood("games");
+}
+
 export const notUnderstood = (what: string): Error => new Error(`The app sent the ${what} in a shape this page does not understand, so they were not used.`);

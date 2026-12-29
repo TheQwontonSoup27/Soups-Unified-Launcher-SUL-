@@ -53,3 +53,4 @@ A row is not proof that a thing works or is safe: read its current documentation
 | Steamworks documentation, guide to achievements (`features/achievements/ach_guide`) | How Steam counts achievements that are hidden, taken back or sold apart (D-215) | Valve's own page, read only |
 | `MicrosoftEdge/WebView2Feedback` issue 5640 on GitHub | Why the page engine ignores its environment variable for programs run as administrator, as on GitHub's machine (`look-at-window.ps1`) | Read only |
 | Microsoft's page on `DWMWINDOWATTRIBUTE` (`DWMWA_CLOAK`), and Mozilla's bug 1824053, where Firefox does the same | How to leave a window out of the picture until it is painted (D-214) | Read only |
+| Microsoft's page on `SHELLEXECUTEINFOW`, and Mozilla's bug 1447080 (CVE-2018-5174) | How a program is opened like with a double-click, and why Windows must stay free to ask first (D-216) | Read only |

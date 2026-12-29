@@ -1,4 +1,4 @@
-import type { Compatibility, FeatureId, FeatureRowView, GameView, MatrixView } from "../src/lib/library";
+import type { Compatibility, FeatureId, FeatureRowView, GameView, LibraryApi, MatrixView } from "../src/lib/library";
 
 export const steamGame: GameView = {
   id: "steam-553850",
@@ -44,6 +44,21 @@ export const puzzleGame: GameView = {
 };
 
 export const adultGame: GameView = { ...puzzleGame, id: "lib-grown-up-1", name: "Grown Up", install_dir: "E:\\Mine\\Cards\\GrownUp-1.0-pc", kind: "Card games", adult: true };
+
+/** A library that lists these games and does nothing else, for tests of other parts of the page. */
+export function aLibrary(games: GameView[]): LibraryApi {
+  const notUsed = async () => Promise.reject("not used here");
+  return {
+    list: async () => games,
+    scan: async () => ({ games, added: 0, updated: 0, returned: 0, missing: 0 }),
+    matrix: notUsed,
+    tick: notUsed,
+    play: notUsed,
+    start: notUsed,
+    programs: notUsed,
+    running: async () => [],
+  };
+}
 
 export const FEATURES: Array<[FeatureId, string]> = [
   ["save_isolation", "Save isolation"],

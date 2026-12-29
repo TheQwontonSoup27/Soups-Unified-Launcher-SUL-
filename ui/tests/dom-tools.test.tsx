@@ -5,7 +5,7 @@ import type { ReactElement } from "react";
 import { POLL_MS, ToolsPanel } from "../src/components/ToolsPanel";
 import { tauriToolsApi } from "../src/lib/tools";
 import ModsView from "../src/views/ModsView";
-import type { LibraryApi } from "../src/lib/library";
+import { aLibrary } from "./fixtures";
 import { fakeMods } from "./mods-fake";
 import { fakeBuilder } from "./builder-fake";
 import { HEX, OTHER_HEX, aKnown, aRunRecord, aTool, aWorkspace, fakeTools, modRoot } from "./tools-fake";
@@ -492,23 +492,10 @@ describe("the tools panel, clicked through", () => {
 });
 
 describe("the tools panel on the Mods page and against the real commands", () => {
-  const libraryApi = (): LibraryApi => ({
-    list: async () => [],
-    scan: async () => ({ games: [], added: 0, updated: 0, returned: 0, missing: 0 }),
-    matrix: async () => {
-      throw "not used here";
-    },
-    tick: async () => {
-      throw "not used here";
-    },
-    play: async () => {
-      throw "not used here";
-    },
-  });
 
   test("it sits after the builder and before the not-built note, and the note no longer names external tools", async () => {
     const tools = fakeTools(world());
-    const { host, unmount } = await mountTracked(<ModsView api={fakeMods().api} builderApi={fakeBuilder().api} toolsApi={tools.api} libraryApi={libraryApi()} />);
+    const { host, unmount } = await mountTracked(<ModsView api={fakeMods().api} builderApi={fakeBuilder().api} toolsApi={tools.api} libraryApi={aLibrary([])} />);
     await settle();
     const text = host.textContent ?? "";
     assert.ok(text.indexOf("Mod builder and patches") < text.indexOf("External tools"));
@@ -522,7 +509,7 @@ describe("the tools panel on the Mods page and against the real commands", () =>
     const calls = installTauri(() => {
       throw "the real tools backend must not be used here";
     });
-    const { host, unmount } = await mountTracked(<ModsView libraryApi={libraryApi()} />);
+    const { host, unmount } = await mountTracked(<ModsView libraryApi={aLibrary([])} />);
     await settle();
     assert.match(panel(host).textContent ?? "", /Browser preview: external tools need the desktop app/);
     assert.deepEqual(calls.calls.filter((c) => c.cmd.startsWith("tools_")), []);

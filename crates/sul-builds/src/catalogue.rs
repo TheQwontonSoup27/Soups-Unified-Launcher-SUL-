@@ -317,7 +317,7 @@ pub fn detail(
     });
     let mut notes = Vec::new();
     if adapter.is_none() {
-        notes.push("No adapter is registered for this game, so launching and mod support are not available and nothing about it has been tested.".to_owned());
+        notes.push("No adapter is registered for this game, so SUL cannot launch builds it manages or install mods for it, and nothing about that has been tested.".to_owned());
     }
     if builds.is_empty() {
         notes.push(

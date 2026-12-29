@@ -8,7 +8,7 @@ import { tauriCatalogueApi, type CatalogueView, type GameDetail } from "../src/l
 import type { GameView, LibraryApi } from "../src/lib/library";
 import GameLibrary from "../src/views/GameLibrary";
 import { aDetail, fakeCatalogue } from "./catalogue-fake";
-import { gogGame, steamGame } from "./fixtures";
+import { aLibrary, gogGame, steamGame } from "./fixtures";
 
 beforeEach(() => resetBrowser());
 
@@ -16,24 +16,10 @@ const GAMES: GameView[] = [steamGame, gogGame];
 const HD = steamGame.name; // "Helldivers 2"
 const ALPHA = gogGame.name; // "Alpha"
 
-/** A library backend that only lists. The page under test is the catalogue half of the Game Library page. */
-function library(games: GameView[] = GAMES): LibraryApi {
-  return {
-    list: async () => games,
-    scan: async () => ({ games, added: 0, updated: 0, returned: 0, missing: 0 }),
-    matrix: async () => {
-      throw "not used here";
-    },
-    tick: async () => {
-      throw "not used here";
-    },
-    play: async () => {},
-  };
-}
 
 async function page(initial: Record<string, string[]> = {}, query = "") {
   const fake = fakeCatalogue(GAMES, initial);
-  const m = await mount(<GameLibrary api={library()} managerApi={null} playApi={null} catalogueApi={fake.api} query={query} />);
+  const m = await mount(<GameLibrary api={aLibrary(GAMES)} managerApi={null} playApi={null} catalogueApi={fake.api} query={query} />);
   await settle();
   return { fake, ...m };
 }
@@ -62,7 +48,7 @@ async function addCategory(host: HTMLElement, name: string, text: string) {
 
 describe("categories on the Game Library page, clicked through", () => {
   test("with no backend there are no category buttons and no Details button, and the games are still listed", async () => {
-    const { host, unmount } = await mount(<GameLibrary api={library()} managerApi={null} playApi={null} catalogueApi={null} />);
+    const { host, unmount } = await mount(<GameLibrary api={aLibrary(GAMES)} managerApi={null} playApi={null} catalogueApi={null} />);
     await settle();
     assert.deepEqual(shown(host), [HD, ALPHA]);
     absent(host.querySelector("section[aria-label='Filter by category']"));
@@ -75,7 +61,7 @@ describe("categories on the Game Library page, clicked through", () => {
     const tauri = installTauri(() => {
       throw "the real backend must not be used";
     });
-    const { host, unmount } = await mount(<GameLibrary api={library()} managerApi={null} playApi={null} />);
+    const { host, unmount } = await mount(<GameLibrary api={aLibrary(GAMES)} managerApi={null} playApi={null} />);
     await settle();
     assert.deepEqual(tauri.calls, []);
     absent(host.querySelector("button[aria-label^='Details of']"));
@@ -143,7 +129,7 @@ describe("categories on the Game Library page, clicked through", () => {
   test("the category lists are asked for again when the library's set of games changes (after a scan), and not otherwise", async () => {
     let listed: GameView[] = [];
     const lib: LibraryApi = {
-      ...library(),
+      ...aLibrary(GAMES),
       list: async () => listed,
       scan: async () => {
         listed = GAMES;
@@ -478,7 +464,7 @@ describe("the real wiring", () => {
       if (cmd === "catalogue_view") throw "the catalogue file could not be read; it was left alone";
       return [];
     });
-    const { host, unmount } = await mount(<GameLibrary api={library()} managerApi={null} playApi={null} catalogueApi={tauriCatalogueApi()} />);
+    const { host, unmount } = await mount(<GameLibrary api={aLibrary(GAMES)} managerApi={null} playApi={null} catalogueApi={tauriCatalogueApi()} />);
     await settle();
     await waitFor(() => /catalogue file could not be read/.test(alertText(host)), "the error");
     assert.deepEqual(shown(host), [HD, ALPHA], "the games are still listed");

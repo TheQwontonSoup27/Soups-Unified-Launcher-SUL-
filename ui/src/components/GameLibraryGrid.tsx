@@ -42,8 +42,8 @@ export interface GameLibraryGridProps {
 }
 
 /**
- * The scanned games side by side. Each card has a Play button (Steam games only for now), a Warm up button when the game is on
- * a drive that is slow enough for that to help, and a Compatibility button that opens the game's matrix inside the card.
+ * The scanned games side by side. Each card has a Play button, a Warm up button when the game is on a drive that is slow enough
+ * for that to help, and a Compatibility button that opens the game's matrix inside the card.
  */
 export function GameLibraryGrid({ state, actions, catalogue, warm, hours, tallies, covers }: GameLibraryGridProps) {
   if (state.games.length === 0) return null;
@@ -63,7 +63,8 @@ function GameCard({ game, state, actions, catalogue, warm, played, tally, covers
   const categories = catalogue?.categoriesOf(game.id) ?? [];
   const matrixId = `matrix-${game.id}`;
   const blocked = playBlockedReason(game);
-  const playing = state.pending[pendingKey(game.id, "play")] === true;
+  const starting = state.pending[pendingKey(game.id, "play")] === true;
+  const running = state.running.includes(game.id);
   const error = state.gameErrors[game.id];
   const notice = state.notices[game.id];
   const warmUp = warm && isAbout(warm.state.now, game.id) ? warm.state.now : null;
@@ -103,11 +104,11 @@ function GameCard({ game, state, actions, catalogue, warm, played, tally, covers
         <button
           type="button"
           className="btn"
-          disabled={blocked !== null || playing}
+          disabled={blocked !== null || starting || running}
           aria-describedby={blocked !== null ? `play-hint-${game.id}` : undefined}
           onClick={() => actions.play(game)}
         >
-          {playing ? "Starting…" : "Play"}
+          {starting ? "Starting…" : running ? "Running" : "Play"}
         </button>
         {warm?.state.games.includes(game.id) && (
           <button

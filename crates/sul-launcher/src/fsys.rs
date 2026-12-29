@@ -14,6 +14,7 @@ pub struct DirEntryInfo {
 
 pub trait FileSystem {
     fn is_dir(&self, path: &Path) -> bool;
+    fn is_file(&self, path: &Path) -> bool;
     fn read_to_string(&self, path: &Path) -> io::Result<String>;
     /// What is directly inside `path`. A link to a folder is not listed as a folder, so a search cannot go
     /// round in circles.
@@ -27,6 +28,10 @@ pub struct StdFs;
 impl FileSystem for StdFs {
     fn is_dir(&self, path: &Path) -> bool {
         path.is_dir()
+    }
+
+    fn is_file(&self, path: &Path) -> bool {
+        path.is_file()
     }
 
     /// Reads lossily (launcher manifests are not always clean UTF-8) and drops a leading BOM.
@@ -102,6 +107,10 @@ pub(crate) mod fake {
     impl FileSystem for FakeFs {
         fn is_dir(&self, path: &Path) -> bool {
             self.dirs.contains(path)
+        }
+
+        fn is_file(&self, path: &Path) -> bool {
+            self.files.contains_key(path)
         }
 
         fn read_to_string(&self, path: &Path) -> io::Result<String> {

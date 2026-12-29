@@ -24,6 +24,9 @@ pub struct LibraryEntry {
     pub matrix: CompatibilityMatrix,
     /// Whether the most recent scan found the game.
     pub present: bool,
+    /// The program that the owner picked to start it, as a path below its folder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub program: Option<String>,
 }
 
 /// What a merge changed, by game id.
@@ -120,6 +123,7 @@ impl LibraryIndex {
                             game,
                             matrix,
                             present: true,
+                            program: None,
                         },
                     );
                     report.added.push(id);
@@ -180,6 +184,16 @@ impl LibraryIndex {
             .ok_or_else(|| Error::UnknownGame(id.to_owned()))?
             .matrix
             .set_enabled(feature, enabled)
+    }
+
+    /// Remember which program starts a game. A scan does not change it.
+    pub fn set_program(&mut self, id: &str, program: &str) -> Result<()> {
+        let entry = self
+            .games
+            .get_mut(id)
+            .ok_or_else(|| Error::UnknownGame(id.to_owned()))?;
+        entry.program = Some(program.to_owned());
+        Ok(())
     }
 
     /// Load the index, or start an empty one if the file does not exist yet.
@@ -449,6 +463,33 @@ mod tests {
         let loaded = LibraryIndex::load(&path).unwrap();
         assert_eq!(loaded, index);
         assert!(loaded.folders()[0].adult);
+    }
+
+    #[test]
+    fn the_program_the_owner_picked_is_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("library.json");
+        let mut index = LibraryIndex::new();
+        index.merge_scan(vec![game("a", GameSource::Gog)]);
+        index.save(&path).unwrap();
+        let text = fs::read_to_string(&path).unwrap();
+        assert!(!text.contains("\"program\""), "nobody picked one: {text}");
+        assert_eq!(LibraryIndex::load(&path).unwrap(), index);
+
+        index.set_program("a", "bin/game.exe").unwrap();
+        // Its drive is taken away and comes back.
+        index.merge_scan(vec![]);
+        index.merge_scan(vec![game("a", GameSource::Gog)]);
+        index.save(&path).unwrap();
+        let loaded = LibraryIndex::load(&path).unwrap();
+        assert_eq!(
+            loaded.get("a").unwrap().program.as_deref(),
+            Some("bin/game.exe")
+        );
+        assert!(matches!(
+            index.set_program("nope", "game.exe"),
+            Err(Error::UnknownGame(_))
+        ));
     }
 
     struct Fails;

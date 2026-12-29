@@ -1,5 +1,6 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { messageOf } from "./library";
+import { expectIds } from "./shape";
 import { formatBytes } from "./manager";
 
 /** The category that keeps which games are on the warm-up list. */
@@ -48,11 +49,6 @@ function expectView(v: unknown): WarmView {
   const games = "games" in v ? v.games : v.state === "idle" ? [] : null;
   if (!Array.isArray(games) || !games.every((g) => typeof g === "object" && g !== null)) throw new Error(UNEXPECTED);
   return v as WarmView;
-}
-
-function expectIds(v: unknown): string[] {
-  if (!Array.isArray(v) || !v.every((id) => typeof id === "string")) throw new Error(UNEXPECTED);
-  return v;
 }
 
 /** The real backend, or null in a plain browser where there is none. */

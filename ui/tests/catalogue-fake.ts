@@ -6,7 +6,7 @@
 import type { CatalogueApi, CatalogueView, CategoryView, Edited, EntryView, GameDetail } from "../src/lib/catalogue";
 import type { GameView } from "../src/lib/library";
 
-const NO_ADAPTER = "No adapter is registered for this game, so launching and mod support are not available and nothing about it has been tested.";
+const NO_ADAPTER = "No adapter is registered for this game, so SUL cannot launch builds it manages or install mods for it, and nothing about that has been tested.";
 const NO_BUILD = "SUL has no build of this game yet. Import or register an install to manage it.";
 
 const lowerAscii = (s: string) => s.replace(/[A-Z]/g, (c) => c.toLowerCase());

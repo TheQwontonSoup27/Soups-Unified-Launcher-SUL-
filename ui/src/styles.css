@@ -132,6 +132,7 @@ button:focus-visible, input:focus-visible { outline:3px solid #fff; outline-offs
 /* A long preview scrolls inside the dialog, so its buttons are always on screen. The page's muted green is too faint on the green pop-up. */
 .dialog > h3 + div { overflow-y:auto; min-height:0; }
 .dialog .muted { color:var(--popup-text); }
+.program-list { list-style:none; margin:12px 0 0; padding:0; display:grid; gap:8px; } .program-list .btn { text-align:left; overflow-wrap:anywhere; }
 
 @media (max-width:760px){ .shell{grid-template-columns:1fr; grid-template-rows:40px auto 1fr;} .titlebar{grid-column:1;} .sidebar{flex-direction:column;max-height:50vh;} .legend div{grid-template-columns:1fr;} .titlebar-note{display:none;} }
 .status { margin-top:auto; padding:8px 12px; border:1px solid var(--border); border-radius:8px; background:var(--panel); color:var(--text); font-size:12px; }
@@ -174,7 +175,7 @@ button:focus-visible, input:focus-visible { outline:3px solid #fff; outline-offs
 /* Categories and game details (spec 1.1). Existing tokens only. */
 .btn-ghost[aria-pressed="true"] { background:var(--button); color:var(--button-text); border-color:#000; }
 .game-detail { margin-top:6px; border-top:1px solid var(--border); padding-top:10px; display:flex; flex-direction:column; gap:10px; min-width:0; }
-.game-detail h4 { margin:0; } .game-detail p { margin:0; } .game-detail code { overflow-wrap:anywhere; }
+.game-detail h4 { margin:0; } .game-detail p { margin:0; } .game-detail code { overflow-wrap:anywhere; } .game-detail > .btn { align-self:start; }
 .game-detail .field { display:flex; flex-direction:column; gap:4px; font-size:13px; flex:1 1 180px; min-width:0; }
 .game-detail .row { align-items:flex-end; }
 .game-detail input[type=text] { padding:6px 10px; border:1px solid #000; border-radius:6px; background:#fff; color:#111; font:inherit; width:100%; box-sizing:border-box; }

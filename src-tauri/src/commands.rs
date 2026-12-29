@@ -26,11 +26,14 @@ use sul_launcher::achievements::{AchievementsService, Tally};
 use sul_launcher::fsys::StdFs;
 use sul_launcher::hours::{Clock, HoursService, HoursView};
 use sul_launcher::pictures::{self, SteamPictures};
+use sul_launcher::play::{Played, Player};
 use sul_launcher::registry::{
     AchievementSet, GameScanner, NoHours, SteamAchievements, SteamHours, paths,
     system_achievements, system_hours, system_pictures, system_scanner,
 };
-use sul_launcher::service::{FolderView, GameView, LibraryService, MatrixView, ScanView};
+use sul_launcher::service::{
+    FolderView, GameView, LibraryService, MatrixView, ProgramsView, ScanView,
+};
 use sul_launcher::steam::SteamManager;
 use sul_launcher::warm::{WarmView, Warmer, Why, helps};
 use sul_mod::builder::recipe::{Recipe, RunPlan, RunRecord};
@@ -59,6 +62,8 @@ pub struct AppState {
     /// Library folders and managed builds (old spec Module 1; no counterpart in the new spec, `docs/decisions/0009` row B), kept in `managed/` beside the library file.
     manager: Opened<ManagerService>,
     steam: SteamManager,
+    /// Starts the games that no store starts.
+    player: Player,
     warmer: Warmer,
     /// The hours the owner played, kept beside the library file.
     hours: Opened<HoursService>,
@@ -132,10 +137,12 @@ impl AppState {
             }
             Ok(manager)
         })));
+        let player = Player::system();
         let state = Self {
             library,
             manager,
-            warmer: Warmer::system(steam.clone()),
+            warmer: warmer(&steam, &player),
+            player,
             steam,
             hours: Arc::new(LazyLock::new(Box::new(move || {
                 HoursService::open(hours_file)
@@ -169,6 +176,16 @@ impl AppState {
     ) -> Self {
         Self {
             hours_of: Arc::new(hours_of),
+            ..self
+        }
+    }
+
+    /// As it was, but `player` starts the games.
+    #[cfg(test)]
+    pub(crate) fn with_player(self, player: Player) -> Self {
+        Self {
+            warmer: warmer(&self.steam, &player),
+            player,
             ..self
         }
     }
@@ -289,6 +306,22 @@ impl AppState {
         self.steam.launch_steam_game(app_id)
     }
 
+    /// Start a game that no store starts.
+    fn play(&self, game_id: &str, program: Option<&str>) -> Result<Played, String> {
+        let game = self.present_game(game_id)?;
+        let library = self.library()?;
+        let played = self.player.play(library, &game, program).map_err(told)?;
+        if matches!(played, Played::Started { .. }) {
+            self.warmer.stop(Why::GameStarted);
+        }
+        Ok(played)
+    }
+
+    fn programs(&self, game_id: &str) -> Result<ProgramsView, String> {
+        let game = self.present_game(game_id)?;
+        self.library()?.programs(&StdFs, &game.id).map_err(told)
+    }
+
     /// The picture the owner chose for a game, or else the one Steam has.
     fn cover(&self, game_id: &str) -> Result<Option<Vec<u8>>, String> {
         let game = self.game(game_id)?;
@@ -320,6 +353,12 @@ impl AppState {
         self.warmer.start(games);
         Ok(self.warmer.view())
     }
+}
+
+/// The warm-up, which gives way to a game that runs.
+fn warmer(steam: &SteamManager, player: &Player) -> Warmer {
+    let (steam, player) = (steam.clone(), player.clone());
+    Warmer::system(move || steam.game_running() || !player.now().is_empty())
 }
 
 /// Tell the build manager which folders the library lists as installs, so they are protected before anything is read or written
@@ -389,6 +428,35 @@ pub async fn update_feature_tick(
 pub async fn launch_game_command(app_id: u32, state: State<'_, AppState>) -> Result<(), String> {
     let app = state.inner().clone();
     blocking(move || app.launch(app_id)).await
+}
+
+/// Start a game that no store starts, as a double-click on its program does. Without a `program`, SUL takes the one the owner picked
+/// before, or the one that is surely the game; if there is none, the answer is the list to pick from. A `program` is a path below
+/// the folder of the game, and is remembered once it was started. Windows may ask its own questions first, so this can take a while.
+#[tauri::command]
+pub async fn play_game(
+    game_id: String,
+    program: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<Played, String> {
+    let app = state.inner().clone();
+    blocking(move || app.play(&game_id, program.as_deref())).await
+}
+
+/// The programs that a game can be started with: for an owner who wants another one than Play takes.
+#[tauri::command]
+pub async fn play_programs(
+    game_id: String,
+    state: State<'_, AppState>,
+) -> Result<ProgramsView, String> {
+    let app = state.inner().clone();
+    blocking(move || app.programs(&game_id)).await
+}
+
+/// The ids of the games that SUL started with `play_game` and that still run.
+#[tauri::command]
+pub async fn play_now(state: State<'_, AppState>) -> Result<Vec<String>, String> {
+    Ok(state.player.now())
 }
 
 /// The ids of the games that a warm-up helps: the last scan found them, and they are not on a solid drive.
@@ -1147,7 +1215,11 @@ mod tests {
     use std::sync::mpsc::channel;
     use std::time::Duration;
 
+    use std::time::SystemTime;
+
     use sul_core::warm::Memory;
+    use sul_launcher::play::{Computer, End, Running};
+    use sul_launcher::registry::{GameSource, InstalledGame};
     use sul_launcher::steam::{ClientProbe, UrlOpener};
     use sul_launcher::warm::Around;
 
@@ -1239,11 +1311,101 @@ mod tests {
         );
     }
 
+    /// A computer on which a program that was started never ends.
+    struct Endless;
+
+    impl Computer for Endless {
+        fn start(&self, _program: &Path) -> sul_core::Result<End> {
+            Ok(Box::new(|| {
+                std::thread::park();
+            }))
+        }
+        fn running(&self, _dir: &Path, _since: SystemTime) -> Vec<Running> {
+            Vec::new()
+        }
+    }
+
+    struct Found(InstalledGame);
+
+    impl GameScanner for Found {
+        fn scan(&self) -> sul_core::Result<Vec<InstalledGame>> {
+            Ok(vec![self.0.clone()])
+        }
+    }
+
+    /// As [`state_with`], with the game "some-game", which has these programs, in a real folder.
+    fn state_with_a_game(programs: &[&str]) -> (tempfile::TempDir, AppState) {
+        let (dir, state) = state_with(&Opened::default());
+        let folder = dir.path().join("Some Game");
+        std::fs::create_dir(&folder).unwrap();
+        for program in programs {
+            std::fs::write(folder.join(program), [1; 1000]).unwrap();
+        }
+        let game = InstalledGame {
+            id: "some-game".into(),
+            name: "Some Game".into(),
+            install_dir: folder,
+            source: GameSource::DriveScan,
+            store_id: None,
+            publisher: None,
+            steam: None,
+        };
+        state.scan_with(&Found(game)).unwrap();
+        let player = Player::new(Endless, [Duration::ZERO; 2]);
+        (dir, state.with_player(player))
+    }
+
+    /// How the warm-up of this state ends.
+    #[track_caller]
+    fn end_of_the_warm_up(state: &AppState) -> WarmView {
+        for _ in 0..500 {
+            match state.warmer.view() {
+                WarmView::Reading { .. } => std::thread::sleep(Duration::from_millis(10)),
+                ended => return ended,
+            }
+        }
+        panic!("it goes on: {:?}", state.warmer.view());
+    }
+
+    fn gave_way(end: &WarmView) -> bool {
+        matches!(end, WarmView::Stopped { why, .. } if *why == Why::GameStarted)
+    }
+
+    #[test]
+    fn a_warm_up_gives_way_to_a_game_that_runs() {
+        let (_dir, state) = state_with_a_game(&["SomeGame.exe"]);
+        state.play("some-game", None).unwrap();
+        state.warm_up(&["some-game".into()]).unwrap();
+        let end = end_of_the_warm_up(&state);
+        assert!(gave_way(&end), "{end:?}");
+    }
+
     /// The game that starts needs the drive.
     #[test]
     fn a_warm_up_stops_when_a_game_is_started() {
-        let (dir, mut state) = state_with(&Opened::default());
-        std::fs::write(dir.path().join("big.bin"), [1; 1000]).unwrap();
+        let end = during_a_warm_up(&[], |state| state.launch(553850).unwrap());
+        assert!(gave_way(&end), "{end:?}");
+        let end = during_a_warm_up(&["SomeGame.exe"], |state| {
+            let played = state.play("some-game", None).unwrap();
+            assert!(matches!(played, Played::Started { .. }));
+        });
+        assert!(gave_way(&end), "{end:?}");
+    }
+
+    #[test]
+    fn a_warm_up_goes_on_when_sul_has_to_ask_which_program_is_the_game() {
+        let end = during_a_warm_up(&["one.exe", "two.exe"], |state| {
+            let played = state.play("some-game", None).unwrap();
+            assert!(matches!(played, Played::Unclear { .. }));
+        });
+        assert!(matches!(end, WarmView::Ready { .. }), "{end:?}");
+    }
+
+    /// How a warm-up ends that is in the middle of its work when this happens.
+    #[track_caller]
+    fn during_a_warm_up(programs: &[&str], happens: fn(&AppState)) -> WarmView {
+        let (dir, mut state) = state_with_a_game(programs);
+        std::fs::write(dir.path().join("data.pak"), [1; 1000]).unwrap();
         let (asks, asked) = channel();
         let (go, wait) = channel::<()>();
         let wait = Mutex::new(wait);
@@ -1254,9 +1416,9 @@ mod tests {
                     free: 1 << 30,
                 })
             }),
-            // Waits in the middle of the warm-up until the game was started.
+            // Waits in the middle of the warm-up until it has happened.
             game_running: Box::new(move || {
-                asks.send(()).unwrap();
+                let _ = asks.send(());
                 let _ = wait.lock().unwrap().recv();
                 false
             }),
@@ -1266,16 +1428,9 @@ mod tests {
             .warmer
             .start(vec![("steam-1".into(), dir.path().into())]);
         asked.recv().unwrap();
-        state.launch(553850).unwrap();
+        happens(&state);
         drop(go);
-        for _ in 0..500 {
-            if let WarmView::Stopped { why, .. } = state.warmer.view() {
-                assert_eq!(why, Why::GameStarted);
-                return;
-            }
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        panic!("it went on: {:?}", state.warmer.view());
+        end_of_the_warm_up(&state)
     }
 
     #[cfg(not(windows))]

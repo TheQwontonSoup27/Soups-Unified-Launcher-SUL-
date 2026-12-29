@@ -378,17 +378,22 @@ fn std_fs_is_only_imported_by_names_the_scan_understands() {
 }
 
 #[test]
-fn only_the_steam_launcher_and_the_process_module_start_another_program() {
+fn only_three_files_start_another_program() {
     // `steam.rs` asks the Steam app to open a steam://run address. `process.rs` is the one place that starts a game
     // build or a registered tool: directly, with an argument list and never through a shell, after the checks in that file.
+    // `play.rs` opens the program of an installed game as a double-click does: only an .exe inside the folder of that game,
+    // with no arguments, and through the shell, so that Windows can ask its own questions first (D-216).
+    let may_start = [
+        "crates/sul-builds/src/process.rs",
+        "crates/sul-launcher/src/play.rs",
+        "crates/sul-launcher/src/steam.rs",
+    ];
     for (name, text) in sources() {
         let code = production(&name, &text);
         let spawns = code.contains("Command::new")
             || code.contains(".spawn(")
             || code.contains("ShellExecute");
-        let may = name == "crates/sul-launcher/src/steam.rs"
-            || name == "crates/sul-builds/src/process.rs";
-        assert_eq!(spawns, may, "{name}");
+        assert_eq!(spawns, may_start.contains(&name.as_str()), "{name}");
     }
 }
 

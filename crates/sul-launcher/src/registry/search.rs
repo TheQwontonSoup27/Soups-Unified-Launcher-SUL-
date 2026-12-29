@@ -93,7 +93,7 @@ impl<F: FileSystem + ?Sized> Search<'_, F> {
 }
 
 /// A program that installs or removes a game instead of being one.
-fn is_an_installer(program: &str) -> bool {
+pub(super) fn is_an_installer(program: &str) -> bool {
     let name = program.to_ascii_lowercase();
     ["setup", "install", "unins", "vcredist", "vc_redist"]
         .iter()
@@ -109,7 +109,7 @@ fn is_loose(file: &str) -> bool {
 }
 
 /// Hidden folders, tools, stores (they are searched on their own) and the engine files of a game.
-fn is_passed_by(folder: &str) -> bool {
+pub(super) fn is_passed_by(folder: &str) -> bool {
     let name = folder.to_ascii_lowercase();
     name.starts_with(['.', '$'])
         || ["steamapps", "lib"].contains(&name.as_str())

@@ -1,15 +1,20 @@
-import { absent, click, installTauri, mount, one, resetBrowser, settle, withText } from "./dom";
+import { absent, act, click, installTauri, key, mount, one, pass, resetBrowser, settle, withText } from "./dom";
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, test } from "node:test";
-import { tauriLibraryApi, type FeatureId, type GameView, type LibraryApi, type MatrixView, type ScanView } from "../src/lib/library";
+import { PLAY_POLL_MS, tauriLibraryApi, type FeatureId, type GameView, type LibraryApi, type MatrixView, type ScanView } from "../src/lib/library";
 import GameLibrary from "../src/views/GameLibrary";
+import { fakeCatalogue } from "./catalogue-fake";
 import { gogGame, matrixFor, steamGame } from "./fixtures";
 
 beforeEach(() => resetBrowser());
 
-/** A backend in memory that follows the core's rules: Steam headless launch is for Steam games only. */
-function fakeBackend(saved: GameView[] = []) {
+/**
+ * A backend in memory that follows the core's rules: Steam headless launch is for Steam games only. A game that is started runs
+ * until the test empties `running`. Of the programs in `unclear`, it cannot tell which one is the game.
+ */
+function fakeBackend(saved: GameView[] = [], unclear: string[] = []) {
   const calls: string[] = [];
+  const running: string[] = [];
   let games = saved;
   const ticked: Record<string, FeatureId[]> = {};
   const matrix = (id: string): MatrixView => matrixFor(games.find((g) => g.id === id)!, ticked[id] ?? []);
@@ -38,8 +43,22 @@ function fakeBackend(saved: GameView[] = []) {
     async play(appId) {
       calls.push(`play ${appId}`);
     },
+    async start(id, program) {
+      calls.push(`start ${id} ${program}`);
+      if (program === null && unclear.length > 0) return { state: "unclear", programs: unclear };
+      running.push(id);
+      return { state: "started", program: program ?? "bin/Alpha.exe" };
+    },
+    async programs(id) {
+      calls.push(`programs ${id}`);
+      return { programs: ["bin/Alpha.exe", "tools/other.exe"], now: "bin/Alpha.exe" };
+    },
+    async running() {
+      calls.push("running");
+      return [...running];
+    },
   };
-  return { api, calls };
+  return { api, calls, running };
 }
 
 /** A game's own card in the grid (the "Planned game adapters" cards below it are not these). */
@@ -51,7 +70,7 @@ describe("the Game Library page, clicked through", () => {
     const { api, calls } = fakeBackend([steamGame]);
     const { host, unmount } = await mount(<GameLibrary api={api} />);
     await settle();
-    assert.deepEqual(calls, ["list"]);
+    assert.deepEqual(calls, ["list", "running"]);
     assert.equal(host.querySelectorAll(".game-card").length, 1);
     assert.match(one(host, "[aria-label=Scan] p[role=status]").textContent ?? "", /Scans only read/);
     unmount();
@@ -65,7 +84,7 @@ describe("the Game Library page, clicked through", () => {
     absent(host.querySelector("[aria-label='Your games']"));
 
     await click(withText(host, "button", "Scan for games"));
-    assert.deepEqual(calls, ["list", "scan"]);
+    assert.deepEqual(calls, ["list", "running", "scan"]);
     assert.equal(host.querySelectorAll(".game-card").length, 2);
     assert.equal(one(host, "[aria-label=Scan] p[role=status]").textContent, "Found 2 games (2 new).");
     unmount();
@@ -129,15 +148,86 @@ describe("the Game Library page, clicked through", () => {
     unmount();
   });
 
-  test("Play is disabled for a game that is not from Steam, and the card says why", async () => {
-    const { api, calls } = fakeBackend([gogGame]);
+  test("Play starts a game that is not from Steam, and its card shows that it runs until it has ended", async () => {
+    const { api, calls, running } = fakeBackend([steamGame, gogGame]);
     const { host, unmount } = await mount(<GameLibrary api={api} />);
     await settle();
-    const play = withText<HTMLButtonElement>(card(host, "Alpha"), "button", "Play");
-    assert.equal(play.disabled, true);
-    assert.match(card(host, "Alpha").textContent ?? "", /Only Steam games can be started from here for now/);
-    await click(play);
-    assert.ok(!calls.some((c) => c.startsWith("play")));
+    await click(withText(card(host, "Alpha"), "button", "Play"));
+    assert.ok(calls.includes("start gog-1 null"));
+    assert.match(one(card(host, "Alpha"), "[role=status]").textContent ?? "", /^Started Alpha with bin\/Alpha\.exe\./);
+    assert.equal(withText<HTMLButtonElement>(card(host, "Alpha"), "button", "Running").disabled, true);
+    assert.equal(withText<HTMLButtonElement>(card(host, "Helldivers 2"), "button", "Play").disabled, false);
+
+    await pass(PLAY_POLL_MS);
+    withText(card(host, "Alpha"), "button", "Running");
+    running.length = 0;
+    await pass(PLAY_POLL_MS);
+    assert.equal(withText<HTMLButtonElement>(card(host, "Alpha"), "button", "Play").disabled, false);
+
+    calls.length = 0;
+    await pass(3 * PLAY_POLL_MS);
+    assert.deepEqual(calls, [], "nothing runs, so nothing is asked");
+    unmount();
+  });
+
+  const dialog = (host: HTMLElement) => one(host, "[role=dialog]");
+
+  test("when SUL cannot tell which program is the game, it asks once and starts the answer", async () => {
+    const { api, calls } = fakeBackend([gogGame], ["one.exe", "bin/two.exe"]);
+    const { host, unmount } = await mount(<GameLibrary api={api} />);
+    await settle();
+    await click(withText(card(host, "Alpha"), "button", "Play"));
+    assert.equal(dialog(host).getAttribute("aria-label"), "Which program starts Alpha?");
+    assert.deepEqual([...dialog(host).querySelectorAll("li button")].map((b) => b.textContent), ["one.exe", "bin/two.exe"]);
+    assert.equal(document.activeElement?.textContent, "one.exe", "the likeliest one is one key press away");
+    assert.match(dialog(host).textContent ?? "", /SUL cannot tell which one is the game/);
+
+    await key("Escape");
+    absent(host.querySelector("[role=dialog]"));
+    assert.ok(!calls.some((c) => c.startsWith("start gog-1 one")), "nothing was started");
+
+    await click(withText(card(host, "Alpha"), "button", "Play"));
+    await click(withText(dialog(host), "button", "bin/two.exe"));
+    absent(host.querySelector("[role=dialog]"));
+    assert.ok(calls.includes("start gog-1 bin/two.exe"));
+    withText(card(host, "Alpha"), "button", "Running");
+    unmount();
+  });
+
+  test("a program that does not start leaves the question open and says why", async () => {
+    const { api } = fakeBackend([gogGame], ["one.exe", "two.exe"]);
+    let refuse!: (why: string) => void;
+    const start: LibraryApi["start"] = (id, program) => (program === null ? api.start(id, program) : new Promise((_, reject) => (refuse = reject)));
+    const { host, unmount } = await mount(<GameLibrary api={{ ...api, start }} />);
+    await settle();
+    await click(withText(card(host, "Alpha"), "button", "Play"));
+    await click(withText(dialog(host), "button", "one.exe"));
+    assert.equal(one(dialog(host), "[role=status]").textContent, "Starting…");
+    await act(async () => refuse("Windows could not start one.exe"));
+    assert.equal(one(dialog(host), "[role=alert]").textContent, "Windows could not start one.exe");
+    unmount();
+  });
+
+  test("the details of a game that is not from Steam say that it runs, and offer another program", async () => {
+    const gone: GameView = { ...gogGame, id: "gog-2", name: "Beta", present: false };
+    const { api, calls } = fakeBackend([steamGame, gogGame, gone]);
+    const catalogue = fakeCatalogue([steamGame, gogGame, gone]);
+    const { host, unmount } = await mount(<GameLibrary api={api} catalogueApi={catalogue.api} />);
+    await settle();
+    await click(withText(card(host, "Helldivers 2"), "button", "Details"));
+    assert.doesNotMatch(card(host, "Helldivers 2").textContent ?? "", /Choose another program/, "Steam picks the program of its games");
+    await click(withText(card(host, "Beta"), "button", "Details"));
+    assert.doesNotMatch(card(host, "Beta").textContent ?? "", /Choose another program/, "its folder is not there");
+
+    await click(withText(card(host, "Alpha"), "button", "Details"));
+    await click(withText(card(host, "Alpha"), "button", "Choose another program"));
+    assert.ok(calls.includes("programs gog-1"));
+    assert.deepEqual([...dialog(host).querySelectorAll("li")].map((li) => li.textContent), ["bin/Alpha.exe used now", "tools/other.exe"]);
+    assert.doesNotMatch(dialog(host).textContent ?? "", /SUL cannot tell/);
+    assert.match(card(host, "Alpha").textContent ?? "", /Now: Not running/);
+    await click(withText(dialog(host), "button", "tools/other.exe"));
+    assert.ok(calls.includes("start gog-1 tools/other.exe"));
+    assert.match(card(host, "Alpha").textContent ?? "", /Now: Running/);
     unmount();
   });
 
@@ -177,13 +267,29 @@ describe("the real bridge to the desktop app", () => {
     await api.matrix("steam-553850");
     await api.tick("steam-553850", "steam_headless", true);
     await api.play(553850);
+    await api.start("gog-1", null);
+    await api.start("gog-1", "bin/two.exe");
+    await api.programs("gog-1");
+    await api.running();
     assert.deepEqual(tauri.calls, [
       { cmd: "list_games", args: {} },
       { cmd: "scan_games_command", args: {} },
       { cmd: "get_game_matrix", args: { gameId: "steam-553850" } },
       { cmd: "update_feature_tick", args: { gameId: "steam-553850", feature: "steam_headless", enabled: true } },
       { cmd: "launch_game_command", args: { appId: 553850 } },
+      { cmd: "play_game", args: { gameId: "gog-1", program: null } },
+      { cmd: "play_game", args: { gameId: "gog-1", program: "bin/two.exe" } },
+      { cmd: "play_programs", args: { gameId: "gog-1" } },
+      { cmd: "play_now", args: {} },
     ]);
+  });
+
+  test("a list of running games that holds anything but ids is not used", async () => {
+    for (const wrong of [null, "gog-1", [1]]) {
+      tauri = installTauri(() => wrong);
+      await assert.rejects(tauriLibraryApi()!.running(), /does not understand/);
+      tauri.remove();
+    }
   });
 
   test("an error string from a Rust command reaches the page unchanged", async () => {

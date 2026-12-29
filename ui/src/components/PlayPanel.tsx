@@ -29,7 +29,7 @@ const nameOf = (games: GameView[], id: string) => games.find((g) => g.id === id)
  *
  * Starting is one press, with nothing to confirm: it only starts the program the game's adapter names inside a build
  * that was checked, and it changes no file. The core refuses everything else and its sentence is shown as is. The
- * Steam Play button on each game card is a separate thing and is not changed by this panel.
+ * Play button on each game card is a separate thing: it starts the game as it is installed.
  */
 export function PlayPanel({ api, games, hidden = NOTHING_HIDDEN }: { api?: PlayApi | null; games: GameView[]; hidden?: GameView[] }) {
   const controller = useMemo(() => new PlayController(api === undefined ? tauriPlayApi() : api), [api]);
@@ -73,7 +73,7 @@ export function PlayPanel({ api, games, hidden = NOTHING_HIDDEN }: { api?: PlayA
         <p className="muted">
           Experimental: tested on made-up programs only. SUL starts a build only when it is ready, through its game&apos;s adapter, and only the program that adapter names inside the
           build. No adapter for a real game exists yet, so Play is refused for every real game today. The game-file risk checks (integrity and anti-cheat signals) are not connected to
-          launching yet, and SUL cannot stop a program it started. The Play button on a game card (Steam) is separate and unchanged.
+          launching yet, and SUL cannot stop a program it started. The Play button on a game card is separate: it starts the game as it is installed.
         </p>
         <label className="field">
           <span>

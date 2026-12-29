@@ -6,10 +6,13 @@
 
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
+use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, SystemTime};
 
 use serde_json::{Value, json};
 use sul_launcher::pictures::SteamPictures;
+use sul_launcher::play::{Computer, End, Player, Running};
 use sul_launcher::registry::{
     GameScanner, GameSource, InstalledGame, NoHours, SteamAchievements, SteamApps, SteamHours,
 };
@@ -123,11 +126,33 @@ impl ProcessLauncher for Launched {
     }
 }
 
+/// A program that Play started, and what it runs on.
+type Started = (PathBuf, Sender<()>);
+
+/// A computer that starts no game: it remembers what it was asked to start, and that "runs" until the test lets go of it.
+#[derive(Clone, Default)]
+struct Pretends(Arc<Mutex<Vec<Started>>>);
+
+impl Computer for Pretends {
+    fn start(&self, program: &Path) -> sul_core::Result<End> {
+        let (hold, let_go) = channel();
+        self.0.lock().unwrap().push((program.to_owned(), hold));
+        Ok(Box::new(move || {
+            let _ = let_go.recv();
+        }))
+    }
+    fn running(&self, _dir: &Path, _since: SystemTime) -> Vec<Running> {
+        Vec::new()
+    }
+}
+
 struct Shell {
     webview: tauri::WebviewWindow<MockRuntime>,
     opened: Opened,
     /// What the Tools tab was asked to start. No test in this file starts a real program.
     launched: Launched,
+    /// What Play was asked to start.
+    computer: Pretends,
     // Keep the app and the folder alive as long as the webview is used.
     _app: tauri::App<MockRuntime>,
     _dir: tempfile::TempDir,
@@ -167,15 +192,18 @@ fn shell_with(
         Box::new(launched.clone()),
     );
     let steam = dir.path().join("Steam");
+    let computer = Pretends::default();
     let state = state
         .with_hours_of(steam_counted)
         .with_pictures(SteamPictures::new(&steam, None))
-        .with_achievements(SteamAchievements::new(&steam, 1001));
+        .with_achievements(SteamAchievements::new(&steam, 1001))
+        .with_player(Player::new(computer.clone(), [Duration::ZERO; 2]));
     let (app, webview) = window(state);
     Shell {
         webview,
         opened,
         launched,
+        computer,
         _app: app,
         _dir: dir,
     }
@@ -284,6 +312,9 @@ fn every_command_the_page_knows_is_reachable() {
             json!({ "gameId": "x", "feature": "mods", "enabled": true }),
         ),
         ("launch_game_command", json!({ "appId": 480 })),
+        ("play_game", json!({ "gameId": "x", "program": null })),
+        ("play_programs", json!({ "gameId": "x" })),
+        ("play_now", json!({})),
         ("warm_games", json!({})),
         ("warm_view", json!({})),
         ("warm_start", json!({ "gameIds": ["x"] })),
@@ -551,6 +582,9 @@ struct EveryFolder;
 impl sul_launcher::fsys::FileSystem for EveryFolder {
     fn is_dir(&self, _: &std::path::Path) -> bool {
         true
+    }
+    fn is_file(&self, _: &std::path::Path) -> bool {
+        false
     }
     fn read_to_string(&self, _: &std::path::Path) -> std::io::Result<String> {
         Err(std::io::ErrorKind::NotFound.into())
@@ -937,6 +971,57 @@ fn the_page_can_warm_up_games_and_stop() {
     assert_eq!(view.unwrap()["games"][0]["game_id"], "gog-1");
     let view = shell.call("warm_stop", json!({}));
     assert_eq!(view.unwrap()["games"][0]["game_id"], "gog-1");
+}
+
+/// How a game is started, and when it has ended, is tested where that is written (`sul_launcher::play`).
+#[test]
+fn the_page_can_play_a_game_that_no_store_starts() {
+    let (shell, install, _) = real_game_shell(true);
+    let play = |id: &str, program: Value| {
+        shell.call("play_game", json!({ "gameId": id, "program": program }))
+    };
+    let now = || shell.call("play_now", json!({})).unwrap();
+    let ends = || {
+        let (program, hold) = shell.computer.0.lock().unwrap().pop().unwrap();
+        assert_eq!(now(), json!(["gog-1"]));
+        drop(hold);
+        while now() != json!([]) {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        program
+    };
+    let started = |with| Ok(json!({ "state": "started", "program": with }));
+
+    assert_eq!(now(), json!([]));
+    assert_eq!(play("gog-1", json!(null)), started("game.exe"));
+    let again = play("gog-1", json!(null));
+    assert_eq!(again, Err(json!("Made-up Game is running already")));
+    assert_eq!(ends(), install.join("game.exe"));
+
+    std::fs::write(install.join("other.exe"), "exe").unwrap();
+    let programs = json!(["game.exe", "other.exe"]);
+    assert_eq!(
+        play("gog-1", json!(null)),
+        Ok(json!({ "state": "unclear", "programs": programs }))
+    );
+    let all = || shell.call("play_programs", json!({ "gameId": "gog-1" }));
+    let with = |now| Ok(json!({ "programs": programs, "now": now }));
+    assert_eq!(all(), with(json!(null)));
+    assert_eq!(play("gog-1", json!("other.exe")), started("other.exe"));
+    assert_eq!(ends(), install.join("other.exe"));
+    assert_eq!(all(), with(json!("other.exe")), "it was remembered");
+    assert_eq!(play("gog-1", json!(null)), started("other.exe"));
+    assert_eq!(ends(), install.join("other.exe"));
+
+    for (id, why) in [("gog-2", "did not find Gone Game"), ("gog-3", "no game")] {
+        let refusal = play(id, json!(null)).unwrap_err();
+        assert!(refusal.as_str().unwrap().contains(why), "{refusal}");
+        let refusal = shell.call("play_programs", json!({ "gameId": id }));
+        let refusal = refusal.unwrap_err();
+        assert!(refusal.as_str().unwrap().contains(why), "{refusal}");
+    }
+    let snake = shell.call("play_game", json!({ "game_id": "gog-1", "program": null }));
+    assert!(snake.is_err());
 }
 
 /// What is counted is tested where that is written (`sul_launcher::hours`). Here: that the page gets it, in the shape it reads.

@@ -181,53 +181,10 @@ pub trait Programs: Send + Sync {
 pub struct RunningPrograms;
 
 #[cfg(windows)]
-mod windows_impl {
-    use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle, RawHandle};
-
-    use super::{Programs, RunningPrograms};
-
-    #[link(name = "kernel32")]
-    unsafe extern "system" {
-        fn OpenProcess(access: u32, inherit_handle: i32, process_id: u32) -> RawHandle;
-        fn QueryFullProcessImageNameW(
-            process: RawHandle,
-            flags: u32,
-            path: *mut u16,
-            length: *mut u32,
-        ) -> i32;
-    }
-
-    /// The least a program can ask for. Windows grants it for programs with more rights too.
-    const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
-
-    impl Programs for RunningPrograms {
-        fn name_of(&self, pid: u32) -> Option<String> {
-            // SAFETY: takes no pointers and has no preconditions.
-            let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
-            if process.is_null() {
-                return None;
-            }
-            // SAFETY: `process` is a valid handle that nothing else owns; it is closed when this goes out of scope.
-            let process = unsafe { OwnedHandle::from_raw_handle(process) };
-
-            let mut path = [0u16; 1024];
-            let mut length = path.len() as u32;
-            // SAFETY: the handle is open, `path` has room for `length` units, and both outlive the call.
-            let known = unsafe {
-                QueryFullProcessImageNameW(
-                    process.as_raw_handle(),
-                    0,
-                    path.as_mut_ptr(),
-                    &mut length,
-                )
-            };
-            // Windows has no answer for a program that has ended, even while something still holds on to it.
-            if known == 0 {
-                return None;
-            }
-            let path = String::from_utf16_lossy(&path[..length as usize]);
-            path.rsplit('\\').next().map(str::to_owned)
-        }
+impl Programs for RunningPrograms {
+    fn name_of(&self, pid: u32) -> Option<String> {
+        let path = crate::processes::Process::open(pid)?.path()?;
+        path.rsplit('\\').next().map(str::to_owned)
     }
 }
 

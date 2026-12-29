@@ -7,7 +7,7 @@ import type { GameView, LibraryApi } from "../src/lib/library";
 import GameLibrary from "../src/views/GameLibrary";
 import PlaytimeTracker from "../src/views/PlaytimeTracker";
 import { fakeCatalogue } from "./catalogue-fake";
-import { gogGame, steamGame } from "./fixtures";
+import { aLibrary, gogGame, steamGame } from "./fixtures";
 import { fakeHours, hoursView, months2026, played } from "./hours-fake";
 
 beforeEach(() => resetBrowser());
@@ -178,16 +178,13 @@ describe("the page with the hours", () => {
 });
 
 describe("the hours in the library", () => {
-  const none = async () => Promise.reject("not used here");
   /** A library with one game more after the scan. */
   function library(): LibraryApi {
     let games: GameView[] = [steamGame];
     return {
+      ...aLibrary(games),
       list: async () => games,
       scan: async () => ({ games: (games = [steamGame, gogGame]), added: 1, updated: 0, returned: 0, missing: 0 }),
-      matrix: none,
-      tick: none,
-      play: none,
     };
   }
   const card = (host: HTMLElement, name: string) => withText(one(host, "[aria-label='Your games']"), "article h3", name).closest("article")!;

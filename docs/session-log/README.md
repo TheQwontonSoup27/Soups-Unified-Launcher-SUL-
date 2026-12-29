@@ -59,7 +59,7 @@ Series 01 to 07 and 10 to 18 come from `docs/SESSION_STATE.md`.
 | `15-front-page-2026-12-19.md` | 1068 | # Front page entries moved on 2026-12-23 (word... | ...he source-code list, the invisible mark. |
 | `16-front-page-2026-12-23.md` | 949 | # Front page entries moved on 2026-12-24 (wo... | ...cards T-026 to T-030 wait on the board). |
 | `17-front-page-2026-12-24.md` | 692 | # Front page entries moved on 2026-12-29... | ...cards T-031 to T-036 wait on the board). |
-| `18-front-page-2026-12-29.md` | 2036 | # Front page entries moved on 2026-12-29... | ...the microphone or the location (D-209). |
+| `18-front-page-2026-12-29.md` | 2350 | # Front page entries moved on 2026-12-29... | ...on every game's card and in its details. |
 
 ## Where a known gap is
 

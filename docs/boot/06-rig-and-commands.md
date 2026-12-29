@@ -7,7 +7,7 @@
 **The checks. Run them yourself; never ask the owner to.**
 - `cargo fmt --all --check`
 - `cargo clippy --workspace --locked --all-targets -- -D warnings`
-- `cargo test --workspace --locked` (last run 2026-12-29: 1,857 passed, 0 failed)
+- `cargo test --workspace --locked` (last run 2026-12-29: 1,988 passed, 0 failed)
 - `cargo xtask config-check`, `electron-audit`, `ac-regression`, `release-check --release R0`, `ipc-check`, `pipeline --release R0`
 - `cargo deny --workspace check` (needs `cargo-deny`; exit 0 since 2026-12-12)
 - `cargo test -p sul-core --test references --locked` (no web addresses in documents)

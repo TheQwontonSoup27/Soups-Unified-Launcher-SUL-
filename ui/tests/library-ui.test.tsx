@@ -5,7 +5,7 @@ import { CompatibilityMatrixOverlay } from "../src/components/CompatibilityMatri
 import { GameLibraryGrid } from "../src/components/GameLibraryGrid";
 import { EMPTY_LIBRARY, pendingKey, type LibraryActions, type LibraryState } from "../src/lib/library";
 import GameLibrary from "../src/views/GameLibrary";
-import { FEATURES, gogGame, matrixFor, steamGame } from "./fixtures";
+import { FEATURES, aLibrary, gogGame, matrixFor, steamGame } from "./fixtures";
 
 const noop = () => {};
 const actions: LibraryActions = { toggleExpanded: noop, setTick: noop, play: noop };
@@ -138,7 +138,7 @@ test("each scanned game gets its own card, side by side in one grid", () => {
   assert.match(html, /class="badge badge-unsupported"/);
 });
 
-test("Play is available for a Steam game and explained as unavailable for the rest", () => {
+test("Play is available for every game that is there, and says why it is not for one that is gone", () => {
   const html = renderToStaticMarkup(
     <GameLibraryGrid state={withState({ games: [steamGame, gogGame, { ...steamGame, id: "steam-1", name: "Gone", present: false }] })} actions={actions} />,
   );
@@ -146,22 +146,22 @@ test("Play is available for a Steam game and explained as unavailable for the re
   const play = (card: string) => card.match(/<button[^>]*>(?:Play|Starting…)<\/button>/)![0];
 
   assert.doesNotMatch(play(cards[0]!), /disabled/);
-  assert.match(play(cards[1]!), /disabled=""/);
-  assert.match(cards[1]!, /Only Steam games can be started from here for now\./);
+  assert.doesNotMatch(play(cards[1]!), /disabled/);
   assert.match(play(cards[2]!), /disabled=""/);
   assert.match(cards[2]!, /Not found on the last scan\./);
   assert.match(cards[2]!, /tag tag-warn">Not found on the last scan</);
   assert.match(cards[2]!, /game-card-missing/);
   // The hint is tied to the button for screen readers.
-  assert.match(cards[1]!, /aria-describedby="play-hint-gog-1"/);
-  assert.match(cards[1]!, /id="play-hint-gog-1"/);
+  assert.match(cards[2]!, /aria-describedby="play-hint-steam-1"/);
+  assert.match(cards[2]!, /id="play-hint-steam-1"/);
 });
 
-test("Play shows it is working while Steam is being asked", () => {
-  const html = renderToStaticMarkup(
-    <GameLibraryGrid state={withState({ games: [steamGame], pending: { [pendingKey(steamGame.id, "play")]: true } })} actions={actions} />,
-  );
-  assert.match(html, /<button[^>]*disabled=""[^>]*>Starting…<\/button>/);
+test("Play shows that a game is being started, and then that it runs", () => {
+  const card = (patch: Partial<LibraryState>) => renderToStaticMarkup(<GameLibraryGrid state={withState({ games: [gogGame], ...patch })} actions={actions} />);
+  const pending: LibraryState["pending"] = { [pendingKey(gogGame.id, "play")]: true };
+  assert.match(card({ pending }), /<button[^>]*disabled=""[^>]*>Starting…<\/button>/);
+  assert.match(card({ running: [gogGame.id] }), /<button[^>]*disabled=""[^>]*>Running<\/button>/);
+  assert.match(card({ running: [steamGame.id] }), />Play<\/button>/);
 });
 
 test("the matrix opens inside its own card only", () => {
@@ -226,7 +226,7 @@ test("without a backend the page says scanning needs the desktop app and offers 
 });
 
 test("with a backend the scan button is live and the page explains scans only read", () => {
-  const html = renderToStaticMarkup(<GameLibrary api={{ list: async () => [], scan: async () => ({ games: [], added: 0, updated: 0, returned: 0, missing: 0 }), matrix: async () => matrixFor(steamGame), tick: async () => matrixFor(steamGame), play: async () => {} }} />);
+  const html = renderToStaticMarkup(<GameLibrary api={aLibrary([])} />);
   assert.doesNotMatch(tagContaining(html, ">Scan for games<"), /disabled=""/);
   assert.match(html, /Scans only read: nothing is installed, moved or changed\./);
 });

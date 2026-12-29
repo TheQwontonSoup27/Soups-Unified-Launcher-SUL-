@@ -6,7 +6,7 @@ import GameLibrary from "../src/views/GameLibrary";
 import ModsView from "../src/views/ModsView";
 import { aRecipe, fakeBuilder, recipeView } from "./builder-fake";
 import { fakeCatalogue } from "./catalogue-fake";
-import { adultGame, gogGame, puzzleGame, steamGame } from "./fixtures";
+import { aLibrary, adultGame, gogGame, puzzleGame, steamGame } from "./fixtures";
 import { aFolder, fakeFolders } from "./folders-fake";
 import { build, fakeManager } from "./manager-fake";
 import { fakeMods, mod } from "./mods-fake";
@@ -21,17 +21,14 @@ const ADULT = adultGame.name; // "Grown Up", of the kind "Card games"
 function library(games: GameView[] = ALL, afterScan = games) {
   const calls: string[] = [];
   let now = games;
-  const notUsed = async () => Promise.reject("not used here");
   const api: LibraryApi = {
+    ...aLibrary(games),
     list: async () => (calls.push("list"), now),
     scan: async () => {
       calls.push("scan");
       now = afterScan;
       return { games: now, added: 0, updated: 0, returned: 0, missing: 0 };
     },
-    matrix: notUsed,
-    tick: notUsed,
-    play: notUsed,
   };
   return { api, calls };
 }

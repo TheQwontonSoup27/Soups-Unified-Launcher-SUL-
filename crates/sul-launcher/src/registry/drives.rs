@@ -8,7 +8,9 @@
 use std::path::PathBuf;
 
 use super::paths::name_id;
-use super::{GameSource, InstalledGame, holds_a_program, path_key, program_name};
+use super::{
+    GameSource, InstalledGame, holds_a_program, letters_and_digits, path_key, program_name,
+};
 use crate::fsys::{DirEntryInfo, FileSystem};
 
 /// Lists the drive roots to probe (for example `C:\`, `D:\`).
@@ -114,12 +116,6 @@ fn is_a_library(inside: &[DirEntryInfo]) -> bool {
 /// called `Foo` inside. That number is left out. "Cyberpunk-2077" has nothing called "Cyberpunk" inside,
 /// so it keeps its number, and a single digit is a sequel.
 fn shown_name<'a>(folder: &'a str, inside: &[DirEntryInfo]) -> &'a str {
-    let letters_and_digits = |text: &str| -> String {
-        text.chars()
-            .filter(|c| c.is_alphanumeric())
-            .flat_map(char::to_lowercase)
-            .collect()
-    };
     let Some((name, number)) = folder.rsplit_once('-') else {
         return folder;
     };
