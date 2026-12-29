@@ -38,7 +38,7 @@ const OWNER_LINKS: [&str; 19] = [
     "https://nosignups.net",
 ];
 
-/// Addresses that are made-up examples or local development addresses. They are described in section 8 of the list and
+/// Addresses that are made-up examples or local development addresses. They are described near the end of the list and
 /// are not links to follow.
 const NOT_REFERENCES: [&str; 6] = [
     "https://discord.com/api/webhooks",
@@ -242,16 +242,16 @@ fn every_owner_link_row_has_a_plain_description_of_what_it_is_and_does() {
             .lines()
             .find(|l| l.starts_with('|') && l.contains(link))
             .unwrap_or_else(|| panic!("{link} has no table row in the shared list"));
-        // | Link | tagline | What it is and does | Could be used for | Licence | Status | Notes for SUL |
+        // | Link and licence | What it is | Could be used for | Status | Notes |
         let cells: Vec<&str> = line.split('|').map(str::trim).collect();
         assert_eq!(
             cells.len(),
-            9,
-            "{link}: the row must have the seven columns of its table: {line}"
+            7,
+            "{link}: the row must have the five columns of its table: {line}"
         );
         assert!(
-            cells[3].chars().count() >= 60,
-            "{link} needs a plain description of what it is and does (column 3): {line}"
+            cells[2].chars().count() >= 60,
+            "{link} needs a plain description of what it is and does (column 2): {line}"
         );
     }
 }
