@@ -44,7 +44,10 @@ export const tally = (unlocked: Array<[string, number | null]>, open = 0): Tally
 
 export const achievement = (name: string, extra: Partial<Achievement> = {}): Achievement => ({ name, about: null, when: null, progress: null, ...extra });
 
-export const achievementSet = (extra: Partial<AchievementSet> = {}): AchievementSet => ({ name: null, dlc: false, unlocked: [], open: [], hidden: 0, ...extra });
+export function achievementSet(extra: Partial<AchievementSet> = {}): AchievementSet {
+  const set = { name: null, dlc: false, total: 0, unlocked: [], open: [], hidden: 0, gone: 0, ...extra };
+  return { ...set, total: extra.total ?? set.unlocked.length + set.open.length + set.hidden + set.gone };
+}
 
 export function fakeHours(view: HoursView = hoursView()) {
   const fake = {

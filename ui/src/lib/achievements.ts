@@ -13,19 +13,23 @@ export interface Achievement {
 /** The achievements of the game itself, or those that come with something else. */
 export interface AchievementSet {
   name: string | null;
-  /** It is sold apart from the game. As on Steam, it does not count for the game itself. */
+  /** It is sold apart from the game. */
   dlc: boolean;
+  /** How many there are, as Steam counts them. */
+  total: number;
   /** The newest first. */
   unlocked: Achievement[];
   /** The nearest first. */
   open: Achievement[];
   /** How many more there are that the game keeps secret. */
   hidden: number;
+  /** How many more there are that nobody can get any more. */
+  gone: number;
 }
 
 /** How far the owner is with one game. Mirrors `sul_launcher::achievements::Tally`. */
 export interface Tally {
-  /** Both without what is sold apart. */
+  /** Both as Steam counts them: with what is sold apart, and with what nobody can get any more. */
   total: number;
   unlocked: number;
   /** When the last one was unlocked, in Unix seconds. Null when some are left, or when Steam does not know all the days. */
@@ -46,7 +50,7 @@ export function expectTallies(v: unknown): Tallies {
 export function expectSets(v: unknown): AchievementSet[] {
   const areAchievements = (list: unknown) => isList(list, ["name", "about", "when", "progress"]);
   const sets = v as AchievementSet[];
-  if (!isList(v, ["dlc", "hidden"]) || !sets.every((set) => areAchievements(set.unlocked) && areAchievements(set.open))) throw notUnderstood("achievements");
+  if (!isList(v, ["dlc", "total", "hidden", "gone"]) || !sets.every((set) => areAchievements(set.unlocked) && areAchievements(set.open))) throw notUnderstood("achievements");
   return sets;
 }
 

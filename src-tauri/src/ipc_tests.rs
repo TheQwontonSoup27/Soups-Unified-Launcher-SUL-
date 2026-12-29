@@ -1091,7 +1091,7 @@ fn the_page_gets_the_achievements_and_can_delete_them() {
     };
     let one = |name: &str, when: Option<u32>| json!({ "name": name, "about": null, "when": when, "progress": null });
     let sets = json!([{
-        "name": null, "dlc": false, "hidden": 0,
+        "name": null, "dlc": false, "total": 2, "hidden": 0, "gone": 0,
         "unlocked": [one("SPOON", Some(5))],
         "open": [one("BOWL", None)],
     }]);

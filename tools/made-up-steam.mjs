@@ -31,7 +31,7 @@ const PLAYED = [
   { app: 9000017, name: "Not for the Dinner Table", mark: 3 },
 ];
 
-/** What can be achieved in some of them. `ago` is how many days ago it was unlocked, `goal` what the game counts for it. */
+/** What can be achieved in some of them. `ago` is how many days ago it was unlocked, `goal` what the game counts for it, and `gone` that nobody can get it any more. */
 const ACHIEVEMENTS = {
   9000001: [
     { name: "First Spoon", about: "Eat a soup.", ago: 900 },
@@ -44,6 +44,7 @@ const ACHIEVEMENTS = {
     { name: "Ten Soups", about: "Cook ten different soups.", soFar: 8, goal: 10 },
     { name: "A Thousand Spoons", about: "Find a thousand spoons.", soFar: 412, goal: 1000 },
     { name: "The Secret of the Stew", about: "Find out what is in it.", hidden: true },
+    { name: "Soup of the Year 2024", about: "Eat it before the year is over.", gone: true },
     { name: "Extra Hot", about: "Finish the red soup.", ago: 30, dlc: true },
     { name: "Even Hotter", about: "Finish the other red soup.", dlc: true },
   ],
@@ -102,10 +103,11 @@ function achievementFiles(app, all) {
   // One number has room for 32 of them.
   for (let first = 0; first < all.length; first += 32) {
     const some = all.slice(first, first + 32);
-    const bits = some.map(({ name, about = "", hidden, dlc, goal }, bit) => ({
+    const bits = some.map(({ name, about = "", hidden, dlc, goal, gone }, bit) => ({
       name: `ACHIEVEMENT_${first + bit}`,
       display: { name: { english: name }, desc: { english: about }, hidden: hidden ? "1" : "0" },
       ...(dlc && { groupid: "1" }),
+      ...(gone && { archived: 1 }),
       ...(goal && { progress: { min_val: "0", max_val: String(goal), value: { operation: "statvalue", operand1: name } } }),
     }));
     const got = some.flatMap(({ ago }, bit) => (ago === undefined ? [] : [[bit, Math.floor(Date.now() / 1000) - ago * DAY]]));

@@ -6,7 +6,15 @@ import { messageOf } from "../lib/library";
 const FEW = 5;
 
 /** What SUL wrote down, for a game of which Steam has thrown its own list away. */
-const asKept = ({ list }: Tally): AchievementSet => ({ name: null, dlc: false, unlocked: list.map((one) => ({ ...one, about: null, progress: null })), open: [], hidden: 0 });
+const asKept = ({ list, total }: Tally): AchievementSet => ({
+  name: null,
+  dlc: false,
+  total,
+  unlocked: list.map((one) => ({ ...one, about: null, progress: null })),
+  open: [],
+  hidden: 0,
+  gone: 0,
+});
 
 /** The achievements of one game, in its details: how many, the newest ones, and what is still to get. */
 export function Achievements({ hours, gameId, tally }: { hours: HoursController; gameId: string; tally?: Tally }) {
@@ -32,8 +40,8 @@ export function Achievements({ hours, gameId, tally }: { hours: HoursController;
         {error}
       </p>
     );
-  const gone = sets?.length === 0 && tally !== undefined;
-  const shown = gone ? [asKept(tally)] : (sets ?? []);
+  const thrownAway = sets?.length === 0 && tally !== undefined;
+  const shown = thrownAway ? [asKept(tally)] : (sets ?? []);
   if (shown.length === 0) return null;
   const count = shown.reduce((n, set) => n + set.unlocked.length + set.open.length, 0);
   const more = shown.some((set) => Math.max(set.unlocked.length, set.open.length) > FEW);
@@ -41,9 +49,9 @@ export function Achievements({ hours, gameId, tally }: { hours: HoursController;
     <div className="achievements" aria-label="Achievements of this game">
       <h4>Achievements</h4>
       {shown.map((set, i) => (
-        <OneSet key={i} set={set} counted={gone ? tally : undefined} title={shown.length > 1} all={all} />
+        <OneSet key={i} set={set} title={shown.length > 1} all={all} />
       ))}
-      {gone && <p className="muted">Steam has no list for this game on this PC any more. This is what SUL wrote down.</p>}
+      {thrownAway && <p className="muted">Steam has no list for this game on this PC any more. This is what SUL wrote down.</p>}
       {more && (
         <button type="button" className="btn btn-ghost" onClick={() => setAll(!all)}>
           {all ? "Show fewer" : `Show all ${count.toLocaleString()}`}
@@ -53,9 +61,8 @@ export function Achievements({ hours, gameId, tally }: { hours: HoursController;
   );
 }
 
-function OneSet({ set, counted, title, all }: { set: AchievementSet; counted?: Tally; title: boolean; all: boolean }) {
-  const { unlocked, open, hidden } = set;
-  const { unlocked: got, total } = counted ?? { unlocked: unlocked.length, total: unlocked.length + open.length + hidden };
+function OneSet({ set, title, all }: { set: AchievementSet; title: boolean; all: boolean }) {
+  const { total, unlocked, open, hidden, gone } = set;
   return (
     <>
       {title && (
@@ -64,14 +71,19 @@ function OneSet({ set, counted, title, all }: { set: AchievementSet; counted?: T
         </h5>
       )}
       <p>
-        {describeTally({ unlocked: got, total })} unlocked
-        <span className="share-bar" style={{ "--share": total === 0 ? 0 : got / total } as CSSProperties} />
+        {describeTally({ unlocked: unlocked.length, total })} unlocked
+        <span className="share-bar" style={{ "--share": unlocked.length / total } as CSSProperties} />
       </p>
       <List label="Unlocked" of={unlocked} all={all} />
       <List label="Still to get" of={open} all={all} />
       {hidden > 0 && (
         <p className="muted">
           {hidden.toLocaleString()} more {hidden === 1 ? "is hidden until you unlock it." : "are hidden until you unlock them."}
+        </p>
+      )}
+      {gone > 0 && (
+        <p className="muted">
+          {gone.toLocaleString()} more {gone === 1 ? "is gone: nobody can get it any more." : "are gone: nobody can get them any more."}
         </p>
       )}
     </>

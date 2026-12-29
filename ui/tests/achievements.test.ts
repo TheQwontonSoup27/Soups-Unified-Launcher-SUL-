@@ -55,7 +55,8 @@ describe("asking for the achievements", () => {
       assert.match(hours.getSnapshot().error ?? "", /does not understand/, JSON.stringify(wrong));
       assert.deepEqual(hours.getSnapshot().tallies, {});
     }
-    for (const wrong of [null, {}, [null], [{ ...achievementSet(), open: null }], [{ ...achievementSet(), unlocked: [{}] }]]) {
+    const without = (name: string) => [Object.fromEntries(Object.entries(achievementSet()).filter(([key]) => key !== name))];
+    for (const wrong of [null, {}, [null], without("total"), without("gone"), [{ ...achievementSet(), open: null }], [{ ...achievementSet(), unlocked: [{}] }]]) {
       fake.sets = { a: wrong as never };
       if (wrong !== null) await assert.rejects(hours.achievementsOf("a"), /does not understand/, JSON.stringify(wrong));
     }

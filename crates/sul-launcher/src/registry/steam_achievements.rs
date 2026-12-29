@@ -24,19 +24,24 @@ pub struct SteamAchievements {
     account: u32,
 }
 
-/// One set of achievements. Most games have only one. Steam counts what is sold apart from the game apart from it.
+/// One set of achievements. Most games have only one, and what is sold apart from the game can have one of its own.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct AchievementSet {
     /// `None` for the game itself.
     pub name: Option<String>,
     /// It belongs to something that is sold apart.
     pub dlc: bool,
+    /// How many there are, as the Steam client counts them: every one, also those in `gone`. Valve tries out another way since
+    /// October 2026, without those. When it leaves the beta, change it here and in `Tally`.
+    pub total: usize,
     /// The newest first.
     pub unlocked: Vec<Achievement>,
     /// Those still to get: first what is nearest to its goal, then in the order of the game's makers.
     pub open: Vec<Achievement>,
     /// How many more there are to get that the game hides. What they are called is said once they are unlocked, as in Steam.
     pub hidden: usize,
+    /// How many nobody can get any more, because the makers took them back. The owner does not have them either.
+    pub gone: usize,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -115,11 +120,13 @@ fn sets(schema: &[u8], own: &[u8]) -> Option<Vec<AchievementSet>> {
         .collect();
     for (at, made) in achievements {
         let unlocked = own.unlocked(at);
-        if made.archived && !unlocked {
-            continue;
-        }
         let set = Some(made.set).filter(|set| sets.contains_key(set));
         let set = sets.entry(set.unwrap_or(0)).or_default();
+        set.total += 1;
+        if made.archived && !unlocked {
+            set.gone += 1;
+            continue;
+        }
         if made.hidden && !unlocked {
             set.hidden += 1;
             continue;
@@ -142,7 +149,7 @@ fn sets(schema: &[u8], own: &[u8]) -> Option<Vec<AchievementSet>> {
         });
     }
     let mut sets: Vec<_> = sets.into_values().collect();
-    sets.retain(|set| set.unlocked.len() + set.open.len() + set.hidden > 0);
+    sets.retain(|set| set.total > 0);
     for set in &mut sets {
         set.unlocked.sort_by_key(|a| Reverse(a.when));
         set.open.sort_by(|a, b| b.share().total_cmp(&a.share()));
@@ -508,6 +515,7 @@ mod tests {
         assert_eq!(names(&set.unlocked), ["Night Soup", "First Spoon"]);
         assert_eq!(names(&set.open), ["Big Bowl", "Chef"]);
         assert_eq!((set.name, set.dlc, set.hidden), (None, false, 0));
+        assert_eq!((set.total, set.gone), (4, 0));
         let expected = Achievement {
             name: "First Spoon".into(),
             about: Some("Eat a soup.".into()),
@@ -540,6 +548,7 @@ mod tests {
         ]);
         assert_eq!(names(&set.unlocked), ["Old Secret"]);
         assert_eq!((names(&set.open), set.hidden), (vec!["Chef"], 2));
+        assert_eq!(set.total, 4);
     }
 
     #[test]
@@ -587,19 +596,19 @@ mod tests {
         assert_eq!(said, expected);
         let sorted: Vec<_> = sets
             .iter()
-            .map(|s| (names(&s.unlocked), names(&s.open)))
+            .map(|s| (names(&s.unlocked), names(&s.open), s.total))
             .collect();
         let expected = [
-            (vec![], vec!["Chef", "Of a set that is not there"]),
-            (vec![], vec!["Season One"]),
-            (vec!["Hot"], vec!["Extra Hot"]),
+            (vec![], vec!["Chef", "Of a set that is not there"], 2),
+            (vec![], vec!["Season One"], 1),
+            (vec!["Hot"], vec!["Extra Hot"], 2),
         ];
         assert_eq!(sorted, expected);
     }
 
-    /// The makers can take one back that nobody can get any more. Whoever has it keeps it.
+    /// The makers can take one back. Whoever has it keeps it, and for all others it is only counted.
     #[test]
-    fn one_that_was_taken_back_is_there_only_when_it_was_unlocked() {
+    fn one_that_nobody_can_get_any_more_is_only_counted() {
         let archived = |made| Made {
             archived: true,
             ..made
@@ -613,7 +622,10 @@ mod tests {
             (names(&set.unlocked), names(&set.open)),
             (vec!["Summer 2024"], vec!["Chef"])
         );
-        assert_eq!(set.hidden, 0);
+        assert_eq!((set.hidden, set.gone, set.total), (0, 1, 3));
+
+        let all_gone = only_set(&[archived(made("Winter 2024"))]);
+        assert_eq!((all_gone.gone, all_gone.total), (1, 1));
     }
 
     #[test]

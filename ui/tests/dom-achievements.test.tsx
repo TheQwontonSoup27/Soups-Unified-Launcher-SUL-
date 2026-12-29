@@ -41,6 +41,7 @@ describe("the achievements in the details of a game", () => {
     assert.deepEqual(spoon, ["First Spoon"], "Steam does not know when");
     assert.deepEqual(items(list(host, "Still to get")), [["Ten Soups", "Eat ten soups.", "8 of 10"], ["Chef"]]);
     assert.match(host.textContent ?? "", /3 more are hidden until you unlock them\./);
+    assert.doesNotMatch(host.textContent ?? "", /gone/);
     absent(host.querySelector("button, h5"), "all of them are shown, and there is only the game itself");
     unmount();
   });
@@ -72,7 +73,18 @@ describe("the achievements in the details of a game", () => {
     one_.unmount();
   });
 
-  test("what is sold apart is named and counted apart", async () => {
+  test("what nobody can get any more counts, as in Steam, and the page says so", async () => {
+    const { host, unmount } = await details([achievementSet({ unlocked: [achievement("A")], hidden: 1, gone: 4 })]);
+    assert.match(host.textContent ?? "", /1 of 6 unlocked/);
+    assert.match(host.textContent ?? "", /4 more are gone: nobody can get them any more\./);
+    unmount();
+    const one_ = await details([achievementSet({ unlocked: [achievement("A")], gone: 1 })]);
+    assert.match(one_.host.textContent ?? "", /1 more is gone: nobody can get it any more\./);
+    assert.doesNotMatch(one_.host.textContent ?? "", /hidden/);
+    one_.unmount();
+  });
+
+  test("what is sold apart is named, with its own count", async () => {
     const { host, unmount } = await details([
       achievementSet({ unlocked: [achievement("A")] }),
       achievementSet({ name: "Season One", open: [achievement("B")] }),
@@ -90,9 +102,6 @@ describe("the achievements in the details of a game", () => {
     assert.equal(items(list(host, "Unlocked"))[0]![0], "Spoon");
     assert.match(host.textContent ?? "", /Steam has no list for this game on this PC any more/);
     unmount();
-    const apart = await details([], { ...tally([["Hot", null]]), total: 0, unlocked: 0 });
-    assert.equal(one(apart.host, ".share-bar").style.getPropertyValue("--share"), "0", "only what is sold apart was unlocked");
-    apart.unmount();
   });
 
   test("they are read again when they were counted again, and a late answer does not replace a newer one", async () => {

@@ -2244,3 +2244,11 @@ The append-only rule applies to this file. Any future correction is a new D-NNNN
 - **Found**: SUL reads the achievements of a game again only when Steam changed its files (D-215), so what a newer SUL can read more would never arrive. The file now says which form it was written in, and an older one is read anew.
 - **Open**: the recap as a picture for Discord, asked each time (note 0034), comes with the clips, step 5. Games that are not from Steam join when SUL counts them itself.
 - **Rationale**: the owner asked for a yearly recap (D-193). It is worked out on the PC, from what is there already.
+
+### D-218 — SUL's numbers are the ones that Steam and Windows show (2026-12-29)
+
+- **Status**: corrects "As on Steam" in D-215 and the word "finished" in D-217. Built and tested. The totals were compared on the owner's PC with those in Steam's own page files: nearly all were the same, and the others are why this was changed.
+- **Decision**: (1) The total of a game holds every achievement, as in the Steam client: also those of something that is sold apart, whether the owner has it or not, and those that nobody can get any more. (2) The details keep them apart: every set has its own count, and a line says how many are gone. (3) A game is finished to 100% when none of all these is left. (4) A size is written as Windows and Steam write it, 1 KB as 1024 bytes, by one function for the whole page. SUL said 500 GB where the File Explorer says 466.
+- **What was wrong**: Valve's guide describes another way to count: what is sold apart counts only for those who have it, and what was taken back only for those who got it in time. SUL followed the guide, but since October 2026 that way is only in the beta of the Steam client. The normal one, which the owner has, counts everything in one list.
+- **When Valve's new way reaches the normal client**: count in the new way in `AchievementSet::total` and in `Tally`, and raise `FORM`, so that the files are read anew. No file was found that says for sure who has what is sold apart; one unlocked achievement of it is a sure sign.
+- **Rationale**: two numbers for the same thing make the owner doubt both.

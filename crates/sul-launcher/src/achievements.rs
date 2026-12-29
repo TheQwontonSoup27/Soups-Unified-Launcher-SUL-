@@ -17,13 +17,14 @@ use sul_core::Result;
 /// How far the owner is with the achievements of one game.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Tally {
-    /// How many there are, and how many of them are unlocked. What is sold apart from the game does not count, as on Steam.
+    /// How many there are, and how many of them are unlocked, as the Steam client counts them: what is sold apart from the game is
+    /// among them, whether the owner has it or not. In the way that Valve tries out since October 2026, only what they have is.
     pub total: usize,
     pub unlocked: usize,
     /// When the last one was unlocked, in Unix seconds, if there is nothing left to get and Steam knows all the days.
     #[serde(default)]
     pub finished: Option<u32>,
-    /// Every one that is unlocked, the newest first. Here what is sold apart counts too.
+    /// Every one that is unlocked, the newest first.
     pub list: Vec<Unlocked>,
 }
 
@@ -36,25 +37,22 @@ pub struct Unlocked {
 
 impl Tally {
     fn of(sets: Vec<AchievementSet>) -> Self {
-        let mut tally = Self::default();
-        let mut days = Vec::new();
-        for set in sets {
-            if !set.dlc {
-                tally.unlocked += set.unlocked.len();
-                tally.total += set.unlocked.len() + set.open.len() + set.hidden;
-                days.extend(set.unlocked.iter().filter_map(|a| a.when));
-            }
-            let unlocked = set.unlocked.into_iter();
-            tally.list.extend(unlocked.map(|a| Unlocked {
+        let total = sets.iter().map(|set| set.total).sum();
+        let unlocked = sets.into_iter().flat_map(|set| set.unlocked);
+        let mut list: Vec<_> = unlocked
+            .map(|a| Unlocked {
                 name: a.name,
                 when: a.when,
-            }));
+            })
+            .collect();
+        list.sort_by_key(|one| Reverse(one.when));
+        let days: Vec<_> = list.iter().filter_map(|one| one.when).collect();
+        Self {
+            total,
+            unlocked: list.len(),
+            finished: days.first().copied().filter(|_| days.len() == total),
+            list,
         }
-        tally.list.sort_by_key(|one| Reverse(one.when));
-        if days.len() == tally.total {
-            tally.finished = days.into_iter().max();
-        }
-        tally
     }
 }
 
@@ -77,8 +75,8 @@ struct Game {
     tally: Tally,
 }
 
-/// One more each time that SUL learns to read something else from Steam's files. Then they are read again.
-const FORM: u32 = 1;
+/// One more each time that SUL learns to read something else from Steam's files, or to count in another way. Then they are read again.
+const FORM: u32 = 2;
 
 impl Accounts {
     fn look(&mut self, steam: Option<&SteamAchievements>) -> BTreeMap<String, Tally> {
@@ -101,11 +99,10 @@ impl Accounts {
             }
         }
         let known = self.last.and_then(|account| self.accounts.get(&account));
-        let some = |game: &Game| game.tally.total + game.tally.list.len() > 0;
         known
             .into_iter()
             .flatten()
-            .filter(|(_, game)| some(game))
+            .filter(|(_, game)| game.tally.total > 0)
             .map(|(id, game)| (id.clone(), game.tally.clone()))
             .collect()
     }
@@ -215,7 +212,7 @@ mod tests {
         fake::write(dir.path(), ME, 20, &game(&[made("Bowl", None)]));
         let steam = fake::write(dir.path(), ME, 30, &game(&[]));
         let view = service(dir.path()).look(Some(&steam));
-        assert_eq!(counts(&view), [("steam-20", 0, 1), ("steam-480", 1, 3)]);
+        assert_eq!(counts(&view), [("steam-20", 0, 1), ("steam-480", 2, 5)]);
         let list: Vec<_> = view["steam-480"]
             .list
             .iter()
@@ -242,13 +239,13 @@ mod tests {
         write(20, None);
         let steam = write(480, Some(9));
         let view = service(dir.path()).look(Some(&steam));
-        assert_eq!(counts(&view), [("steam-480", 0, 0)]);
+        assert_eq!(counts(&view), [("steam-20", 0, 1), ("steam-480", 1, 1)]);
         assert_eq!(view["steam-480"].list[0].name, "Hot");
     }
 
-    /// What is sold apart does not count for it, and neither does a day that nobody knows.
+    /// The last of all, also of what is sold apart and of what nobody can get any more: Steam counts these as well.
     #[test]
-    fn a_game_is_finished_when_the_last_of_its_own_is_unlocked() {
+    fn a_game_is_finished_when_the_last_one_is_unlocked() {
         let dir = tempfile::tempdir().unwrap();
         let hot = Made {
             set: Some(1),
@@ -263,18 +260,28 @@ mod tests {
             service(dir.path()).look(Some(&steam))[&format!("steam-{app}")].finished
         };
         let (spoon, chef) = (made("Spoon", Some(5)), made("Chef", Some(8)));
-        assert_eq!(finished(10, &[spoon, chef, hot]), Some(8));
+        assert_eq!(finished(10, &[spoon, chef, hot]), Some(9));
         assert_eq!(finished(20, &[spoon, made("Chef", None), hot]), None);
         let secret = Made {
             hidden: true,
             ..made("Secret", None)
         };
         assert_eq!(finished(30, &[spoon, secret]), None);
-        assert_eq!(finished(40, &[spoon, made("Chef", Some(0))]), None);
-        assert_eq!(finished(50, &[hot]), None, "it has none of its own");
+        assert_eq!(
+            finished(40, &[spoon, made("Chef", Some(0))]),
+            None,
+            "nobody knows the day"
+        );
+        let open = Made { when: None, ..hot };
+        assert_eq!(finished(50, &[spoon, open]), None);
+        let gone = Made {
+            archived: true,
+            ..made("Winter 2024", None)
+        };
+        assert_eq!(finished(60, &[spoon, gone]), None);
     }
 
-    /// SUL can learn to read more of the same files.
+    /// SUL can learn to read more of the same files, and to count them in another way.
     #[test]
     fn what_an_older_sul_wrote_down_is_read_anew() {
         let dir = tempfile::tempdir().unwrap();
@@ -283,19 +290,29 @@ mod tests {
         service(dir.path()).look(Some(&steam));
         let path = dir.path().join("achievements.json");
         let text = std::fs::read_to_string(&path).unwrap();
-        let mut file: serde_json::Value = serde_json::from_str(&text).unwrap();
-        let game = &mut file["accounts"]["7"]["steam-480"];
-        assert_eq!(game["tally"]["finished"], 5);
+        let file: serde_json::Value = serde_json::from_str(&text).unwrap();
+        let older = |change: fn(&mut serde_json::Value)| {
+            let mut file = file.clone();
+            change(&mut file["accounts"]["7"]["steam-480"]);
+            std::fs::write(&path, file.to_string()).unwrap();
+            let known = service(dir.path()).look(None)["steam-480"].clone();
+            let anew = service(dir.path()).look(Some(&steam))["steam-480"].clone();
+            assert_eq!((anew.total, anew.finished), (1, Some(5)));
+            known
+        };
         // The first form of the file knew neither of the two.
-        game.as_object_mut().unwrap().remove("form").unwrap();
-        let tally = game["tally"].as_object_mut().unwrap();
-        tally.remove("finished").unwrap();
-        std::fs::write(&path, file.to_string()).unwrap();
-        let first = service(dir.path()).look(None);
-        assert_eq!(counts(&first), [("steam-480", 1, 1)]);
-        assert_eq!(first["steam-480"].finished, None);
-        let view = service(dir.path()).look(Some(&steam));
-        assert_eq!(view["steam-480"].finished, Some(5));
+        let first = older(|game| {
+            game.as_object_mut().unwrap().remove("form").unwrap();
+            let tally = game["tally"].as_object_mut().unwrap();
+            tally.remove("finished").unwrap();
+        });
+        assert_eq!((first.total, first.finished), (1, None));
+        // The second one counted in another way.
+        let second = older(|game| {
+            game["form"] = 1.into();
+            game["tally"]["total"] = 9.into();
+        });
+        assert_eq!(second.total, 9);
     }
 
     #[test]
