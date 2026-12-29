@@ -20,8 +20,10 @@ use sul_builds::adapters::AdapterRegistry;
 use sul_builds::catalogue::GameDetail;
 use sul_builds::process::{ProcessLauncher, StdLauncher};
 use sul_builds::roots::{DiskSpace, RootKind, SystemDiskSpace};
-use sul_launcher::registry::{GameScanner, ScanOptions, system_scanner};
-use sul_launcher::service::{GameView, LibraryService, MatrixView, ScanView};
+use sul_core::Error;
+use sul_launcher::fsys::StdFs;
+use sul_launcher::registry::{GameScanner, system_scanner};
+use sul_launcher::service::{FolderView, GameView, LibraryService, MatrixView, ScanView};
 use sul_launcher::steam::SteamManager;
 use sul_launcher::warm::{WarmView, Warmer, Why, helps};
 use sul_mod::builder::recipe::{Recipe, RunPlan, RunRecord};
@@ -185,7 +187,8 @@ impl AppState {
     }
 
     fn scan(&self) -> Result<ScanView, String> {
-        let scanner = system_scanner(ScanOptions::default()).map_err(|e| e.to_string())?;
+        let options = self.library()?.scan_options();
+        let scanner = system_scanner(options).map_err(|e| e.to_string())?;
         self.scan_with(scanner.as_ref())
     }
 
@@ -315,6 +318,53 @@ pub async fn warm_start(game_id: String, state: State<'_, AppState>) -> Result<W
 pub async fn warm_stop(state: State<'_, AppState>) -> Result<WarmView, String> {
     state.warmer.stop(Why::Asked);
     Ok(state.warmer.view())
+}
+
+// ---------------------------------------------------------------------------------------------
+// Folders the owner added to the search
+// ---------------------------------------------------------------------------------------------
+
+/// The folders the owner told SUL to search, each with the number of its games.
+#[tauri::command]
+pub async fn folders_view(state: State<'_, AppState>) -> Result<Vec<FolderView>, String> {
+    Ok(state.library()?.folders())
+}
+
+/// Search a folder from now on. `kind` says what games are in it, in the owner's words, and `adult` keeps them apart from
+/// all others. A folder that is there already is changed. Its games come with the next scan.
+#[tauri::command]
+pub async fn folders_add(
+    path: String,
+    kind: String,
+    adult: bool,
+    state: State<'_, AppState>,
+) -> Result<Vec<FolderView>, String> {
+    let app = state.inner().clone();
+    blocking(move || {
+        let library = app.library()?;
+        library
+            .add_folder(&StdFs, &path, &kind, adult)
+            .map_err(told)
+    })
+    .await
+}
+
+/// Search a folder no longer, and forget the games that only this search found. The folder and what is in it stay as they are.
+#[tauri::command]
+pub async fn folders_remove(
+    id: String,
+    state: State<'_, AppState>,
+) -> Result<Vec<FolderView>, String> {
+    let app = state.inner().clone();
+    blocking(move || app.library()?.remove_folder(&id).map_err(told)).await
+}
+
+/// An error in the words made for the owner, without the core's own label in front of them.
+fn told(error: Error) -> String {
+    match error {
+        Error::Invalid(why) => why,
+        other => other.to_string(),
+    }
 }
 
 // ---------------------------------------------------------------------------------------------

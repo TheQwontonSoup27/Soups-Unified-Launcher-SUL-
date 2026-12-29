@@ -89,8 +89,8 @@ const LIBRARY_DIRS: &[&[&str]] = &[
     ],
 ];
 
-/// Subfolders of those libraries that hold tooling, not games (lowercase).
-const IGNORED_FOLDERS: [&str; 7] = [
+/// Folders among games that hold tooling, not games (lowercase).
+pub(super) const IGNORED_FOLDERS: [&str; 7] = [
     "launcher",
     "epic online services",
     "directxredist",

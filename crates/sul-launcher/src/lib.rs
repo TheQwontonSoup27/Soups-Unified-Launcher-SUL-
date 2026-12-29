@@ -25,6 +25,7 @@
 
 pub mod capability;
 pub mod discord;
+pub mod folders;
 pub mod fsys;
 pub mod library;
 pub mod matrix;

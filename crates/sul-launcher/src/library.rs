@@ -11,8 +11,9 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
+use crate::folders::GameFolder;
 use crate::matrix::{CompatibilityMatrix, Feature};
-use crate::registry::{GameScanner, InstalledGame};
+use crate::registry::{GameScanner, GameSource, InstalledGame, path_key};
 use sul_core::{Error, Result};
 
 pub const INDEX_SCHEMA: u32 = 1;
@@ -41,6 +42,9 @@ pub struct MergeReport {
 pub struct LibraryIndex {
     schema: u32,
     games: BTreeMap<String, LibraryEntry>,
+    /// The folders the owner told SUL to search, in the order of their paths.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    folders: Vec<GameFolder>,
 }
 
 impl Default for LibraryIndex {
@@ -49,11 +53,17 @@ impl Default for LibraryIndex {
     }
 }
 
+/// Whether only the search of an added folder can have found this game, and none of `folders` holds it.
+fn has_lost_its_folder(game: &InstalledGame, folders: &[GameFolder]) -> bool {
+    game.source == GameSource::Folder && !folders.iter().any(|f| f.holds(&game.install_dir))
+}
+
 impl LibraryIndex {
     pub fn new() -> Self {
         Self {
             schema: INDEX_SCHEMA,
             games: BTreeMap::new(),
+            folders: Vec::new(),
         }
     }
 
@@ -82,6 +92,10 @@ impl LibraryIndex {
         let mut seen = BTreeSet::new();
 
         for game in scanned {
+            // The folder was taken out while the scan was running.
+            if has_lost_its_folder(&game, &self.folders) {
+                continue;
+            }
             seen.insert(game.id.clone());
             match self.games.get_mut(&game.id) {
                 Some(entry) => {
@@ -128,6 +142,37 @@ impl LibraryIndex {
         Ok(self.merge_scan(scanner.scan()?))
     }
 
+    pub fn folders(&self) -> &[GameFolder] {
+        &self.folders
+    }
+
+    /// Add a folder, or change the kind of one that is there already.
+    pub fn set_folder(&mut self, folder: GameFolder) {
+        self.folders.retain(|f| f.id != folder.id);
+        self.folders.push(folder);
+        self.folders.sort_by_cached_key(|f| path_key(&f.path));
+    }
+
+    /// Take a folder out of the library, and with it the games that only its search found. The folder itself is not touched.
+    pub fn remove_folder(&mut self, id: &str) -> Result<()> {
+        let at = self
+            .folders
+            .iter()
+            .position(|f| f.id == id)
+            .ok_or_else(|| Error::Invalid("SUL does not search this folder".to_owned()))?;
+        self.folders.remove(at);
+        let folders = &self.folders;
+        self.games
+            .retain(|_, entry| !has_lost_its_folder(&entry.game, folders));
+        Ok(())
+    }
+
+    /// The added folder that `dir` is in. If there is one inside another, the inner one counts.
+    pub fn folder_of(&self, dir: &Path) -> Option<&GameFolder> {
+        // In the order of their paths a folder comes after the one around it.
+        self.folders.iter().rfind(|f| f.holds(dir))
+    }
+
     /// Tick or untick a feature for one game.
     pub fn set_feature_enabled(&mut self, id: &str, feature: Feature, enabled: bool) -> Result<()> {
         self.games
@@ -167,7 +212,6 @@ mod tests {
 
     use super::*;
     use crate::matrix::Compatibility;
-    use crate::registry::GameSource;
 
     fn game(id: &str, source: GameSource) -> InstalledGame {
         InstalledGame {
@@ -295,6 +339,116 @@ mod tests {
         let report = index.merge_scan(vec![]);
         assert!(report.missing.is_empty());
         assert!(index.get("m").unwrap().present);
+    }
+
+    fn folder(path: &str, kind: &str) -> GameFolder {
+        GameFolder::new(path, kind, false).unwrap()
+    }
+
+    fn game_in(dir: &str, source: GameSource) -> InstalledGame {
+        InstalledGame {
+            install_dir: PathBuf::from(dir),
+            ..game(dir.rsplit('\\').next().unwrap(), source)
+        }
+    }
+
+    fn known(index: &LibraryIndex) -> Vec<&str> {
+        index.iter().map(|e| e.game.id.as_str()).collect()
+    }
+
+    #[test]
+    fn a_folder_added_again_is_changed_and_not_listed_twice() {
+        let mut index = LibraryIndex::new();
+        let kinds = |index: &LibraryIndex| -> Vec<String> {
+            index.folders().iter().map(|f| f.kind.clone()).collect()
+        };
+        index.set_folder(folder(r"E:\Puzzles", "Puzzle games"));
+        index.set_folder(folder(r"D:\Races", "Racing games"));
+        assert_eq!(kinds(&index), ["Racing games", "Puzzle games"]);
+        index.set_folder(folder(r"d:/races/", "Cars"));
+        assert_eq!(kinds(&index), ["Cars", "Puzzle games"]);
+    }
+
+    #[test]
+    fn a_game_belongs_to_the_innermost_folder_around_it() {
+        let mut index = LibraryIndex::new();
+        index.set_folder(folder(r"D:\Mine", "All sorts"));
+        index.set_folder(folder(r"D:\Mine\Puzzles", "Puzzle games"));
+        let kind_of = |dir: &str| index.folder_of(Path::new(dir)).map(|f| f.kind.as_str());
+        assert_eq!(kind_of(r"D:\Mine\Foo"), Some("All sorts"));
+        assert_eq!(kind_of(r"d:\MINE\puzzles\Bar"), Some("Puzzle games"));
+        assert_eq!(kind_of(r"D:\Games\Baz"), None);
+    }
+
+    #[test]
+    fn taking_a_folder_out_forgets_only_what_its_search_found() {
+        let mut index = LibraryIndex::new();
+        let (outer, inner) = (
+            folder(r"D:\Mine", "All sorts"),
+            folder(r"D:\Mine\Puzzles", "Puzzle games"),
+        );
+        index.set_folder(outer.clone());
+        index.set_folder(inner.clone());
+        index.merge_scan(vec![
+            game_in(r"D:\Mine\found", GameSource::Folder),
+            game_in(r"D:\Mine\bought", GameSource::Gog),
+            game_in(r"D:\Mine\Puzzles\puzzle", GameSource::Folder),
+            game_in(r"D:\Games\other", GameSource::DriveScan),
+        ]);
+        // One that is not there at the moment is forgotten as well.
+        index.merge_scan(vec![
+            game_in(r"D:\Mine\bought", GameSource::Gog),
+            game_in(r"D:\Mine\Puzzles\puzzle", GameSource::Folder),
+            game_in(r"D:\Games\other", GameSource::DriveScan),
+        ]);
+        assert_eq!(known(&index), ["bought", "found", "other", "puzzle"]);
+
+        index.remove_folder(&outer.id).unwrap();
+        assert_eq!(
+            known(&index),
+            ["bought", "other", "puzzle"],
+            "the inner folder still has its game"
+        );
+        assert_eq!(index.folders(), std::slice::from_ref(&inner));
+
+        index.remove_folder(&inner.id).unwrap();
+        assert_eq!(known(&index), ["bought", "other"]);
+        assert!(
+            matches!(index.remove_folder(&inner.id), Err(Error::Invalid(_))),
+            "it is gone already"
+        );
+    }
+
+    #[test]
+    fn a_scan_that_ends_after_its_folder_was_taken_out_brings_nothing_back() {
+        let mut index = LibraryIndex::new();
+        let report = index.merge_scan(vec![
+            game_in(r"D:\Mine\found", GameSource::Folder),
+            game_in(r"D:\Mine\bought", GameSource::Gog),
+        ]);
+        assert_eq!(ids(&report.added), ["bought"]);
+        assert_eq!(known(&index), ["bought"]);
+    }
+
+    #[test]
+    fn folders_are_saved_and_a_file_from_before_them_still_opens() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("library.json");
+        let mut index = LibraryIndex::new();
+        index.merge_scan(vec![game("a", GameSource::Gog)]);
+        index.save(&path).unwrap();
+        let text = fs::read_to_string(&path).unwrap();
+        assert!(
+            !text.contains("folders"),
+            "nothing to say about folders: {text}"
+        );
+        assert_eq!(LibraryIndex::load(&path).unwrap(), index);
+
+        index.set_folder(GameFolder::new(r"D:\Mine", "Puzzle games", true).unwrap());
+        index.save(&path).unwrap();
+        let loaded = LibraryIndex::load(&path).unwrap();
+        assert_eq!(loaded, index);
+        assert!(loaded.folders()[0].adult);
     }
 
     struct Fails;

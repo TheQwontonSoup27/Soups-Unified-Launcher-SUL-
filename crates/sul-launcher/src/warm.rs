@@ -543,6 +543,8 @@ mod tests {
             steam_app_id: None,
             present,
             headline: Status::NotInvestigated,
+            kind: None,
+            adult: false,
         };
         let games = [
             game("disk", true),

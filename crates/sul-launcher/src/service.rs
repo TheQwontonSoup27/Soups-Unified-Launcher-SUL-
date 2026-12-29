@@ -18,6 +18,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde::Serialize;
 
 use crate::capability::Status;
+use crate::folders::GameFolder;
+use crate::fsys::FileSystem;
 use crate::library::{LibraryEntry, LibraryIndex, MergeReport};
 use crate::matrix::{Compatibility, Feature};
 use crate::registry::{GameScanner, GameSource, ScanOptions};
@@ -39,6 +41,21 @@ pub struct GameView {
     pub present: bool,
     /// The weakest label among the features that can apply to the game.
     pub headline: Status,
+    /// The kind of games of the added folder it lies in.
+    pub kind: Option<String>,
+    /// It lies in a folder of games for adults. The page shows it only when that kind was chosen.
+    pub adult: bool,
+}
+
+/// One of the folders the owner added.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct FolderView {
+    pub id: String,
+    pub path: String,
+    pub kind: String,
+    pub adult: bool,
+    /// How many of the games in it the last scan found.
+    pub games: usize,
 }
 
 /// The result of a scan: the whole library afterwards, and what the scan changed.
@@ -75,8 +92,9 @@ pub struct MatrixView {
     pub rows: Vec<FeatureRowView>,
 }
 
-fn game_view(entry: &LibraryEntry) -> GameView {
+fn game_view(index: &LibraryIndex, entry: &LibraryEntry) -> GameView {
     let game = &entry.game;
+    let folder = index.folder_of(&game.install_dir);
     let steam_app_id = (game.source == GameSource::Steam)
         .then(|| game.store_id.as_deref()?.parse::<u32>().ok())
         .flatten();
@@ -90,7 +108,27 @@ fn game_view(entry: &LibraryEntry) -> GameView {
         steam_app_id,
         present: entry.present,
         headline: entry.matrix.headline(),
+        kind: folder.map(|f| f.kind.clone()),
+        adult: folder.is_some_and(|f| f.adult),
     }
+}
+
+fn folder_views(index: &LibraryIndex) -> Vec<FolderView> {
+    let holds = |folder: &GameFolder, entry: &LibraryEntry| {
+        let innermost = index.folder_of(&entry.game.install_dir);
+        entry.present && innermost.is_some_and(|f| f.id == folder.id)
+    };
+    index
+        .folders()
+        .iter()
+        .map(|folder| FolderView {
+            id: folder.id.clone(),
+            path: folder.path.to_string_lossy().into_owned(),
+            kind: folder.kind.clone(),
+            adult: folder.adult,
+            games: index.iter().filter(|entry| holds(folder, entry)).count(),
+        })
+        .collect()
 }
 
 fn matrix_view(entry: &LibraryEntry) -> MatrixView {
@@ -116,7 +154,7 @@ fn matrix_view(entry: &LibraryEntry) -> MatrixView {
 
 /// Games the last scan found first, then the rest; each group by name.
 fn game_views(index: &LibraryIndex) -> Vec<GameView> {
-    let mut games: Vec<GameView> = index.iter().map(game_view).collect();
+    let mut games: Vec<GameView> = index.iter().map(|entry| game_view(index, entry)).collect();
     games.sort_by_cached_key(|g| (!g.present, g.name.to_lowercase(), g.id.clone()));
     games
 }
@@ -206,8 +244,59 @@ impl LibraryService {
     /// Scan this machine: the Windows registry, every Steam library and the fixed drives.
     /// Unsupported on other platforms.
     pub fn scan_system(&self) -> Result<ScanView> {
-        let scanner = crate::registry::system_scanner(ScanOptions::default())?;
+        let scanner = crate::registry::system_scanner(self.scan_options())?;
         self.scan(scanner.as_ref())
+    }
+
+    /// What the next scan has to look at: everything it finds by itself, and the added folders.
+    pub fn scan_options(&self) -> ScanOptions {
+        ScanOptions {
+            folders: lock(&self.index).folders().to_vec(),
+            ..Default::default()
+        }
+    }
+
+    /// The folders the owner added.
+    pub fn folders(&self) -> Vec<FolderView> {
+        folder_views(&lock(&self.index))
+    }
+
+    /// Add a folder to search, or change the kind of one that is there already. Its games come with the next scan.
+    pub fn add_folder(
+        &self,
+        fs: &dyn FileSystem,
+        path: &str,
+        kind: &str,
+        adult: bool,
+    ) -> Result<Vec<FolderView>> {
+        let folder = GameFolder::new(path, kind, adult)?;
+        if !fs.is_dir(&folder.path) {
+            return Err(Error::Invalid(format!(
+                "there is no folder {}",
+                folder.path.display()
+            )));
+        }
+        self.change_folders(|index| {
+            index.set_folder(folder);
+            Ok(())
+        })
+    }
+
+    /// Take a folder out, and with it the games that only its search found. Nothing on the disk is touched.
+    pub fn remove_folder(&self, id: &str) -> Result<Vec<FolderView>> {
+        self.change_folders(|index| index.remove_folder(id))
+    }
+
+    fn change_folders(
+        &self,
+        change: impl FnOnce(&mut LibraryIndex) -> Result<()>,
+    ) -> Result<Vec<FolderView>> {
+        let mut live = lock(&self.index);
+        let mut next = live.clone();
+        change(&mut next)?;
+        next.save(&self.path)?;
+        *live = next;
+        Ok(folder_views(&live))
     }
 
     /// One game's matrix as the UI shows it.
@@ -243,6 +332,7 @@ mod tests {
     use std::sync::Arc;
 
     use super::*;
+    use crate::fsys::fake::FakeFs;
     use crate::registry::InstalledGame;
 
     struct Fixed(Vec<InstalledGame>);
@@ -400,6 +490,156 @@ mod tests {
     fn scanning_the_system_is_unsupported_off_windows() {
         let (_dir, service) = fresh();
         assert!(matches!(service.scan_system(), Err(Error::Unsupported(_))));
+    }
+
+    // --- added folders ---------------------------------------------------
+
+    /// Drives with these folders on them.
+    fn with_folders(paths: &[&str]) -> FakeFs {
+        paths.iter().fold(FakeFs::new(), |fs, path| fs.dir(path))
+    }
+
+    /// `D:\Games` is where [`game`] puts its games.
+    fn in_games(id: &str) -> InstalledGame {
+        game(id, id, GameSource::Folder, None)
+    }
+
+    #[test]
+    fn the_games_of_an_added_folder_have_its_kind() {
+        let (_dir, service) = fresh();
+        let fs = with_folders(&[r"D:\Games", r"D:\Games\grown-up"]);
+        service
+            .add_folder(&fs, r"D:\Games", "Puzzle games", false)
+            .unwrap();
+        let folders = service
+            .add_folder(&fs, r"D:\Games\grown-up", "Card games", true)
+            .unwrap();
+        assert_eq!(
+            folders.iter().map(|f| f.games).collect::<Vec<_>>(),
+            [0, 0],
+            "not searched yet"
+        );
+
+        let mut elsewhere = game("elsewhere", "Elsewhere", GameSource::Gog, None);
+        elsewhere.install_dir = PathBuf::from(r"E:\Elsewhere");
+        let games = service
+            .scan(&Fixed(vec![
+                in_games("one"),
+                in_games("two"),
+                in_games("grown-up"),
+                elsewhere,
+            ]))
+            .unwrap()
+            .games;
+        let kinds: Vec<_> = games
+            .iter()
+            .map(|g| (g.id.as_str(), g.kind.as_deref(), g.adult))
+            .collect();
+        assert_eq!(
+            kinds,
+            [
+                ("elsewhere", None, false),
+                ("grown-up", Some("Card games"), true),
+                ("one", Some("Puzzle games"), false),
+                ("two", Some("Puzzle games"), false),
+            ]
+        );
+
+        // A game counts for one folder only, and only while it is there.
+        service
+            .scan(&Fixed(vec![in_games("one"), in_games("grown-up")]))
+            .unwrap();
+        let folders = service.folders();
+        assert_eq!(
+            folders
+                .iter()
+                .map(|f| (f.kind.as_str(), f.adult, f.games))
+                .collect::<Vec<_>>(),
+            [("Puzzle games", false, 1), ("Card games", true, 1)]
+        );
+        assert_eq!(folders[0].path, r"D:\Games");
+    }
+
+    #[test]
+    fn a_folder_that_is_not_there_is_not_added() {
+        let (_dir, service) = fresh();
+        let fs = with_folders(&[r"D:\Games"]);
+        for (path, reason) in [(r"D:\Gamse", "there is no folder"), (r"D:\", "whole drive")] {
+            let error = service
+                .add_folder(&fs, path, "Puzzle games", false)
+                .unwrap_err()
+                .to_string();
+            assert!(error.contains(reason), "{path}: {error}");
+        }
+        assert!(service.folders().is_empty());
+        assert!(!service.path().exists(), "nothing to save");
+    }
+
+    #[test]
+    fn the_next_scan_searches_the_added_folders_also_after_a_restart() {
+        let (dir, service) = fresh();
+        assert_eq!(service.scan_options(), ScanOptions::default());
+        let added = service
+            .add_folder(
+                &with_folders(&[r"D:\Games"]),
+                "d:/Games/",
+                "Puzzle games",
+                true,
+            )
+            .unwrap();
+
+        let reopened = LibraryService::open(dir.path().join("library.json")).unwrap();
+        for service in [&service, &reopened] {
+            assert_eq!(service.folders(), added);
+            let searched: Vec<_> = service
+                .scan_options()
+                .folders
+                .into_iter()
+                .map(|f| f.path)
+                .collect();
+            assert_eq!(searched, [PathBuf::from(r"d:\Games")]);
+        }
+    }
+
+    #[test]
+    fn a_folder_can_be_taken_out_with_its_games() {
+        let (dir, service) = fresh();
+        let folders = service
+            .add_folder(
+                &with_folders(&[r"D:\Games"]),
+                r"D:\Games",
+                "Puzzle games",
+                false,
+            )
+            .unwrap();
+        service
+            .scan(&Fixed(vec![in_games("one"), two_games().0.remove(0)]))
+            .unwrap();
+
+        assert_eq!(service.remove_folder(&folders[0].id).unwrap(), []);
+        let reopened = LibraryService::open(dir.path().join("library.json")).unwrap();
+        for service in [&service, &reopened] {
+            let names: Vec<_> = service.games().into_iter().map(|g| g.name).collect();
+            assert_eq!(names, ["Helldivers 2"]);
+        }
+        assert!(matches!(
+            service.remove_folder(&folders[0].id),
+            Err(Error::Invalid(_))
+        ));
+    }
+
+    #[test]
+    fn a_folder_that_cannot_be_saved_is_not_there_either() {
+        let (dir, service) = fresh();
+        fs::create_dir(dir.path().join("library.json")).unwrap();
+        fs::write(dir.path().join("library.json").join("keep"), "x").unwrap();
+        let fs = with_folders(&[r"D:\Games"]);
+        assert!(
+            service
+                .add_folder(&fs, r"D:\Games", "Puzzle games", false)
+                .is_err()
+        );
+        assert!(service.folders().is_empty());
     }
 
     // --- the matrix ------------------------------------------------------

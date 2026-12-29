@@ -254,6 +254,12 @@ fn every_command_the_page_knows_is_reachable() {
         ("warm_view", json!({})),
         ("warm_start", json!({ "gameId": "x" })),
         ("warm_stop", json!({})),
+        ("folders_view", json!({})),
+        (
+            "folders_add",
+            json!({ "path": "/nope", "kind": "x", "adult": false }),
+        ),
+        ("folders_remove", json!({ "id": "x" })),
         ("discord_set_enabled", json!({ "enabled": false })),
         ("manager_view", json!({})),
         (
@@ -459,9 +465,11 @@ fn listed_games_have_exactly_the_fields_the_page_reads() {
         assert_eq!(
             keys(g),
             [
+                "adult",
                 "headline",
                 "id",
                 "install_dir",
+                "kind",
                 "name",
                 "present",
                 "publisher",
@@ -481,6 +489,134 @@ fn listed_games_have_exactly_the_fields_the_page_reads() {
     assert_eq!(steam["headline"], "not_investigated");
     let gog = games.iter().find(|g| g["id"] == "gog-1").unwrap();
     assert_eq!(gog["steam_app_id"], Value::Null);
+    assert_eq!((&gog["kind"], &gog["adult"]), (&Value::Null, &json!(false)));
+}
+
+/// A library that searches `D:\Games`, where [`game`] puts its games. It is made without the command, because the made-up
+/// folder is on no drive.
+fn shell_with_a_folder(adult: bool) -> Shell {
+    let dir = tempfile::tempdir().unwrap();
+    let service = LibraryService::open(dir.path().join("library.json")).unwrap();
+    service
+        .add_folder(&EveryFolder, r"D:\Games", "Puzzle games", adult)
+        .unwrap();
+    service
+        .scan(&Found(vec![game("lib-1", "One", GameSource::Folder, None)]))
+        .unwrap();
+    shell_in(dir, vec![])
+}
+
+/// A disk that has every folder anyone asks for.
+struct EveryFolder;
+
+impl sul_launcher::fsys::FileSystem for EveryFolder {
+    fn is_dir(&self, _: &std::path::Path) -> bool {
+        true
+    }
+    fn read_to_string(&self, _: &std::path::Path) -> std::io::Result<String> {
+        Err(std::io::ErrorKind::NotFound.into())
+    }
+    fn list_dir(
+        &self,
+        _: &std::path::Path,
+    ) -> std::io::Result<Vec<sul_launcher::fsys::DirEntryInfo>> {
+        Ok(Vec::new())
+    }
+}
+
+#[test]
+fn added_folders_are_listed_and_their_games_carry_the_kind() {
+    let shell = shell_with_a_folder(true);
+    let folders = shell.call("folders_view", json!({})).unwrap();
+    let folder = &folders.as_array().unwrap()[0];
+    assert_eq!(keys(folder), ["adult", "games", "id", "kind", "path"]);
+    assert_eq!(folder["path"], r"D:\Games");
+    assert_eq!(folder["kind"], "Puzzle games");
+    assert_eq!(folder["adult"], true);
+    assert_eq!(folder["games"], 1);
+
+    let games = shell.call("list_games", json!({})).unwrap();
+    assert_eq!(games[0]["source"], "folder");
+    assert_eq!(games[0]["kind"], "Puzzle games");
+    assert_eq!(games[0]["adult"], true);
+}
+
+#[test]
+fn a_folder_is_taken_out_with_its_games() {
+    let shell = shell_with_a_folder(false);
+    let folders = shell.call("folders_view", json!({})).unwrap();
+    let left = shell.call("folders_remove", json!({ "id": folders[0]["id"] }));
+    assert_eq!(left, Ok(json!([])));
+    assert_eq!(shell.call("list_games", json!({})), Ok(json!([])));
+    assert_eq!(
+        shell.call("folders_remove", json!({ "id": folders[0]["id"] })),
+        Err(json!("SUL does not search this folder"))
+    );
+}
+
+#[test]
+fn a_folder_that_cannot_be_searched_is_refused_in_plain_words() {
+    let shell = shell(vec![]);
+    for (path, kind, why) in [
+        (
+            r"D:\",
+            "Puzzle games",
+            "choose the folder the games are in, not the whole drive",
+        ),
+        (
+            r"D:\SUL surely has no such folder",
+            "Puzzle games",
+            r"there is no folder D:\SUL surely has no such folder",
+        ),
+        (
+            r"D:\Games",
+            " ",
+            "say what kind of games are in the folder, in 1 to 40 characters",
+        ),
+    ] {
+        assert_eq!(
+            shell.call(
+                "folders_add",
+                json!({ "path": path, "kind": kind, "adult": false })
+            ),
+            Err(json!(why))
+        );
+    }
+    assert_eq!(shell.call("folders_view", json!({})), Ok(json!([])));
+}
+
+/// Only Windows has folders with a drive letter.
+#[cfg(windows)]
+#[test]
+fn a_real_folder_can_be_added_and_is_searched() {
+    let games = tempfile::tempdir().unwrap();
+    // GitHub's Windows machines keep the temporary folder on a drive with a letter as well.
+    let path = games.path().to_str().unwrap();
+    std::fs::create_dir_all(games.path().join("SomeGame-1.0-pc")).unwrap();
+    std::fs::write(games.path().join("SomeGame-1.0-pc").join("some.exe"), "").unwrap();
+
+    let shell = shell(vec![]);
+    let folders = shell
+        .call(
+            "folders_add",
+            json!({ "path": path, "kind": "Puzzle games", "adult": true }),
+        )
+        .unwrap();
+    assert_eq!(folders[0]["path"], path);
+    assert_eq!(folders[0]["adult"], true);
+    assert_eq!(folders[0]["games"], 0, "the next scan finds them");
+
+    let scan = shell.call("scan_games_command", json!({})).unwrap();
+    let found: Vec<&Value> = scan["games"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|g| g["source"] == "folder")
+        .collect();
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0]["name"], "Some Game");
+    assert_eq!(found[0]["kind"], "Puzzle games");
+    assert_eq!(found[0]["adult"], true);
 }
 
 #[test]
