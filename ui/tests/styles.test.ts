@@ -37,7 +37,7 @@ test("a long preview scrolls inside its dialog so the buttons stay on screen, an
   const dialog = rule(".dialog");
   assert.match(dialog, /display:\s*flex/);
   assert.match(dialog, /flex-direction:\s*column/);
-  assert.match(dialog, /max-height:\s*calc\(100vh - 32px\)/);
+  assert.match(dialog, /max-height:\s*calc\(100vh - 72px\)/);
   assert.match(rule(".dialog > h3 + div"), /overflow-y:\s*auto/);
   assert.match(rule(".dialog > h3 + div"), /min-height:\s*0/);
   assert.match(rule(".dialog-actions"), /flex-shrink:\s*0/);
@@ -56,6 +56,13 @@ test("the window, the page before it is made and the opening picture have one co
   assert.match(colour, /^#[0-9a-f]{6}$/);
   assert.ok(rule(".splash").includes(`background:${colour};`));
   assert.ok(rule("body:has(> #root:empty)").includes(`background:${colour};`));
+});
+
+test("a question leaves the title bar free, so SUL can still be moved, minimised and closed", () => {
+  // Seen in SUL's window: what darkens the page lay over the buttons as well, and the first press on them only closed the question.
+  const bar = /grid-template-rows:\s*(\d+px) /.exec(rule(".shell"))![1];
+  assert.match(rule(".scrim"), /position:\s*fixed/);
+  assert.match(rule(".scrim"), new RegExp(`inset:\\s*${bar} 0 0`));
 });
 
 test("what a game opens is a whole row below its card, and the cards beside it stay where they are", () => {
