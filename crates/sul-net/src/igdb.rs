@@ -119,11 +119,13 @@ pub enum Trouble {
     Nonsense(Place),
 }
 
-/// Asks IGDB, never faster than it allows. Nothing is held while it waits for an answer.
+/// Asks IGDB, never faster than it allows. The key can be taken away also while it waits for an answer.
 pub struct Igdb {
     net: Arc<dyn Internet>,
     wait: Box<dyn Fn(Duration) + Send + Sync>,
     talk: Mutex<Talk>,
+    /// Held while a question signs in, so that others which come at the same time wait for that pass.
+    signing_in: Mutex<()>,
 }
 
 #[derive(Default)]
@@ -150,6 +152,7 @@ impl Igdb {
             net,
             wait: Box::new(wait),
             talk: Mutex::default(),
+            signing_in: Mutex::default(),
         }
     }
 
@@ -163,6 +166,27 @@ impl Igdb {
         let mut talk = lock(&self.talk);
         talk.pass = None;
         talk.signed_out += 1;
+    }
+
+    /// The pass that is there for this key, or a new one.
+    fn pass(&self, key: &Key) -> Result<Hidden, Trouble> {
+        let kept = || match &lock(&self.talk).pass {
+            Some((of, pass)) if of == key => Some(pass.clone()),
+            _ => None,
+        };
+        if let Some(pass) = kept() {
+            return Ok(pass);
+        }
+        let _others_wait = lock(&self.signing_in);
+        kept().map_or_else(|| self.new_pass(key), Ok)
+    }
+
+    /// Forget a pass that IGDB refused. One that came meanwhile stays.
+    fn forget(&self, refused: &Hidden) {
+        let mut talk = lock(&self.talk);
+        if matches!(&talk.pass, Some((_, pass)) if pass == refused) {
+            talk.pass = None;
+        }
     }
 
     fn new_pass(&self, key: &Key) -> Result<Hidden, Trouble> {
@@ -208,7 +232,8 @@ impl Igdb {
         let mut renewed = false;
         let mut tries = 0;
         loop {
-            let said = self.once(key, path, text)?;
+            let pass = self.pass(key)?;
+            let said = self.once(key, &pass, path, text)?;
             match said.status {
                 200 => {
                     return serde_json::from_slice(&said.body)
@@ -217,7 +242,7 @@ impl Igdb {
                 // The pass ran out, or was taken back.
                 401 if !renewed => {
                     renewed = true;
-                    lock(&self.talk).pass = None;
+                    self.forget(&pass);
                 }
                 401 => return Err(Trouble::KeyRefused),
                 408 | 429 | 500.. => {
@@ -232,12 +257,7 @@ impl Igdb {
         }
     }
 
-    fn once(&self, key: &Key, path: &str, text: &str) -> Result<Answer, Trouble> {
-        let kept = match &lock(&self.talk).pass {
-            Some((of, pass)) if of == key => Some(pass.clone()),
-            _ => None,
-        };
-        let pass = kept.map_or_else(|| self.new_pass(key), Ok)?;
+    fn once(&self, key: &Key, pass: &Hidden, path: &str, text: &str) -> Result<Answer, Trouble> {
         let says = Zeroizing::new(format!("Bearer {}", pass.expose()));
         self.wait_for_turn();
         Ok(self.net.ask(&Question {
@@ -565,6 +585,9 @@ fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Barrier;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
     use serde_json::json;
 
     use super::*;
@@ -693,6 +716,67 @@ mod tests {
             net.answers(Ok(no));
         }
         assert_eq!(igdb.pages(&key(), &[7]), Err(Trouble::KeyRefused));
+    }
+
+    /// How often Twitch was asked for a pass since the last time this was looked at.
+    fn sign_ins(net: &MadeUp) -> usize {
+        let to = net.heard().into_iter().map(|h| h.to);
+        to.filter(|to| *to == Place::TwitchSignIn).count()
+    }
+
+    /// The same question from several threads, for the look-up and the owner can ask at the same time.
+    fn at_once(igdb: &Igdb, questions: usize) {
+        std::thread::scope(|threads| {
+            for _ in 0..questions {
+                threads.spawn(|| igdb.pages(&key(), &[7]).unwrap());
+            }
+        });
+    }
+
+    #[test]
+    fn questions_that_come_together_sign_in_once() {
+        let net = Arc::new(MadeUp::new([soup_quest()]));
+        let (igdb, _) = igdb(&net);
+        // Every question is there before Twitch answers the first one.
+        net.watched(|heard| {
+            if heard.to == Place::TwitchSignIn {
+                std::thread::sleep(Duration::from_millis(100));
+            }
+        });
+        at_once(&igdb, 3);
+        assert_eq!(sign_ins(&net), 1);
+
+        // The pass runs out while two questions are on their way.
+        for _ in 0..2 {
+            net.answers(Ok(answer(401, "")));
+        }
+        let (both, asked) = (Barrier::new(2), AtomicUsize::new(0));
+        net.watched(move |heard| match heard.to {
+            Place::Igdb if asked.fetch_add(1, Ordering::Relaxed) < 2 => {
+                both.wait();
+            }
+            Place::TwitchSignIn => std::thread::sleep(Duration::from_millis(100)),
+            _ => {}
+        });
+        at_once(&igdb, 2);
+        assert_eq!(sign_ins(&net), 1);
+    }
+
+    #[test]
+    fn a_pass_that_came_meanwhile_is_not_thrown_away() {
+        let net = Arc::new(MadeUp::new([soup_quest()]));
+        let igdb = Arc::new(igdb(&net).0);
+        igdb.sign_in(&key()).unwrap();
+        let (owner, asked) = (igdb.clone(), AtomicUsize::new(0));
+        net.watched(move |heard| {
+            // The owner gives the key once more, and the pass that this question has is over with it.
+            if heard.to == Place::Igdb && asked.fetch_add(1, Ordering::Relaxed) == 0 {
+                owner.sign_in(&key()).unwrap();
+            }
+        });
+        net.heard();
+        assert_eq!(igdb.pages(&key(), &[7]).unwrap().len(), 1);
+        assert_eq!(sign_ins(&net), 1);
     }
 
     #[test]

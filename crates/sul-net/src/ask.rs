@@ -56,6 +56,7 @@ pub trait Internet: Send + Sync {
 
 impl Question<'_> {
     /// Whether it says only what a question can say. A line break in the wrong place would make two questions out of one.
+    #[cfg(any(windows, test, feature = "test-support"))]
     pub(crate) fn is_proper(&self) -> bool {
         let clean = |text: &str| text.bytes().all(|b| (b' '..=b'~').contains(&b));
         let word = |text: &str| {
