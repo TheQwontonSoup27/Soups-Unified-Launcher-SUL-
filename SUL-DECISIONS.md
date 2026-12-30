@@ -2385,3 +2385,13 @@ The append-only rule applies to this file. Any future correction is a new D-NNNN
 - **Limits**: the games of the Xbox app are known by the folder `XboxGames`, not by another one that somebody picked there. A game of itch.io is known only where SUL finds it in a usual folder. Play starts the program of the game itself, as before (D-216), and some of these games want their launcher for it.
 - **Own code** (D-168): the signs, the lists and the rule about the folder. No new library.
 - **Rationale**: "Found on a drive" says how SUL found a game. The owner wants to see where it comes from.
+
+### D-230 — The picture of a game is a square (2026-12-30)
+
+- **Status**: the owner asked for it on 2026-12-30: "id like to keep the height of the icon pictures and the width will match the height so its a square". Built, tested, and looked at in SUL's real window on the owner's PC, unseen. It changes the shape that D-212 and D-228 gave the pictures, and nothing else of them.
+- **Decision**: (1) The picture on a card is 144 pixels high as before, and as wide; it was 96 wide. The tiles of "Change the picture" and the games of the year are the same square. The table with the hours has small ones of 48 pixels. Only the list from which a game on IGDB is chosen keeps upright ones: there the whole cover helps to tell one game from another. (2) An upright picture is cut at the bottom, a wide one at both sides. (3) A card is at least 400 pixels wide; it was 320.
+- **Why the bottom**: the ways were compared on real upright pictures from Steam. Cut to the middle, most lose a part of their title; cut at the bottom, only a few do, because most titles stand at the top. Shown whole, between blurred sides, the picture itself would be as narrow as before. The name stands beside the picture in any case, and the owner can pick another picture for a game.
+- **Why wider cards**: the wider picture takes 48 pixels from the text beside it. In a window as wide as a common screen (1920) there are three cards in a row now, where there were four. With four, names and hours broke into more lines, and fewer whole games were in view. At 1280 there are two, as before.
+- **Repaired on the way**: the small pictures in the table with the hours were strips, more than four times as wide as they are high, since they came (D-217). The rule for the name beside them also took hold of the picture. The tests of the page measure no layout, but with the real style sheet in it the page can be asked which rule wins, and a test now does that.
+- **Open**: art that is a square already would fit without a cut. The fan art can ask for that first.
+- **Own code** (D-168): a few rules of the style sheet. No new library.

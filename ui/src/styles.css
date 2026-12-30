@@ -71,7 +71,7 @@ button:focus-visible, input:focus-visible { outline:3px solid #fff; outline-offs
 .btn { padding:8px 16px; border:1px solid #000; border-radius:8px; background:var(--button); color:var(--button-text); font-weight:700; cursor:pointer; }
 .btn:disabled { opacity:.55; cursor:not-allowed; }
 .btn-ghost { background:transparent; color:var(--text); border-color:var(--border); }
-.game-library-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(320px,1fr)); grid-auto-flow:dense; gap:18px; align-items:start; margin-bottom:18px; }
+.game-library-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(400px,1fr)); grid-auto-flow:dense; gap:18px; align-items:start; margin-bottom:18px; }
 .content > :is(.library-head,.game-library-grid) { max-width:none; }
 .game-card { margin:0; display:flex; flex-direction:column; gap:8px; min-width:0; }
 /* A game is its card and what the card opens. That comes below the row of the card and is as wide as the page; the cards behind it
@@ -80,16 +80,16 @@ button:focus-visible, input:focus-visible { outline:3px solid #fff; outline-offs
 .game-card .btn { padding:7px 10px; font-size:14px; }
 .game-open { grid-column:1/-1; display:grid; gap:18px; margin:0; border:2px solid var(--accent); } .game-open > * { min-width:0; max-width:1200px; }
 .game-card-open { position:relative; align-self:stretch; border-color:var(--accent); box-shadow:0 0 0 1px var(--accent); scroll-margin-top:18px; }
-.game-card-open::after { content:""; position:absolute; top:100%; left:58px; border:solid transparent; border-width:0 12px 19px; border-bottom-color:var(--accent); }
+.game-card-open::after { content:""; position:absolute; top:100%; left:82px; border:solid transparent; border-width:0 12px 19px; border-bottom-color:var(--accent); }
 .game-card-missing { border-style:dashed; }
 .game-card-head { display:flex; align-items:flex-start; justify-content:space-between; gap:10px; }
 .game-card-head h3 { margin:0; overflow-wrap:anywhere; }
 .game-card-top { display:flex; gap:16px; }
 .game-card-about { flex:1; min-width:0; display:flex; flex-direction:column; gap:8px; }
 .game-card-about h3 { margin:0; overflow-wrap:anywhere; }
-/* The upright pictures of Steam are 2:3. A wide one is cut at the sides. */
-.cover { flex:none; width:96px; height:144px; display:grid; place-items:center; border-radius:8px; overflow:hidden; background:var(--accent); color:var(--on-accent); font-size:44px; font-weight:700; }
-.cover img { width:100%; height:100%; object-fit:cover; }
+/* The picture of a game is a square. An upright one is cut at the bottom, because most have their title at the top; a wide one at the sides. */
+.cover { flex:none; width:144px; height:144px; display:grid; place-items:center; border-radius:8px; overflow:hidden; background:var(--accent); color:var(--on-accent); font-size:44px; font-weight:700; }
+.cover img { width:100%; height:100%; object-fit:cover; object-position:top; }
 .game-meta { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:0; }
 .tag { display:inline-block; padding:1px 8px; border:1px solid var(--border); border-radius:6px; font-size:12px; font-weight:700; }
 .tag-warn { border-style:dashed; }
@@ -118,7 +118,7 @@ button.tag { background:var(--button); color:var(--button-text); cursor:pointer;
 .hours-table :is(th,td) { padding:6px 0 6px 24px; text-align:right; white-space:nowrap; }
 .hours-table :is(th,td):first-child { width:60%; padding-left:0; text-align:left; white-space:normal; overflow-wrap:anywhere; }
 .hours-table thead button { padding:0; border:0; background:none; color:inherit; font-weight:700; cursor:pointer; } .hours-table [aria-sort] button::after { content:" ▾"; }
-.hours-game { display:flex; align-items:center; gap:12px; } .hours-game > span { flex:1; min-width:0; } .hours-game .cover { width:32px; height:48px; border-radius:4px; font-size:16px; }
+.hours-game { display:flex; align-items:center; gap:12px; } .hours-game > :last-child { flex:1; min-width:0; } .hours-game .cover { width:48px; height:48px; border-radius:4px; font-size:16px; }
 .share-bar { display:block; width:calc(100% * var(--share)); height:6px; margin-top:4px; border-radius:0 4px 4px 0; background:var(--accent); }
 .matrix-error { margin:0 0 8px; font-weight:600; border-left:4px solid #b00020; padding-left:8px; }
 .matrix-rows { list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(auto-fit,minmax(max(300px,50% - 4px),1fr)); gap:8px; }

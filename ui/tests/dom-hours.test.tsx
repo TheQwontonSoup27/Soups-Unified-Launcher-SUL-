@@ -1,5 +1,6 @@
 import { absent, act, click, installTauri, mount, one, resetBrowser, settle, withText } from "./dom";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { beforeEach, describe, test } from "node:test";
 import App from "../src/App";
 import type { Covers } from "../src/lib/covers";
@@ -104,6 +105,23 @@ describe("the page with the hours", () => {
     assert.deepEqual([...host.querySelectorAll(".cover img")].map((img) => img.getAttribute("src")), ["blob:7", "blob:7"]);
     assert.deepEqual(names(host), ["HHelldivers 2", "Steam game 480", "BBeta"], "without a picture there is the first letter");
     unmount();
+  });
+
+  test("a picture stays a square of its own size: the row it stands in does not stretch it", async () => {
+    // With the real style sheet, so that what counts is the rule that wins. The one for the name once won over the picture's own.
+    const styles = document.createElement("style");
+    styles.textContent = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
+    document.head.append(styles);
+    const fake = fakeHours(hoursView({ games: GAMES, years: [{ year: 2026, games: { "steam-480": 5 } }] }));
+    const { host, unmount } = await page({}, fake, fakeCovers({}).covers);
+    const shapes = (where: string) => [...section(host, where).querySelectorAll(".cover")].map((picture) => {
+      const { width, height, flex } = getComputedStyle(picture);
+      return `${width} x ${height}, ${flex}`;
+    });
+    assert.deepEqual(shapes("Games"), Array(3).fill("48px x 48px, 0 0 auto"));
+    assert.deepEqual(shapes("Your year"), ["144px x 144px, 0 0 auto"]);
+    unmount();
+    styles.remove();
   });
 
   test("a long list begins with ten games and shows the others when asked", async () => {

@@ -16,7 +16,8 @@ const AT_ONCE = 4;
 /** A larger file is made smaller first: drawn as it is, a picture of a whole screen takes tens of megabytes of memory. */
 const LARGE = 512 * 1024;
 
-/** Three times the height that a card gives a picture, for a screen that shows everything that much larger. */
+/** Three times the height that a card gives a picture, for a screen that shows everything that much larger. An upright one fills the width of
+ * the card's square and is cut below, so of that it has twice as much as it needs. */
 const HEIGHT = 432;
 
 /** A picture for a card, null when there is none. */

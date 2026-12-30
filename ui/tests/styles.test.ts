@@ -58,6 +58,12 @@ test("the window, the page before it is made and the opening picture have one co
   assert.ok(rule("body:has(> #root:empty)").includes(`background:${colour};`));
 });
 
+test("the picture of a game is a square, and an upright one keeps its top, where the title mostly is", () => {
+  // Looked at with real pictures from Steam: cut to their middle, most of them lose a part of their title; cut at the bottom, only a few do.
+  assert.match(rule(".cover"), /width:144px; height:144px;/);
+  assert.match(rule(".cover img"), /object-fit:cover; object-position:top;/);
+});
+
 test("a question leaves the title bar free, so SUL can still be moved, minimised and closed", () => {
   // Seen in SUL's window: what darkens the page lay over the buttons as well, and the first press on them only closed the question.
   const bar = /grid-template-rows:\s*(\d+px) /.exec(rule(".shell"))![1];
