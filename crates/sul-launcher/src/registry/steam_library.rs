@@ -262,13 +262,14 @@ fn game_from_manifest<F: FileSystem + ?Sized>(
     };
 
     Some(InstalledGame {
-        id: store_id("steam", app_id),
-        name: name.to_owned(),
-        install_dir,
-        source: GameSource::Steam,
         store_id: Some(app_id.to_owned()),
-        publisher: None,
         steam: (info != SteamAppInfo::default()).then_some(info),
+        ..InstalledGame::new(
+            store_id("steam", app_id),
+            name,
+            install_dir,
+            GameSource::Steam,
+        )
     })
 }
 

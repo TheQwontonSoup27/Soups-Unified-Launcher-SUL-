@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { ADULT, gamesOfKind, kindOf, kindsOf, withoutGames } from "../src/lib/kinds";
-import type { GameView } from "../src/lib/library";
+import type { GameSource, GameView } from "../src/lib/library";
 import { adultGame, gogGame, puzzleGame, steamGame } from "./fixtures";
 
 const ALL: GameView[] = [adultGame, puzzleGame, steamGame, gogGame, { ...puzzleGame, id: "p2" }];
@@ -26,6 +26,34 @@ describe("kinds of games", () => {
       { label: ADULT, count: 2 },
     ]);
     assert.deepEqual(kindsOf([]), []);
+  });
+
+  /** A game of another launcher, found there. */
+  const of = (launcher: string | null, source: GameSource = "drive_scan", id = `${launcher}`): GameView => ({ ...gogGame, id, source, launcher });
+
+  test("a game of another launcher has the name of that launcher, wherever it was found", () => {
+    assert.deepEqual([kindOf(of("Epic Games")), kindOf(of("Battle.net", "registry"))], ["Epic Games", "Battle.net"]);
+    assert.equal(kindOf({ ...of("Epic Games"), adult: true }), ADULT);
+  });
+
+  test("the other launchers come after Steam and GOG, by their names, and one that has no game to show has no button", () => {
+    const games = [of("Xbox"), of(null), of("itch.io"), of("Epic Games"), of("Epic Games", "registry", "e2"), of(null, "registry"), { ...of("Riot Games"), adult: true }];
+    assert.deepEqual(kindsOf([...games, ...ALL]), [
+      { label: "In your folder", count: 2 },
+      { label: "Steam", count: 1 },
+      { label: "GOG", count: 1 },
+      { label: "Epic Games", count: 2 },
+      { label: "itch.io", count: 1 },
+      { label: "Xbox", count: 1 },
+      { label: "Installed program", count: 1 },
+      { label: "Found on a drive", count: 1 },
+      { label: ADULT, count: 2 },
+    ]);
+    assert.deepEqual(names(gamesOfKind(games, "Epic Games")), ["Epic Games", "e2"]);
+  });
+
+  test("GOG has one button, whether its games came with its launcher or with its own installers", () => {
+    assert.deepEqual(kindsOf([gogGame, of("GOG", "registry")]), [{ label: "GOG", count: 2 }]);
   });
 
   test("without a chosen kind every game is shown but those for adults; a kind shows exactly its own, in the same order", () => {

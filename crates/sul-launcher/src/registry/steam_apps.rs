@@ -518,13 +518,8 @@ mod tests {
         let made = [(480, 1, "Spacewar", 5), (30, 1, "Grown Up", 3)];
         let apps = fake::write(dir.path(), &made);
         let found = |id: &str, source, store_id: &str| InstalledGame {
-            id: id.into(),
-            name: id.into(),
-            install_dir: PathBuf::from(r"D:\Games").join(id),
-            source,
             store_id: Some(store_id.into()),
-            publisher: None,
-            steam: None,
+            ..InstalledGame::new(id, id, format!(r"D:\Games\{id}"), source)
         };
         let updated = SteamAppInfo {
             build_id: Some("77".into()),

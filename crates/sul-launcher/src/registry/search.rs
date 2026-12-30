@@ -125,15 +125,12 @@ fn game_in(dir: PathBuf) -> InstalledGame {
     let mut names = whole.rsplit(['\\', '/']);
     let folder = names.next().unwrap_or_default();
     let around = names.next().unwrap_or_default();
-    InstalledGame {
-        id: name_id("lib", folder, &path_key(&dir)),
-        name: title::title_in(folder, around),
-        install_dir: dir,
-        source: GameSource::Folder,
-        store_id: None,
-        publisher: None,
-        steam: None,
-    }
+    InstalledGame::new(
+        name_id("lib", folder, &path_key(&dir)),
+        title::title_in(folder, around),
+        dir,
+        GameSource::Folder,
+    )
 }
 
 #[cfg(test)]
@@ -208,15 +205,12 @@ mod tests {
         let dir = mine(&["Short ones", "SomeGame-1.0-pc"]);
         assert_eq!(
             games,
-            [InstalledGame {
-                id: name_id("lib", "SomeGame-1.0-pc", &path_key(&dir)),
-                name: "Some Game".into(),
-                install_dir: dir,
-                source: GameSource::Folder,
-                store_id: None,
-                publisher: None,
-                steam: None,
-            }]
+            [InstalledGame::new(
+                name_id("lib", "SomeGame-1.0-pc", &path_key(&dir)),
+                "Some Game",
+                dir,
+                GameSource::Folder,
+            )]
         );
         validate_game_id(&games[0].id).unwrap();
     }

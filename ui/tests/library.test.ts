@@ -551,6 +551,7 @@ test("a search also matches the publisher and where the game was found", () => {
   assert.deepEqual(names(filterGames(GAMES, "steam")), ["Helldivers 2"]);
   assert.deepEqual(names(filterGames(GAMES, "gog")), ["Alpha"]);
   assert.deepEqual(names(filterGames(GAMES, "on a drive")), ["Beta Quest"]);
+  assert.deepEqual(names(filterGames([{ ...gogGame, source: "drive_scan", launcher: "Battle.net" }, steamGame], "battle.net")), ["Alpha"], "its launcher");
 });
 
 test("every word must match, in any order, and extra spaces do not matter", () => {

@@ -97,11 +97,31 @@ impl LibraryIndex {
         self.games.values()
     }
 
+    /// The same folder is the same game. One that something else finds now keeps the id that its ticks, its hours and so on
+    /// are kept under. Only the games of a store have the id that the store knows them by.
+    fn keep_ids(&self, scanned: &mut [InstalledGame]) {
+        let found: BTreeSet<_> = scanned.iter().map(|game| game.id.clone()).collect();
+        let entries = self.games.values().map(|entry| &entry.game);
+        let left: BTreeMap<_, _> = entries
+            .filter(|game| game.source.is_only_a_place() && !found.contains(&game.id))
+            .map(|game| (path_key(&game.install_dir), &game.id))
+            .collect();
+        for game in scanned {
+            if game.source.is_only_a_place()
+                && !self.games.contains_key(&game.id)
+                && let Some(id) = left.get(&path_key(&game.install_dir))
+            {
+                game.id = (*id).clone();
+            }
+        }
+    }
+
     /// Merge one scan into the index.
     ///
     /// Games the user added by hand (`Manual`, `Emulated`) are never marked missing,
     /// because a scan could not have found them.
-    pub fn merge_scan(&mut self, scanned: Vec<InstalledGame>) -> MergeReport {
+    pub fn merge_scan(&mut self, mut scanned: Vec<InstalledGame>) -> MergeReport {
+        self.keep_ids(&mut scanned);
         let mut report = MergeReport::default();
         let mut seen = BTreeSet::new();
 
@@ -276,15 +296,7 @@ mod tests {
     use crate::steam::SteamAppInfo;
 
     fn game(id: &str, source: GameSource) -> InstalledGame {
-        InstalledGame {
-            id: id.into(),
-            name: id.to_uppercase(),
-            install_dir: PathBuf::from(format!(r"D:\Games\{id}")),
-            source,
-            store_id: None,
-            publisher: None,
-            steam: None,
-        }
+        InstalledGame::new(id, id.to_uppercase(), format!(r"D:\Games\{id}"), source)
     }
 
     fn ids(v: &[String]) -> Vec<&str> {
@@ -361,6 +373,79 @@ mod tests {
                 .unwrap()
                 .enabled
         );
+    }
+
+    fn at(dir: &str, id: &str, source: GameSource) -> InstalledGame {
+        InstalledGame::new(id, id, dir, source)
+    }
+
+    #[test]
+    fn a_game_in_the_same_folder_stays_the_same_game_whatever_finds_it() {
+        let mut index = LibraryIndex::new();
+        index.merge_scan(vec![at(r"D:\Games\Foo", "lib-foo", GameSource::DriveScan)]);
+        index
+            .set_feature_enabled("lib-foo", Feature::SaveIsolation, true)
+            .unwrap();
+        // An installer can write another entry with every version of its game.
+        for id in ["reg-foo-1", "reg-foo-2"] {
+            let report = index.merge_scan(vec![at(r"d:\games\FOO", id, GameSource::Registry)]);
+            assert_eq!(ids(&report.updated), ["lib-foo"], "{id}: {report:?}");
+            assert_eq!(known(&index), ["lib-foo"]);
+            let entry = index.get("lib-foo").unwrap();
+            assert_eq!((entry.present, &*entry.game.id), (true, "lib-foo"));
+            assert_eq!(entry.game.name, id);
+            assert!(entry.matrix.get(Feature::SaveIsolation).unwrap().enabled);
+        }
+        // Without that entry only the search of the drives finds it, under a name that is new as well.
+        index.merge_scan(vec![at(r"D:\Games\Foo", "lib-x", GameSource::DriveScan)]);
+        assert_eq!(known(&index), ["lib-foo"]);
+    }
+
+    #[test]
+    fn a_game_of_a_store_has_the_id_of_the_store() {
+        let dir = r"D:\Games\Foo";
+        for (id, store) in [("steam-220", GameSource::Steam), ("gog-1", GameSource::Gog)] {
+            let mut index = LibraryIndex::new();
+            index.merge_scan(vec![at(dir, "lib-foo", GameSource::DriveScan)]);
+            let report = index.merge_scan(vec![at(dir, id, store)]);
+            assert_eq!(ids(&report.added), [id]);
+            assert_eq!(ids(&report.missing), ["lib-foo"]);
+            // The store is gone, and the game is still there.
+            let report = index.merge_scan(vec![at(dir, "reg-foo", GameSource::Registry)]);
+            assert_eq!(ids(&report.returned), ["lib-foo"]);
+            assert_eq!(ids(&report.missing), [id]);
+        }
+        // It never was anything but a game of the store.
+        let mut index = LibraryIndex::new();
+        index.merge_scan(vec![at(dir, "steam-220", GameSource::Steam)]);
+        let report = index.merge_scan(vec![at(dir, "lib-foo", GameSource::DriveScan)]);
+        assert_eq!(ids(&report.added), ["lib-foo"]);
+    }
+
+    #[test]
+    fn a_game_does_not_take_the_id_of_another_one() {
+        let dir = r"D:\Games\Foo";
+        let mut index = LibraryIndex::new();
+        index.merge_scan(vec![at(dir, "reg-foo", GameSource::Registry)]);
+        // That game lies somewhere else now, and a new one is in its folder.
+        let report = index.merge_scan(vec![
+            at(dir, "reg-bar", GameSource::Registry),
+            at(r"E:\Foo", "reg-foo", GameSource::Registry),
+        ]);
+        assert_eq!(ids(&report.added), ["reg-bar"]);
+        assert_eq!(index.get("reg-foo").unwrap().game.name, "reg-foo");
+
+        // Both are known already.
+        index.merge_scan(vec![at(r"E:\Foo", "reg-foo", GameSource::Registry)]);
+        let report = index.merge_scan(vec![at(r"E:\Foo", "reg-bar", GameSource::Registry)]);
+        assert_eq!(ids(&report.returned), ["reg-bar"]);
+        assert_eq!(ids(&report.missing), ["reg-foo"]);
+
+        // What the owner added by hand is theirs.
+        let mut index = LibraryIndex::new();
+        index.merge_scan(vec![at(dir, "mine", GameSource::Manual)]);
+        index.merge_scan(vec![at(dir, "reg-foo", GameSource::Registry)]);
+        assert_eq!(known(&index), ["mine", "reg-foo"]);
     }
 
     #[test]

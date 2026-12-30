@@ -56,15 +56,12 @@ fn plays(dir: &Path, picked: Option<&str>, started: &str, real: &str) {
     let temp = tempfile::tempdir().unwrap();
     let library = LibraryService::open(temp.path().join("library.json")).unwrap();
     library
-        .scan(&Only(InstalledGame {
-            id: "some-game".into(),
-            name: "Some Game".into(),
-            install_dir: dir.to_owned(),
-            source: GameSource::DriveScan,
-            store_id: None,
-            publisher: None,
-            steam: None,
-        }))
+        .scan(&Only(InstalledGame::new(
+            "some-game",
+            "Some Game",
+            dir,
+            GameSource::DriveScan,
+        )))
         .unwrap();
     let game = &library.games()[0];
     let looks = [Duration::from_millis(100), Duration::from_millis(200)];

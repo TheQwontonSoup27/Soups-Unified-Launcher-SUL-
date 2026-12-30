@@ -36,6 +36,8 @@ pub struct GameView {
     pub source: GameSource,
     pub store_id: Option<String>,
     pub publisher: Option<String>,
+    /// The name of the launcher it belongs to, unless that is its source ([`InstalledGame::launcher`]).
+    pub launcher: Option<String>,
     /// For Steam games, the app id the Play button hands to Steam. `None` for every other source.
     pub steam_app_id: Option<u32>,
     /// Whether the most recent scan found the game.
@@ -114,6 +116,7 @@ fn game_view(index: &LibraryIndex, entry: &LibraryEntry) -> GameView {
         source: game.source,
         store_id: game.store_id.clone(),
         publisher: game.publisher.clone(),
+        launcher: game.launcher.clone(),
         steam_app_id: game.steam_app_id(),
         present: entry.present,
         headline: entry.matrix.headline(),
@@ -440,13 +443,8 @@ mod tests {
 
     fn game(id: &str, name: &str, source: GameSource, store_id: Option<&str>) -> InstalledGame {
         InstalledGame {
-            id: id.into(),
-            name: name.into(),
-            install_dir: PathBuf::from(format!(r"D:\Games\{id}")),
-            source,
             store_id: store_id.map(str::to_owned),
-            publisher: None,
-            steam: None,
+            ..InstalledGame::new(id, name, format!(r"D:\Games\{id}"), source)
         }
     }
 
@@ -517,6 +515,31 @@ mod tests {
 
         let reopened = LibraryService::open(dir.path().join("library.json")).unwrap();
         assert_eq!(reopened.games(), service.games());
+    }
+
+    #[test]
+    fn a_game_says_which_launcher_it_belongs_to() {
+        let (_dir, service) = fresh();
+        let found = |id: &str| game(id, id, GameSource::DriveScan, None);
+        let epics = InstalledGame {
+            launcher: Some("Epic Games".into()),
+            ..found("bar")
+        };
+        service.scan(&Fixed(vec![epics, found("foo")])).unwrap();
+        let said = |games: Vec<GameView>| -> Vec<_> {
+            games.into_iter().map(|g| (g.id, g.launcher)).collect()
+        };
+        let expected = [
+            ("bar".to_owned(), Some("Epic Games".to_owned())),
+            ("foo".to_owned(), None),
+        ];
+        assert_eq!(said(service.games()), expected);
+
+        // The file says nothing about it for the other game, like one that was written before SUL knew of this.
+        let text = fs::read_to_string(service.path()).unwrap();
+        assert_eq!(text.matches("launcher").count(), 1, "{text}");
+        let reopened = LibraryService::open(service.path()).unwrap();
+        assert_eq!(said(reopened.games()), expected);
     }
 
     #[test]

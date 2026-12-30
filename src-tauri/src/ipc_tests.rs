@@ -91,13 +91,8 @@ impl GameScanner for Found {
 
 fn game(id: &str, name: &str, source: GameSource, store_id: Option<&str>) -> InstalledGame {
     InstalledGame {
-        id: id.into(),
-        name: name.into(),
-        install_dir: PathBuf::from(format!(r"D:\Games\{name}")),
-        source,
         store_id: store_id.map(Into::into),
-        publisher: None,
-        steam: None,
+        ..InstalledGame::new(id, name, format!(r"D:\Games\{name}"), source)
     }
 }
 
@@ -761,6 +756,7 @@ fn listed_games_have_exactly_the_fields_the_page_reads() {
                 "id",
                 "install_dir",
                 "kind",
+                "launcher",
                 "name",
                 "present",
                 "publisher",

@@ -766,6 +766,7 @@ mod tests {
             steam_app_id: None,
             present: true,
             headline: Status::Experimental,
+            launcher: None,
             kind: None,
             adult: false,
             adult_by_owner: false,

@@ -28,6 +28,8 @@ export interface GameView {
   source: GameSource;
   store_id: string | null;
   publisher: string | null;
+  /** The name of the launcher it belongs to, unless its source is one. */
+  launcher: string | null;
   /** The app id the Play button hands to Steam. Null for every game that is not from Steam. */
   steam_app_id: number | null;
   /** Whether the most recent scan found the game. */
@@ -157,6 +159,9 @@ export const SOURCE_LABEL: Record<GameSource, string> = {
   manual: "Added manually",
 };
 
+/** Where a game comes from: from its launcher, or else from the place where SUL found it. */
+export const comesFrom = (game: GameView): string => game.launcher ?? SOURCE_LABEL[game.source];
+
 // ---------------------------------------------------------------------------
 // Rules the UI shows (the core enforces them; this only explains them)
 // ---------------------------------------------------------------------------
@@ -181,14 +186,14 @@ export function describeScan(scan: ScanView): string {
 
 /**
  * The games that match a search. Every word typed must appear, in any order and in any case, in the
- * game's name, its publisher, its categories or the label of where it was found ("Steam", "GOG"...). An
- * empty search matches everything.
+ * game's name, its publisher, its categories or the words for where it comes from ("Steam", "Epic Games"...).
+ * An empty search matches everything.
  */
 export function filterGames(games: GameView[], query: string, categoriesOf: (game: GameView) => string[] = (game) => [game.kind ?? ""]): GameView[] {
   const words = query.toLowerCase().split(/\s+/).filter((word) => word !== "");
   if (words.length === 0) return games;
   return games.filter((game) => {
-    const text = [game.name, game.publisher ?? "", SOURCE_LABEL[game.source], ...categoriesOf(game)].join(" ").toLowerCase();
+    const text = [game.name, game.publisher ?? "", comesFrom(game), ...categoriesOf(game)].join(" ").toLowerCase();
     return words.every((word) => text.includes(word));
   });
 }

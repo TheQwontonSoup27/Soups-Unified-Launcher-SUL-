@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { sameCategory } from "./catalogue";
-import { SOURCE_LABEL, type GameSource, type GameView } from "./library";
+import { comesFrom, SOURCE_LABEL, type GameSource, type GameView } from "./library";
 
 /** The kind of every game for adults, wherever it was found. They are shown only while its button is pressed. */
 export const ADULT = "NSFW";
@@ -12,9 +12,9 @@ export const ADULT_MEANS = `${ADULT} (for adults): shown only while the button $
 export const isAdult = (name: string): boolean => sameCategory(name, ADULT);
 
 /** The other kinds say where a game comes from. What kind of game it is says a category (`lib/categories.ts`). */
-export const kindOf = (game: GameView): string => (game.adult ? ADULT : SOURCE_LABEL[game.source]);
+export const kindOf = (game: GameView): string => (game.adult ? ADULT : comesFrom(game));
 
-const ORDER: GameSource[] = ["folder", "steam", "gog", "registry", "drive_scan", "emulated", "manual"];
+const labels = (...sources: GameSource[]) => sources.map((source) => SOURCE_LABEL[source]);
 
 /** One of the kinds that a page can show alone. */
 export interface Kind {
@@ -22,10 +22,12 @@ export interface Kind {
   count: number;
 }
 
-/** The kinds that these games have. The one to `keep` is there without any, too. */
+/** The kinds that these games have, launchers before other places. The one to `keep` is there without any, too. */
 export function kindsOf(games: GameView[], keep: string | null = null): Kind[] {
   const count = (label: string) => games.filter((g) => kindOf(g) === label).length;
-  return [...ORDER.map((source) => SOURCE_LABEL[source]), ADULT].map((label) => ({ label, count: count(label) })).filter((kind) => kind.count > 0 || kind.label === keep);
+  const launchers = games.flatMap((g) => g.launcher ?? []).sort((a, b) => a.localeCompare(b));
+  const all = new Set([...labels("folder", "steam", "gog"), ...launchers, ...labels("registry", "drive_scan", "emulated", "manual"), ADULT]);
+  return [...all].map((label) => ({ label, count: count(label) })).filter((kind) => kind.count > 0 || kind.label === keep);
 }
 
 /** The games of one kind, or without a kind every game that is not for adults. Those that are `held` are among them in any case. */

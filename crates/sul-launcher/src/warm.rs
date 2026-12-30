@@ -655,6 +655,7 @@ mod tests {
             steam_app_id: None,
             present,
             headline: Status::NotInvestigated,
+            launcher: None,
             kind: None,
             adult: false,
             adult_by_owner: false,

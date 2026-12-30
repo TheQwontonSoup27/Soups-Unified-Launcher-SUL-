@@ -74,6 +74,16 @@ describe("kinds of games on the Game Library page, clicked through", () => {
     unmount();
   });
 
+  test("a game of another launcher is found under the name of that launcher", async () => {
+    const epic: GameView = { ...puzzleGame, id: "epic", name: "Far Quest", source: "drive_scan", launcher: "Epic Games", kind: null };
+    const { host, unmount } = await page({ api: library([...ALL, epic]).api });
+    assert.deepEqual(buttons(host, KINDS), ["All games (4)", "In your folder (1)", "Steam (1)", "GOG (1)", "Epic Games (1)", "NSFW (1)"]);
+    await press(host, "Epic Games (1)");
+    assert.deepEqual(shown(host), [epic.name]);
+    assert.deepEqual([...one(host, ".game-meta").querySelectorAll(".tag-kind")].map((t) => t.textContent), ["Epic Games"], "its card says so, too");
+    unmount();
+  });
+
   test("games of one kind need no buttons, unless they are for adults", async () => {
     const one = await page({ api: library([steamGame]).api });
     absent(one.host.querySelector(`section[aria-label='${KINDS}']`));

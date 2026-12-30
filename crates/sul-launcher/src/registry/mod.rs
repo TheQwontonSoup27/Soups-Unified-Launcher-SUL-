@@ -1,7 +1,7 @@
 //! Registry scanner (new-spec home: Ch. 3 §2.1 and §2.14, `launcher.steam_library_parsing`, R0; `docs/decisions/0009` row A1):
 //! discovers installed games across all drives.
 //!
-//! "Across all drives" works through five independent sources, merged and
+//! "Across all drives" works through six independent sources, merged and
 //! de-duplicated by install folder:
 //!
 //! | Source              | Finds                                            | Module          |
@@ -9,6 +9,7 @@
 //! | Steam libraries     | every library in `libraryfolders.vdf`, any drive | `steam_library` |
 //! | GOG Galaxy keys     | GOG installs, wherever the path points           | `gog`           |
 //! | Uninstall keys      | registered installers, wherever the path points  | `uninstall`     |
+//! | Launchers' lists    | what Epic and Ubisoft list, wherever it is       | `launchers`     |
 //! | Drive probing       | games in "Games"-style folders on each fixed drive | `drives`      |
 //! | Chosen folders      | games anywhere in the folders the owner added    | `search`        |
 //!
@@ -19,6 +20,7 @@
 mod access;
 mod drives;
 mod gog;
+mod launchers;
 pub mod paths;
 mod program;
 mod search;
@@ -101,6 +103,11 @@ impl GameSource {
         }
     }
 
+    /// Whether it says where a game was found and nothing more. Steam and GOG have an id and a name of their own for each game.
+    pub(crate) fn is_only_a_place(self) -> bool {
+        matches!(self, Self::Registry | Self::DriveScan | Self::Folder)
+    }
+
     /// Scans never create or remove these; the user does.
     pub fn is_user_managed(self) -> bool {
         matches!(self, Self::Emulated | Self::Manual)
@@ -119,12 +126,34 @@ pub struct InstalledGame {
     pub store_id: Option<String>,
     #[serde(default)]
     pub publisher: Option<String>,
+    /// The name of the launcher it belongs to. Steam and GOG are a [`GameSource`] of their own, so their games have none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub launcher: Option<String>,
     /// What Steam's files say about it. Steam games only; recorded, never edited.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub steam: Option<SteamAppInfo>,
 }
 
 impl InstalledGame {
+    /// A game that no more is known of than where it is.
+    pub fn new(
+        id: impl Into<String>,
+        name: impl Into<String>,
+        install_dir: impl Into<PathBuf>,
+        source: GameSource,
+    ) -> Self {
+        Self {
+            id: id.into(),
+            name: name.into(),
+            install_dir: install_dir.into(),
+            source,
+            store_id: None,
+            publisher: None,
+            launcher: None,
+            steam: None,
+        }
+    }
+
     /// The app id that Steam starts it with. `None` for a game that is not from Steam.
     pub fn steam_app_id(&self) -> Option<u32> {
         let id = self.store_id.as_ref()?;
@@ -237,13 +266,13 @@ fn dedupe(mut games: Vec<InstalledGame>) -> Vec<InstalledGame> {
     for game in games {
         let dir_key = path_key(&game.install_dir);
         if seen_dirs.contains(&dir_key) || seen_ids.contains(&game.id) {
-            // Keep the winner but borrow the publisher from a duplicate if it lacks one.
-            if let Some(winner) = kept
-                .iter_mut()
-                .find(|w| path_key(&w.install_dir) == dir_key)
-                && winner.publisher.is_none()
-            {
-                winner.publisher = game.publisher;
+            // Keep the winner but borrow from a duplicate what it lacks.
+            let mut winners = kept.iter_mut();
+            if let Some(winner) = winners.find(|w| path_key(&w.install_dir) == dir_key) {
+                winner.publisher = winner.publisher.take().or(game.publisher);
+                if winner.source.is_only_a_place() {
+                    winner.launcher = winner.launcher.take().or(game.launcher);
+                }
             }
             continue;
         }
@@ -317,6 +346,14 @@ where
             "uninstall",
             uninstall::discover(&self.registry, self.options.include_unclassified),
         );
+        absorb(
+            &mut found,
+            &mut first_error,
+            "ubisoft",
+            launchers::of_ubisoft(&self.registry),
+        );
+        // Before the drive search, which knows only the name of the folder.
+        found.extend(launchers::of_epic(&self.fs, &launchers::epics_lists()));
         let roots = self.drives.fixed_drive_roots();
         let chosen = &self.options.folders;
         // The drive search takes every folder in a library for one game. Where the owner chose a folder, the closer search
@@ -722,6 +759,110 @@ mod tests {
             (foo[0].source, foo[0].name.as_str()),
             (GameSource::Registry, "Foo Game")
         );
+    }
+
+    #[test]
+    fn a_game_borrows_the_name_of_its_launcher_unless_it_is_steams_or_gogs() {
+        let at = |source| InstalledGame::new("a", "Foo", r"D:\Games\Foo", source);
+        let from = |launcher: &str, game| InstalledGame {
+            launcher: Some(launcher.into()),
+            ..game
+        };
+        let seen = InstalledGame {
+            id: "b".into(),
+            ..from("Epic Games", at(GameSource::DriveScan))
+        };
+        for (game, launcher) in [
+            (at(GameSource::Registry), Some("Epic Games")),
+            (at(GameSource::Steam), None),
+            (at(GameSource::Gog), None),
+            // What it knows itself counts more.
+            (from("EA", at(GameSource::Registry)), Some("EA")),
+        ] {
+            let kept = dedupe(vec![seen.clone(), game.clone()]);
+            assert_eq!(kept.len(), 1);
+            assert_eq!(kept[0].source, game.source);
+            assert_eq!(kept[0].launcher.as_deref(), launcher, "{:?}", game.source);
+        }
+    }
+
+    /// The same machine, on which Epic and Ubisoft list these games, and with these folders of the owner's.
+    fn scan_with_lists(
+        epic: &[(&str, &str)],
+        ubisoft: &[&str],
+        own: &[&str],
+    ) -> Vec<InstalledGame> {
+        let (mut reg, mut fs, drives) = machine();
+        for (name, dir) in epic {
+            let item = serde_json::json!({
+                "DisplayName": name, "InstallLocation": dir, "AppName": name, "AppCategories": ["games"],
+            });
+            let file = launchers::epics_lists().join(format!("{name}.item"));
+            fs = fs.file(file, &item.to_string());
+        }
+        for (number, dir) in ubisoft.iter().enumerate() {
+            let key = format!(r"SOFTWARE\Ubisoft\Launcher\Installs\{number}");
+            let values = [("InstallDir", s(dir))];
+            reg.add(Hive::LocalMachine, View::Registry32, &key, &values);
+        }
+        for dir in [r"E:\Mine\Two", r"D:\Games\Bar", r"E:\Far\Away"] {
+            fs = fs.dir(PathBuf::from(dir));
+        }
+        fs = fs.file(PathBuf::from(r"E:\Mine").join("Two").join("two.exe"), "");
+        let folder = |path: &&str| GameFolder::new(path, "Puzzle games", false).unwrap();
+        let options = ScanOptions {
+            folders: own.iter().map(folder).collect(),
+            ..Default::default()
+        };
+        let scanner = RegistryScanner::new(reg, fs, drives, options);
+        scanner.scan().unwrap()
+    }
+
+    /// The one game in this folder.
+    fn the_one<'a>(games: &'a [InstalledGame], dir: &str) -> &'a InstalledGame {
+        let here = |g: &&InstalledGame| path_key(&g.install_dir) == path_key(Path::new(dir));
+        let found: Vec<_> = games.iter().filter(here).collect();
+        assert_eq!(found.len(), 1, "{dir}: {found:?}");
+        found[0]
+    }
+
+    #[test]
+    fn a_launchers_list_finds_games_anywhere() {
+        let games = scan_with_lists(&[("Far Quest", r"E:\Far\Away")], &["E:/Mine/Two/"], &[]);
+        let quest = the_one(&games, r"E:\Far\Away");
+        assert_eq!(quest.name, "Far Quest");
+        assert_eq!(quest.launcher.as_deref(), Some("Epic Games"));
+        let two = the_one(&games, r"E:\Mine\Two");
+        assert_eq!(two.launcher.as_deref(), Some("Ubisoft"));
+
+        // One that is not there any more is not listed.
+        let gone = scan_with_lists(&[("Gone", r"E:\Gone")], &["E:/Gone too"], &[]);
+        assert_eq!(gone, scan_with_lists(&[], &[], &[]));
+    }
+
+    #[test]
+    fn a_game_that_was_found_before_its_launcher_was_known_stays_the_same_game() {
+        let bar = r"D:\Games\Bar";
+        let before = scan_with_lists(&[], &[], &[]);
+        assert_eq!(the_one(&before, bar).launcher, None);
+        let after = scan_with_lists(&[("The Bar", bar)], &[], &[]);
+        let game = the_one(&after, bar);
+        assert_eq!(game.name, "The Bar");
+        assert_eq!(game.launcher.as_deref(), Some("Epic Games"));
+        assert_eq!(game.id, the_one(&before, bar).id);
+    }
+
+    #[test]
+    fn in_a_folder_of_the_owners_a_launchers_list_counts_and_nothing_else() {
+        let (own, two) = (&[r"E:\Mine"], r"E:\Mine\Two");
+        let listed = scan_with_lists(&[("Two", two)], &[], own);
+        let game = the_one(&listed, two);
+        assert_eq!(game.launcher.as_deref(), Some("Epic Games"));
+
+        let alone = scan_with_lists(&[], &[], own);
+        let game = the_one(&alone, two);
+        assert_eq!((game.source, &game.launcher), (GameSource::Folder, &None));
+        assert_eq!(game.id, the_one(&listed, two).id);
     }
 
     struct BrokenRegistry;

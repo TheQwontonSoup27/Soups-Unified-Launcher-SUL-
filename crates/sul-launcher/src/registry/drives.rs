@@ -7,6 +7,7 @@
 
 use std::path::PathBuf;
 
+use super::launchers::{self, AMAZON, EA, EPIC, GOG, UBISOFT, XBOX};
 use super::paths::name_id;
 use super::{
     GameSource, InstalledGame, holds_a_program, letters_and_digits, path_key, program_name,
@@ -71,24 +72,31 @@ mod windows_impl {
     }
 }
 
-/// Conventional game library folders, relative to a drive root.
-const LIBRARY_DIRS: &[&[&str]] = &[
-    &["Games"],
-    &["GOG Games"],
-    &["Epic Games"],
-    &["XboxGames"],
-    &["Program Files", "Epic Games"],
-    &["Program Files", "EA Games"],
-    &["Program Files (x86)", "EA Games"],
-    &["Program Files (x86)", "Origin Games"],
-    &["Program Files (x86)", "GOG Galaxy", "Games"],
-    &["Program Files", "Ubisoft", "Ubisoft Game Launcher", "games"],
-    &[
-        "Program Files (x86)",
-        "Ubisoft",
-        "Ubisoft Game Launcher",
-        "games",
-    ],
+/// Conventional game library folders, relative to a drive root, and the launcher that puts its games there.
+const LIBRARY_DIRS: &[(&[&str], Option<&str>)] = &[
+    (&["Games"], None),
+    (&["Amazon Games", "Library"], Some(AMAZON)),
+    (&["GOG Games"], Some(GOG)),
+    (&["Epic Games"], Some(EPIC)),
+    (&["XboxGames"], Some(XBOX)),
+    (&["Program Files", "Epic Games"], Some(EPIC)),
+    (&["Program Files", "EA Games"], Some(EA)),
+    (&["Program Files (x86)", "EA Games"], Some(EA)),
+    (&["Program Files (x86)", "Origin Games"], Some(EA)),
+    (&["Program Files (x86)", "GOG Galaxy", "Games"], Some(GOG)),
+    (
+        &["Program Files", "Ubisoft", "Ubisoft Game Launcher", "games"],
+        Some(UBISOFT),
+    ),
+    (
+        &[
+            "Program Files (x86)",
+            "Ubisoft",
+            "Ubisoft Game Launcher",
+            "games",
+        ],
+        Some(UBISOFT),
+    ),
 ];
 
 /// Folders among games that hold tooling, not games (lowercase).
@@ -136,19 +144,19 @@ fn shown_name<'a>(folder: &'a str, inside: &[DirEntryInfo]) -> &'a str {
 }
 
 pub(crate) fn probe<F: FileSystem + ?Sized>(fs: &F, roots: &[PathBuf]) -> Vec<InstalledGame> {
-    let mut libraries: Vec<PathBuf> = roots
+    let mut libraries: Vec<_> = roots
         .iter()
         .flat_map(|root| {
-            LIBRARY_DIRS.iter().map(move |parts| {
+            LIBRARY_DIRS.iter().map(move |(parts, launcher)| {
                 let mut library = root.clone();
                 library.extend(parts.iter());
-                library
+                (library, *launcher)
             })
         })
         .collect();
 
     let mut games = Vec::new();
-    while let Some(library) = libraries.pop() {
+    while let Some((library, launcher)) = libraries.pop() {
         let Ok(entries) = fs.list_dir(&library) else {
             continue;
         };
@@ -160,21 +168,22 @@ pub(crate) fn probe<F: FileSystem + ?Sized>(fs: &F, roots: &[PathBuf]) -> Vec<In
             let install_dir = library.join(&entry.name);
             let inside = fs.list_dir(&install_dir).unwrap_or_default();
             if is_a_library(&inside) {
-                libraries.push(install_dir.join("Games"));
+                libraries.push((install_dir.join("Games"), None));
                 continue;
             }
             if !holds_a_program(fs, &install_dir) {
                 continue;
             }
+            let launcher = launcher.or_else(|| launchers::by_mark(&inside));
             games.push(InstalledGame {
-                // From the whole folder name, so the id of a game that is already listed stays the same.
-                id: name_id("lib", &entry.name, &path_key(&install_dir)),
-                name: shown_name(&entry.name, &inside).to_owned(),
-                install_dir,
-                source: GameSource::DriveScan,
-                store_id: None,
-                publisher: None,
-                steam: None,
+                launcher: launcher.map(str::to_owned),
+                ..InstalledGame::new(
+                    // From the whole folder name, so the id of a game that is already listed stays the same.
+                    name_id("lib", &entry.name, &path_key(&install_dir)),
+                    shown_name(&entry.name, &inside),
+                    install_dir,
+                    GameSource::DriveScan,
+                )
             });
         }
     }
@@ -309,6 +318,66 @@ mod tests {
         assert_eq!(
             found[0].install_dir,
             games(&["Other Launcher", "Games", "Foo"])
+        );
+    }
+
+    /// The names of the games, each with its launcher.
+    fn launchers(games: &[InstalledGame]) -> Vec<(&str, Option<&str>)> {
+        let games = games.iter();
+        games
+            .map(|g| (g.name.as_str(), g.launcher.as_deref()))
+            .collect()
+    }
+
+    #[test]
+    fn a_folder_that_a_launcher_uses_names_it() {
+        let x86 = "Program Files (x86)";
+        let ubisoft = ["Ubisoft", "Ubisoft Game Launcher", "games"];
+        for (library, launcher) in [
+            (&["Games"][..], None),
+            (&["Amazon Games", "Library"], Some("Amazon Games")),
+            (&["GOG Games"], Some("GOG")),
+            (&[x86, "GOG Galaxy", "Games"], Some("GOG")),
+            (&["Epic Games"], Some("Epic Games")),
+            (&["Program Files", "Epic Games"], Some("Epic Games")),
+            (&["XboxGames"], Some("Xbox")),
+            (&["Program Files", "EA Games"], Some("EA")),
+            (&[x86, "EA Games"], Some("EA")),
+            (&[x86, "Origin Games"], Some("EA")),
+            (
+                &["Program Files", ubisoft[0], ubisoft[1], ubisoft[2]],
+                Some("Ubisoft"),
+            ),
+            (&[x86, ubisoft[0], ubisoft[1], ubisoft[2]], Some("Ubisoft")),
+        ] {
+            let mut program = root('D');
+            program.extend(library);
+            program.extend(["Foo", "foo.exe"]);
+            let found = found(&FakeFs::new().file(program, ""));
+            assert_eq!(launchers(&found), [("Foo", launcher)], "{library:?}");
+        }
+    }
+
+    #[test]
+    fn a_launcher_in_the_folder_of_another_one_keeps_its_games() {
+        let mut program = root('D');
+        program.extend(["Epic Games", "Other Launcher", "Games", "Foo", "foo.exe"]);
+        let found = found(&FakeFs::new().file(program, ""));
+        assert_eq!(launchers(&found), [("Foo", None)]);
+    }
+
+    #[test]
+    fn elsewhere_the_mark_in_a_games_folder_names_its_launcher() {
+        let fs = FakeFs::new()
+            .file(games(&["Bar", "bar.exe"]), "")
+            .file(games(&["Bar", ".egstore", "1.manifest"]), "")
+            .file(games(&["Foo", "foo.exe"]), "")
+            // A mark deeper inside belongs to something else.
+            .file(games(&["Zoo", "zoo.exe"]), "")
+            .file(games(&["Zoo", "other", ".build.info"]), "");
+        assert_eq!(
+            launchers(&found(&fs)),
+            [("Bar", Some("Epic Games")), ("Foo", None), ("Zoo", None)]
         );
     }
 

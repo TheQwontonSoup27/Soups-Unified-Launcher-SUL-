@@ -1657,15 +1657,7 @@ mod tests {
         for program in programs {
             std::fs::write(folder.join(program), [1; 1000]).unwrap();
         }
-        let game = InstalledGame {
-            id: "some-game".into(),
-            name: "Some Game".into(),
-            install_dir: folder,
-            source: GameSource::DriveScan,
-            store_id: None,
-            publisher: None,
-            steam: None,
-        };
+        let game = InstalledGame::new("some-game", "Some Game", folder, GameSource::DriveScan);
         state.scan_with(&Found(game)).unwrap();
         let player = Player::new(Endless(vec![]), [Duration::ZERO; 2]);
         (dir, state.with_player(player))

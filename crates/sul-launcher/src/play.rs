@@ -623,18 +623,6 @@ mod tests {
         }
     }
 
-    fn installed(id: &str, name: &str, install_dir: &Path, source: GameSource) -> InstalledGame {
-        InstalledGame {
-            id: id.into(),
-            name: name.into(),
-            install_dir: install_dir.to_owned(),
-            source,
-            store_id: None,
-            publisher: None,
-            steam: None,
-        }
-    }
-
     /// The game "Some Game" on a real drive, on a computer that is made up.
     struct Setting {
         _temp: tempfile::TempDir,
@@ -659,7 +647,7 @@ mod tests {
                 fs::write(file, "").unwrap();
             }
             let library = LibraryService::open(temp.path().join("library.json")).unwrap();
-            let game = installed("some-game", "Some Game", &dir, source);
+            let game = InstalledGame::new("some-game", "Some Game", &dir, source);
             library.scan(&Fixed(vec![game])).unwrap();
             let computer = MadeUp::default();
             Self {
@@ -926,8 +914,8 @@ mod tests {
         let setting = Setting::with(&["SomeGame.exe", "bin/x64/real.exe", "Inner/x.exe"]);
         let (dir, inner) = (&setting.dir, setting.dir.join("Inner"));
         let games = vec![
-            installed("some-game", "Some Game", dir, GameSource::DriveScan),
-            installed("inner", "Inner", &inner, GameSource::DriveScan),
+            InstalledGame::new("some-game", "Some Game", dir, GameSource::DriveScan),
+            InstalledGame::new("inner", "Inner", &inner, GameSource::DriveScan),
         ];
         setting.library.scan(&Fixed(games)).unwrap();
         let whose = [
@@ -1040,7 +1028,7 @@ mod tests {
         setting.runs();
         setting.look(200, &[]);
 
-        let game = installed("some-game", "Some Game", &linked, GameSource::DriveScan);
+        let game = InstalledGame::new("some-game", "Some Game", &linked, GameSource::DriveScan);
         setting.library.scan(&Fixed(vec![game])).unwrap();
         lock(&setting.computer.0).shows = vec![(setting.dir.join("SomeGame.exe"), minutes(5))];
         setting.player.look(&setting.library, |_| None);
@@ -1068,12 +1056,7 @@ mod tests {
         let setting = Setting::with(&["SomeGame.exe"]);
         let dir = setting.dir.canonicalize().unwrap();
         let program = dir.join("SomeGame.exe");
-        let game = installed(
-            "some-game",
-            "Some Game",
-            &plain(&dir),
-            GameSource::DriveScan,
-        );
+        let game = InstalledGame::new("some-game", "Some Game", plain(&dir), GameSource::DriveScan);
         setting.library.scan(&Fixed(vec![game])).unwrap();
         lock(&setting.computer.0).shows = vec![(program, minutes(5))];
         setting.player.look(&setting.library, |_| None);

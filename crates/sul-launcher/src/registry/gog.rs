@@ -3,8 +3,6 @@
 //! The value names (`gameID`, `gameName`, `path`) reflect how GOG Galaxy registers
 //! games; they have not been checked against a live GOG install from this codebase.
 
-use std::path::PathBuf;
-
 use super::access::{Hive, KeyPath, RegistryAccess, View};
 use super::paths::{clean_dir, store_id};
 use super::{GameSource, InstalledGame, expand_env};
@@ -33,13 +31,8 @@ pub(crate) fn discover<R: RegistryAccess + ?Sized>(registry: &R) -> Result<Vec<I
         let game_id = key.string("gameID").unwrap_or(&key.name);
 
         games.push(InstalledGame {
-            id: store_id("gog", game_id),
-            name: name.to_owned(),
-            install_dir: PathBuf::from(dir),
-            source: GameSource::Gog,
             store_id: Some(game_id.to_owned()),
-            publisher: None,
-            steam: None,
+            ..InstalledGame::new(store_id("gog", game_id), name, dir, GameSource::Gog)
         });
     }
     Ok(games)
@@ -47,6 +40,8 @@ pub(crate) fn discover<R: RegistryAccess + ?Sized>(registry: &R) -> Result<Vec<I
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
     use super::*;
     use crate::registry::access::{MemoryRegistry, s};
 

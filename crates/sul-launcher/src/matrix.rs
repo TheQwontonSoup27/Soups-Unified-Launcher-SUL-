@@ -334,20 +334,11 @@ impl CompatibilityMatrix {
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
 
     use super::*;
 
     fn game(source: GameSource) -> InstalledGame {
-        InstalledGame {
-            id: "g-1".into(),
-            name: "Game".into(),
-            install_dir: PathBuf::from(r"D:\Games\G"),
-            source,
-            store_id: None,
-            publisher: None,
-            steam: None,
-        }
+        InstalledGame::new("g-1", "Game", r"D:\Games\G", source)
     }
 
     #[test]

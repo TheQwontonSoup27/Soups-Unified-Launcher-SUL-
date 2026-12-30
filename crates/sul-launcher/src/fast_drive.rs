@@ -194,6 +194,7 @@ mod tests {
                 steam_app_id: Some(app),
                 present: true,
                 headline: Status::NotInvestigated,
+                launcher: None,
                 kind: None,
                 adult: false,
                 adult_by_owner: false,
