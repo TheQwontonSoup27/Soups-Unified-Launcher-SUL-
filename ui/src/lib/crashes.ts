@@ -115,11 +115,12 @@ export function describeCrash(crash: Crash): string {
 /** Whether this happened before, and what that says. What can be tried comes after it. */
 export function describeCount({ crashes: { length: all }, same_place, scattered }: GameCrashes): string {
   if (all === 1) return "Windows knows of no other crash of this game. If it does not happen again, there is nothing to do. If it does, try one thing at a time:";
+  const together = same_place > 1 ? `, ${same_place === all ? "all" : `${same_place} of them`} at the same place` : "";
   const where = scattered
     ? ", at another place each time. Then the PC itself can be the reason"
-    : same_place > 1
-      ? `, ${same_place === all ? "all" : `${same_place} of them`} at the same place. That speaks for a mistake in a program or a damaged file, not for a fault in your PC`
-      : "";
+    : together && same_place * 2 >= all
+      ? `${together}. That speaks for a mistake in a program or a damaged file, not for a fault in your PC`
+      : together;
   return `Windows knows of ${all} crashes of this game${where}. Try one thing at a time:`;
 }
 

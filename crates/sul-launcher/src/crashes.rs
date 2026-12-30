@@ -230,16 +230,19 @@ struct Failed {
 }
 
 impl End {
-    /// As if its memory were damaged. Only in a file: what a game writes for itself as it runs lies somewhere else after every start.
+    /// As if its memory were damaged.
     fn damaged(&self) -> bool {
-        self.fault
-            .as_ref()
-            .is_some_and(|f| DAMAGED.contains(&f.code) && f.path.contains('\\'))
+        self.in_a_file().is_some_and(|f| DAMAGED.contains(&f.code))
     }
 
     fn place(&self) -> Option<(String, &str)> {
-        let failed = self.fault.as_ref()?;
+        let failed = self.in_a_file()?;
         Some((path_key(Path::new(&failed.path)), &failed.fault.place))
+    }
+
+    /// Only a file has places that can be compared: what a game writes for itself as it runs lies somewhere else after every start.
+    fn in_a_file(&self) -> Option<&Failed> {
+        self.fault.as_ref().filter(|f| f.path.contains('\\'))
     }
 
     /// For the page. `folder` is where its game is, as a key.
@@ -615,6 +618,16 @@ mod tests {
         let when: Vec<_> = found.crashes.iter().map(|c| c.at - START).collect();
         assert_eq!(when, [3, 2, 1, 0]);
         assert_eq!(found.same_place, 2);
+    }
+
+    /// There the number is only an address in the memory.
+    #[test]
+    fn outside_of_every_file_the_same_number_is_not_the_same_place() {
+        let at = |process| {
+            let time = "2026-12-28T20:00:03Z";
+            crash(time, process, EXE, "unknown", "c0000005", "a1")
+        };
+        assert_eq!(soup_quest(&[at("0x1"), at("0x2")]).same_place, 1);
     }
 
     #[test]

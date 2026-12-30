@@ -125,6 +125,8 @@ describe("why a game crashed", () => {
     assert.doesNotMatch(several, /same place|another place/);
     assert.match(await says(5, { same_place: 3 }), /5 crashes of this game, 3 of them at the same place\. That speaks for a mistake in a program or a damaged file, not for a fault in your PC\./);
     assert.match(await says(2, { same_place: 2 }), /2 crashes of this game, all at the same place\./);
+    assert.match(await says(4, { same_place: 2 }), /2 of them at the same place\. That speaks for/);
+    assert.match(await says(5, { same_place: 2 }), /5 crashes of this game, 2 of them at the same place\. Try one thing at a time:/, "most were elsewhere");
   });
 
   test("crashes that are at another place each time point to the PC, and that comes first", async () => {
