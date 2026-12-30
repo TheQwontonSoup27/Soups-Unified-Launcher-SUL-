@@ -27,6 +27,7 @@ import { ADULT, isAdult, useKind } from "../lib/kinds";
 import { LOOK_MS, LibraryController, PLAY_POLL_MS, filterGames, tauriLibraryApi, type LibraryApi } from "../lib/library";
 import type { ManagerApi } from "../lib/manager";
 import type { NewVersionApi } from "../lib/newVersion";
+import { OnlineController, type Cards } from "../lib/online";
 import type { PlayApi } from "../lib/playing";
 import { tauriStorePageApi, type StorePageApi } from "../lib/storePage";
 import { WARM_POLL_MS, WarmController, tauriWarmApi, type WarmApi } from "../lib/warm";
@@ -47,9 +48,9 @@ function headline(game: string): Status {
  * backend and no manager or play backend, that panel gets none rather than reaching for the real one. `catalogueApi` is the
  * backend of the categories and the game details, `warmApi` the one of the warm-up, `fastDriveApi` the one of the advice about the
  * fast drive, `foldersApi` the one of the folders the owner added, `newVersionApi` the one of the new versions in the details,
- * `storeApi` the one of what Steam's store says and `crashesApi` the one of the crashes, treated the same way. `hours` and
- * `covers` are the app's one controller of the hours and its one store of the pictures; without them the cards say nothing about
- * hours and have no picture.
+ * `storeApi` the one of what Steam's store says and `crashesApi` the one of the crashes, treated the same way. `hours`, `covers` and
+ * `online` are the app's one controller of the hours, its one store of the pictures and its one controller for looking games up;
+ * without them the cards say nothing about hours and have no picture, and nothing is known from the internet.
  */
 export default function GameLibrary({
   api,
@@ -64,6 +65,7 @@ export default function GameLibrary({
   crashesApi,
   hours,
   covers,
+  online,
   query = "",
 }: {
   api?: LibraryApi | null;
@@ -78,6 +80,7 @@ export default function GameLibrary({
   crashesApi?: CrashesApi | null;
   hours?: HoursController;
   covers?: Covers;
+  online?: OnlineController;
   query?: string;
 }) {
   const controller = useMemo(() => new LibraryController(api === undefined ? tauriLibraryApi() : api), [api]);
@@ -95,7 +98,14 @@ export default function GameLibrary({
   const crashed = useCrashes(windows, gameIds);
   const store = useMemo(() => (storeApi === undefined ? (api === undefined ? tauriStorePageApi() : null) : storeApi), [storeApi, api]);
   const [steam, setSteam] = useState<Record<string, string[]>>({});
-  const who = useMemo(() => whoSays(cat.view, steam), [cat.view, steam]);
+  const internet = useMemo(() => online ?? new OnlineController(null), [online]);
+  const { news } = useSyncExternalStore(internet.subscribe, internet.getSnapshot, internet.getSnapshot);
+  const [igdb, setIgdb] = useState<Cards>({ kinds: {}, unclear: [] });
+  const who = useMemo(() => {
+    // What Steam's players call a game is known better than what IGDB calls it. But they did not name each one.
+    const named = Object.entries(steam).filter(([, words]) => words.length > 0);
+    return whoSays(cat.view, { ...igdb.kinds, ...Object.fromEntries(named) });
+  }, [cat.view, igdb, steam]);
   const kinds = useKind(state.games);
   const choice = useCategories(kinds.shown, who, kinds.kind);
   const shown = useMemo(() => filterGames(choice.shown, query, who.all), [choice.shown, query, who]);
@@ -112,6 +122,15 @@ export default function GameLibrary({
     // Without Steam's words there are still the owner's.
     void store?.tags().then(setSteam, () => {});
   }, [catalogue, warm, store, gameIds]);
+
+  // What SUL found can make a game one for adults. The page has to know that before it says what kind of game it is.
+  useEffect(() => {
+    const listed = news > 0 ? controller.freshen() : Promise.resolve();
+    void listed.then(internet.cards).then(setIgdb, () => {});
+  }, [controller, internet, news]);
+
+  // The list is read again after each look-up, so what came into it meanwhile is looked up then.
+  useEffect(() => void internet.lookUpNew(state.games), [internet, state.games]);
 
   // A scan can also have changed what a game is called and whether it is for adults. And a game that has ended was played.
   useEffect(() => {
@@ -231,6 +250,7 @@ export default function GameLibrary({
         hours={played}
         tallies={tallies}
         crashed={crashed}
+        unclear={igdb.unclear}
         covers={covers}
         catalogue={
           catalogue.hasBackend
@@ -254,7 +274,17 @@ export default function GameLibrary({
                     onChooseProgram={game.present && game.steam_app_id === null ? () => controller.choose(game) : undefined}
                     crashes={<Crashes api={windows} game={game} found={crashed.get(game.id)} hours={played.get(game.id)} />}
                     newVersion={<NewVersion api={newVersionApi === undefined && api !== undefined ? null : newVersionApi} game={game} hours={played.get(game.id)} />}
-                    about={<AboutGame api={store} game={game} />}
+                    about={
+                      <AboutGame
+                        api={store}
+                        game={game}
+                        online={internet}
+                        onChoose={() => {
+                          choice.hold(game.id);
+                          kinds.hold(game.id);
+                        }}
+                      />
+                    }
                     achievements={<Achievements hours={time} gameId={game.id} tally={tallies[game.id]} />}
                     categories={
                       <GameCategories

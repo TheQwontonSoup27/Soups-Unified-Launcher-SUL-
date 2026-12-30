@@ -38,9 +38,9 @@ const card = (host: HTMLElement, name: string) => withText(one(host, "[aria-labe
 const summary = (host: HTMLElement) => one(host, ".page-header > p[role=status]").textContent ?? "";
 const alerts = (host: HTMLElement) => words(host.querySelectorAll("[role=alert]")).join(" | ");
 const kind = (host: HTMLElement, text: string) => click(withText(one(host, "section[aria-label='Filter by kind']"), "button", text));
-/** The owner's categories on a card, and those that Steam says. */
+/** The owner's categories on a card, and those that SUL knows from Steam. */
 const onCard = (host: HTMLElement, name: string) => words(card(host, name).querySelectorAll(".tag[title='One of your categories']"));
-const ofSteam = (host: HTMLElement, name: string) => words(card(host, name).querySelectorAll(".tag[title='Steam says so']"));
+const ofSteam = (host: HTMLElement, name: string) => words(card(host, name).querySelectorAll(".tag[title='SUL knows this by itself']"));
 
 const ROW = "section[aria-label='Filter by category'] > .row";
 const chip = (host: HTMLElement, text: string) => withText<HTMLButtonElement>(one(host, ROW), "button", text);
@@ -306,12 +306,12 @@ describe("the categories of one game, in its details", () => {
     unmount();
   });
 
-  test("what its folder or Steam says is pressed by itself and cannot be taken off", async () => {
+  test("what SUL knows by itself is pressed and cannot be taken off", async () => {
     const { host, unmount } = await page({ games: [{ ...steamGame, kind: "Shooters" }, gogGame], steam: { [steamGame.id]: ["Action", "Cooking"] } });
     await open(host, HD);
     const fixed = [...group(host, HD).querySelectorAll<HTMLButtonElement>("button[aria-pressed]")].filter((b) => b.disabled);
     assert.deepEqual(words(fixed), ["Action", "Shooters"], "Steam's others are named further up");
-    assert.match(group(host, HD).textContent ?? "", /What Steam or its folder says is pressed already\./);
+    assert.match(group(host, HD).textContent ?? "", /What SUL knows by itself is pressed already\./);
     assert.deepEqual(pressed(host, HD), ["Action", "Shooters"]);
     await open(host, ALPHA);
     assert.equal(toggle(host, ALPHA, "Shooters").disabled, false);
@@ -413,7 +413,7 @@ describe("NSFW, a mark for each game", () => {
   const mark = (host: HTMLElement, name: string) => [...group(host, name).querySelectorAll("label")].find((l) => l.textContent?.startsWith(MARK))!.querySelector("input")!;
   const kinds = (host: HTMLElement) => words(host.querySelectorAll("section[aria-label='Filter by kind'] button"));
   const kindOnCard = (host: HTMLElement, name: string) => one(card(host, name), ".tag-kind").textContent;
-  const itself = (host: HTMLElement, name: string) => group(host, name).textContent!.includes("Steam or its folder says so.");
+  const itself = (host: HTMLElement, name: string) => group(host, name).textContent!.includes("SUL knows this by itself.");
 
   test("the box in its details marks a game; the numbers change at once, and the game stays until the next button", async () => {
     const { host, unmount } = await page({ games: [steamGame, gogGame, puzzleGame], given: { [gogGame.id]: ["Zen"] } });

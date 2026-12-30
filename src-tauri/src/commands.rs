@@ -45,6 +45,7 @@ use sul_launcher::warm::{WarmView, Warmer, Why, helps};
 use sul_mod::builder::recipe::{Recipe, RunPlan, RunRecord};
 use sul_mod::builder::tools::{StoredRunRecords, ToolRunPlan};
 use sul_mod::mods::deploy::{DeployPlan, PurgePlan};
+use sul_net::Online;
 use sul_trust::manifest::{Variant, VerifyReport};
 use tauri::State;
 use tauri::ipc::Response;
@@ -111,12 +112,17 @@ pub struct AppState {
     drives: Arc<Drives>,
     /// Asks Windows what it wrote down about programs that crashed.
     crash_notes: Arc<dyn Fn() -> io::Result<Vec<String>> + Send + Sync>,
+    /// What SUL found on the internet, kept beside the library file. Only the app itself can go there ([`open`](Self::open)).
+    online: Opened<Online>,
 }
 
 impl AppState {
     /// Open the library stored at `library_file` and wire Steam to the live system.
     pub fn open(library_file: &Path) -> Self {
-        Self::with_steam(library_file, SteamManager::system())
+        Self {
+            online: online(library_file, sul_net::system),
+            ..Self::with_steam(library_file, SteamManager::system())
+        }
     }
 
     /// As [`open`](Self::open), with the given Steam manager (tests). The tools the owner records are started
@@ -159,6 +165,7 @@ impl AppState {
             .join(STATE_FOLDER);
         let hours_file = library_file.with_file_name("play-time.json");
         let achievements_file = library_file.with_file_name("achievements.json");
+        let online = online(library_file, sul_net::offline);
         let library_file = library_file.to_owned();
         let library: Opened<LibraryService> = Arc::new(LazyLock::new(Box::new(move || {
             LibraryService::open(library_file)
@@ -197,6 +204,7 @@ impl AppState {
             }))),
             drives: Arc::new(Drives::system()),
             crash_notes: Arc::new(crash_notes),
+            online,
         };
         let opening = state.clone();
         std::thread::spawn(move || {
@@ -278,6 +286,27 @@ impl AppState {
         }
     }
 
+    /// As it was, but `online` answers for the internet.
+    #[cfg(test)]
+    pub(crate) fn with_online(self, online: Online) -> Self {
+        Self {
+            online: Arc::new(LazyLock::new(Box::new(|| Ok(online)))),
+            ..self
+        }
+    }
+
+    pub(crate) fn online(&self) -> Result<&Online, String> {
+        (**self.online).as_ref().map_err(Clone::clone)
+    }
+
+    /// Look the games of the library up on the internet: those that SUL does not know yet, or all of them.
+    pub(crate) fn look_up(&self, again: bool) -> Result<(), String> {
+        let now = Clock::here().unix;
+        self.online()?
+            .look_up(self.clone(), self.games()?, again, now);
+        Ok(())
+    }
+
     fn library(&self) -> Result<&LibraryService, String> {
         (**self.library).as_ref().map_err(Clone::clone)
     }
@@ -287,7 +316,7 @@ impl AppState {
         (**self.manager).as_ref().map_err(Clone::clone)
     }
 
-    fn game(&self, game_id: &str) -> Result<GameView, String> {
+    pub(crate) fn game(&self, game_id: &str) -> Result<GameView, String> {
         self.games()?
             .into_iter()
             .find(|g| g.id == game_id)
@@ -325,7 +354,7 @@ impl AppState {
         })
     }
 
-    fn games(&self) -> Result<Vec<GameView>, String> {
+    pub(crate) fn games(&self) -> Result<Vec<GameView>, String> {
         Ok(self.library()?.games())
     }
 
@@ -395,8 +424,14 @@ impl AppState {
         self.library()?.programs(&StdFs, &game.id).map_err(told)
     }
 
-    /// The picture the owner chose for a game, or else the one Steam has. A game from Steam need not be in the library for it.
+    /// The picture of a game that is on this PC, or else the one that was fetched for it.
     fn cover(&self, game_id: &str) -> Result<Option<Vec<u8>>, String> {
+        let fetched = || self.online().ok()?.cover(game_id);
+        Ok(self.cover_here(game_id)?.or_else(fetched))
+    }
+
+    /// The picture the owner chose for a game, or else the one Steam has. A game from Steam need not be in the library for it.
+    fn cover_here(&self, game_id: &str) -> Result<Option<Vec<u8>>, String> {
         let app = match paths::steam_app(game_id) {
             Some(app) => Some(app),
             None => self.game(game_id)?.steam_app_id,
@@ -485,14 +520,40 @@ fn protect_installs(library: &LibraryService, manager: &ManagerService) {
     let _ = manager.protect_installs(&dirs);
 }
 
+impl sul_net::Library for AppState {
+    fn has_picture(&self, id: &str) -> bool {
+        matches!(self.cover_here(id), Ok(Some(_)))
+    }
+
+    fn mark(&self, said: &[(String, bool)]) -> Vec<String> {
+        let library = self.library();
+        let marked = library.and_then(|library| library.mark_adult_online(said).map_err(told));
+        marked.unwrap_or_else(|error| {
+            tracing::warn!("what IGDB says about games for adults could not be kept: {error}");
+            // Then the page would show their pictures among the others.
+            let adult = said.iter().filter(|(_, adult)| *adult);
+            adult.map(|(id, _)| id.clone()).collect()
+        })
+    }
+}
+
 /// Run `work` on the blocking thread pool so a slow scan or a file write cannot freeze the window.
-async fn blocking<T, F>(work: F) -> Result<T, String>
+pub(crate) async fn blocking<T, F>(work: F) -> Result<T, String>
 where
     T: Send + 'static,
     F: FnOnce() -> Result<T, String> + Send + 'static,
 {
     let done = tauri::async_runtime::spawn_blocking(work).await;
     answer(done.unwrap_or_else(|e| Err(format!("background task failed: {e}"))))
+}
+
+/// What SUL found on the internet is kept in the folder of the library.
+fn online(library_file: &Path, open: fn(&Path) -> sul_core::Result<Online>) -> Opened<Online> {
+    let folder = library_file.with_file_name("");
+    Arc::new(LazyLock::new(Box::new(move || {
+        open(&folder)
+            .map_err(|e| format!("what SUL found on the internet could not be opened: {e}"))
+    })))
 }
 
 /// What the page is told. An error stays on the page only for a moment, so SUL's log gets it too.
@@ -1490,6 +1551,22 @@ mod tests {
         let steam = SteamManager::with_parts(Box::new(Closed), Box::new(opened.clone()));
         let state = AppState::with_steam(&dir.path().join("library.json"), steam);
         (dir, state)
+    }
+
+    /// No test may go to the internet, or ask the PC it runs on for the owner's key.
+    #[test]
+    fn what_was_found_online_is_beside_the_library_and_only_the_app_itself_goes_there() {
+        let dir = tempfile::tempdir().unwrap();
+        let found = r#"{ "games": { "gog-1": { "asked": 1, "found": "nothing" } } }"#;
+        std::fs::write(dir.path().join("online.json"), found).unwrap();
+        let steam = SteamManager::with_parts(Box::new(Closed), Box::new(Opened::default()));
+        let state = AppState::with_steam(&dir.path().join("library.json"), steam);
+        let view = state.online().unwrap().view();
+        assert_eq!(view.unknown, 1);
+        assert_eq!(
+            view.problem.as_deref(),
+            Some("a key can be kept only on Windows")
+        );
     }
 
     /// The games' folders can be on a hard disk that first has to start turning, which takes seconds.

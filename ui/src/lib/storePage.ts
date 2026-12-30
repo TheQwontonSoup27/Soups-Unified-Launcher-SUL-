@@ -1,6 +1,7 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { dayOf } from "./achievements";
 import { writeDate } from "./hours";
+import { howManyPlay, type OnlinePage } from "./online";
 import { has, isList, notUnderstood } from "./shape";
 
 /** Whether a game runs on one of Valve's own devices, as Valve found when it tried. */
@@ -173,26 +174,44 @@ function languagesOf({ languages }: StorePage): string {
   return [names(true), names(false)].filter(Boolean).join("; only as text: ");
 }
 
-/** Steam does not say how many can play together, but those who made the game often do. These are their words for it, each only once. */
-function howMany({ features, about, text }: StorePage): string {
-  if (!TOGETHER.some((number) => features.includes(number))) return "";
+/**
+ * Steam does not say how many can play together. IGDB often does, and so do those who made the game: these are their words for it, each
+ * only once.
+ */
+function howMany({ features, about, text }: StorePage, igdb: OnlinePage | null): string {
+  const number = igdb ? howManyPlay(igdb.players) : "";
+  const together = TOGETHER.some((number) => features.includes(number));
   const same = (quote: string) => quote.toLowerCase().replace(/[ -]players?$/, "");
   const quotes = ([about, text].join(" ").match(HOW_MANY) ?? []).filter((quote, i, all) => all.findIndex((other) => same(other) === same(quote)) === i);
-  const few = quotes.slice(0, 3).map((quote) => `“${quote}”`);
-  return few.length > 0 ? `Its description says ${few.join(", ")}` : "";
+  const few = together ? quotes.slice(0, 3).map((quote) => `“${quote}”`) : [];
+  const said = capital([number, few.length > 0 && `its description says ${few.join(", ")}`].filter(Boolean).join("; "));
+  return said || (igdb && (together || igdb.modes.some((mode) => mode !== "Singleplayer")) ? "IGDB does not say it" : "");
 }
 
-/** What there is to say about a game, in rows like those on its page in Steam. */
-export function factsOf(page: StorePage): [title: string, what: string][] {
-  const { features, controller, developers, publishers, out, reviews, critics } = page;
+/** Of a game that Steam does not know. */
+const NO_PAGE: StorePage = {
+  ...{ about: null, text: null, controller: null, deck: null, machine: null, frame: null, needs_internet: false, out: null, reviews: null, critics: null },
+  ...{ tags: [], features: [], systems: [], languages: [], developers: [], publishers: [] },
+};
+
+/** IGDB knows only the day, and gives the moment when it began in London. */
+const dayOnIgdb = (out: number): string => new Date(out * 1000).toISOString().slice(0, 10);
+
+/** What there is to say about a game, in rows like those on its page in Steam. What Steam does not say is what IGDB says, if it knows the game. */
+export function factsOf(steam: StorePage | null, igdb: OnlinePage | null = null): [title: string, what: string][] {
+  const page = steam ?? NO_PAGE;
+  const { features, controller, reviews, critics } = page;
+  const developers = page.developers.length > 0 ? page.developers : (igdb?.developers ?? []);
+  const publishers = page.publishers.length > 0 ? page.publishers : (igdb?.publishers ?? []);
+  const out = page.out ? dayOf(page.out) : igdb?.out && dayOnIgdb(igdb.out);
   const some = (numbers: number[] = []) => numbers.some((number) => features.includes(number));
   const can = (of: Feature[]) => of.filter(([numbers, , unless]) => some(numbers) && !some(unless)).map(([, words]) => words);
   const list = (...words: (string | false | null | undefined)[]) => capital(words.filter(Boolean).join(", "));
   const on = (device: string, rating: Rating | null) => rating && `${device} (${RATINGS[rating]})`;
 
-  const rows: [string, string | 0 | null][] = [
-    ["Players", list(...can(PLAYERS), page.needs_internet && "needs the internet also when you play alone")],
-    ["How many", howMany(page)],
+  const rows: [string, string | 0 | null | undefined][] = [
+    ["Players", list(...can(PLAYERS), page.needs_internet && "needs the internet also when you play alone") || igdb?.modes.join(", ")],
+    ["How many", howMany(page, igdb)],
     ["Controller", list(controller && `${controller} support`, ...can(CONTROLLERS)) || (features.length > 0 && "Steam names none") || null],
     [
       "Works with",
@@ -203,7 +222,7 @@ export function factsOf(page: StorePage): [title: string, what: string][] {
     ["Languages", languagesOf(page)],
     ["Made by", developers.join(", ")],
     ["Published by", publishers.filter((name) => !developers.includes(name)).join(", ")],
-    ["Came out", out && writeDate(dayOf(out))],
+    ["Came out", out && writeDate(out)],
     ["Reviews", reviews && `${capital(REVIEWS[reviews.score - 1]!)}: ${reviews.percent} of 100 recommend it`],
     ["Critics", critics && `${critics} of 100 on Metacritic`],
   ];

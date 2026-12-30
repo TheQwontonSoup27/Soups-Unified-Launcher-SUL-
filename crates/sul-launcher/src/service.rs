@@ -11,6 +11,7 @@
 //!   game), never by the UI;
 //! * a library file that cannot be parsed is moved aside, not overwritten, before starting empty.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -45,7 +46,7 @@ pub struct GameView {
     pub kind: Option<String>,
     /// It is for adults ([`LibraryIndex::is_adult`]). Whatever names games leaves it out until the owner asks for this kind.
     pub adult: bool,
-    /// The owner said so of the game itself. Otherwise its folder and Steam did.
+    /// The owner said so of the game itself. Otherwise its folder, Steam or IGDB did.
     pub adult_by_owner: bool,
 }
 
@@ -354,6 +355,31 @@ impl LibraryService {
         live.get(game_id)
             .map(|entry| game_view(&live, entry))
             .ok_or_else(|| Error::UnknownGame(game_id.to_owned()))
+    }
+
+    /// What IGDB says of these games: whether they are for adults. Gives those that the library counts among them only since now.
+    pub fn mark_adult_online(&self, said: &[(String, bool)]) -> Result<Vec<String>> {
+        let adults = |index: &LibraryIndex| -> BTreeSet<String> {
+            let adults = index.iter().filter(|entry| index.is_adult(entry));
+            adults.map(|entry| entry.game.id.clone()).collect()
+        };
+        let before = {
+            let index = lock(&self.index);
+            let is_new = |(id, adult): &(String, bool)| {
+                index.get(id).is_some_and(|e| e.adult_online != *adult)
+            };
+            if !said.iter().any(is_new) {
+                return Ok(Vec::new());
+            }
+            adults(&index)
+        };
+        let live = self.change(|index| {
+            for (id, adult) in said {
+                index.set_adult_online(id, *adult);
+            }
+            Ok(())
+        })?;
+        Ok(adults(&live).difference(&before).cloned().collect())
     }
 
     /// A copy, so nothing waits for the library while the drive is asked.
@@ -808,6 +834,60 @@ mod tests {
             service.mark_adult("nope", true),
             Err(Error::UnknownGame(_))
         ));
+    }
+
+    #[test]
+    fn what_igdb_says_is_kept_and_what_changed_by_it_is_told() {
+        let (dir, service) = fresh();
+        service.scan(&two_games()).unwrap();
+        let file = dir.path().join("library.json");
+        let said = |gog, steam| {
+            [
+                ("gog-1".to_owned(), gog),
+                ("steam-553850".to_owned(), steam),
+            ]
+        };
+        let adults = |service: &LibraryService| -> Vec<String> {
+            let games = service.games().into_iter().filter(|g| g.adult);
+            games.map(|g| g.id).collect()
+        };
+        assert_eq!(
+            service.mark_adult_online(&said(true, false)).unwrap(),
+            ["gog-1"]
+        );
+        assert_eq!(adults(&service), ["gog-1"]);
+        assert!(!service.games()[0].adult_by_owner);
+        assert_eq!(adults(&LibraryService::open(&file).unwrap()), ["gog-1"]);
+
+        // Nothing is written when nothing is new.
+        fs::remove_file(&file).unwrap();
+        assert!(
+            service
+                .mark_adult_online(&said(true, false))
+                .unwrap()
+                .is_empty()
+        );
+        assert!(!file.exists());
+
+        // It can also be taken back.
+        assert_eq!(
+            service.mark_adult_online(&said(false, false)).unwrap(),
+            [""; 0]
+        );
+        assert!(file.exists());
+        for service in [&service, &LibraryService::open(&file).unwrap()] {
+            assert_eq!(adults(service), [""; 0]);
+        }
+
+        // A game of which the owner said so already does not turn into one.
+        service.mark_adult("steam-553850", true).unwrap();
+        assert!(
+            service
+                .mark_adult_online(&said(false, true))
+                .unwrap()
+                .is_empty()
+        );
+        assert_eq!(adults(&service), ["steam-553850"]);
     }
 
     // --- the matrix ------------------------------------------------------

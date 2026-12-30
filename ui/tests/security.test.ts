@@ -12,11 +12,11 @@ const everyText = () => [
 ];
 
 describe("the rows", () => {
-  test("there are five rows with unique ids, each with a real capability label", () => {
-    assert.equal(ALL_ROWS.length, 5);
+  test("there are six rows with unique ids, each with a real capability label", () => {
+    assert.equal(ALL_ROWS.length, 6);
     assert.equal(new Set([...ALL_ROWS, ...RULES].map((r) => r.id)).size, ALL_ROWS.length + RULES.length);
     for (const row of ALL_ROWS) assert.ok(row.status in STATUS_LABEL, `${row.id}: ${row.status}`);
-    assert.deepEqual(SENDERS.map((r) => r.id), ["rich-presence", "webhooks"]);
+    assert.deepEqual(SENDERS.map((r) => r.id), ["online-look-up", "rich-presence", "webhooks"]);
     assert.deepEqual(PROTECTIONS.map((r) => r.id), ["package-scanning", "quarantine", "integrity-checks"]);
   });
 
@@ -27,15 +27,15 @@ describe("the rows", () => {
     }
   });
 
-  test("the three protections are Experimental, say they are code and not in the app, and state what limits them", () => {
+  test("the three protections are Experimental, say what of them the app uses, and state what limits them", () => {
     for (const row of PROTECTIONS) {
       assert.equal(row.status, "experimental", row.id);
-      assert.match(row.text, /^In the code, not in the app\./, row.id);
+      assert.match(row.text, row.id === "integrity-checks" ? /^In the app, in part\./ : /^In the code, not in the app\./, row.id);
       assert.ok((row.limitation ?? "").length > 60, `${row.id}: a real limitation`);
       assert.match(row.limitation ?? "", /Tested on made-up|Tested on temporary/, `${row.id}: says what it was tested on`);
     }
-    assert.match(PROTECTIONS_NOTE, /Nothing in the app calls them yet/);
-    assert.match(PROTECTIONS_NOTE, /does not scan, isolate or check anything/);
+    assert.match(PROTECTIONS_NOTE, /does not use the first two yet: it does not look into a mod before you add it, and it isolates nothing/);
+    assert.match(PROTECTIONS_NOTE, /Of the third it uses the comparison/);
     assert.match(PROTECTIONS_NOTE, /never a verdict/);
   });
 
@@ -60,7 +60,9 @@ describe("the rows", () => {
 
   test("integrity checks keep a confirmed violation and a suspicious signal apart, and change nothing", () => {
     const row = PROTECTIONS.find((r) => r.id === "integrity-checks")!;
-    assert.match(row.text, /changes nothing/);
+    assert.match(row.text, /compares a build, a mod or what a recipe made with its saved list of file fingerprints when you ask for it, and a build also before it becomes the active one/);
+    assert.match(row.text, /changes none of those files/);
+    assert.match(row.text, /The judgement about it is in the code and not in the app yet/);
     assert.match(row.text, /changed or missing file is a confirmed integrity violation/);
     assert.match(row.text, /reported as a change, not a violation/);
     assert.match(row.text, /suspicious signal is never reported as a confirmed violation/);
@@ -71,10 +73,20 @@ describe("the rows", () => {
     const row = SENDERS.find((r) => r.id === "webhooks")!;
     assert.equal(row.status, "not_investigated");
     assert.match(row.text, /Only the part that checks an address exists/);
-    assert.match(row.limitation ?? "", /needs a network library, which SUL does not have/i);
+    assert.match(row.limitation ?? "", /SUL's one way to the internet cannot reach Discord/);
     assert.match(row.text, /^Not built, so nothing can be posted\./);
     assert.match(row.text, /off until you switch it on and give it a destination/);
     assert.match(row.text, /Windows Credential Manager, not in a settings file/);
+  });
+
+  test("looking games up is off until there is a key, says what it sends and who sees it, and was never tried with the real IGDB", () => {
+    const row = SENDERS.find((r) => r.id === "online-look-up")!;
+    assert.equal(row.status, "experimental");
+    assert.match(row.text, /^Off until you give SUL a key for IGDB \(Settings > Online\)\./);
+    assert.match(row.text, /sends the number that each of your games has in Steam, or its name/);
+    assert.match(row.text, /Twitch can see for which games your key asks/);
+    assert.match(row.text, /Games marked NSFW can be left out/);
+    assert.match(row.limitation ?? "", /made-up IGDB, never yet with the real one/);
   });
 
   test("Rich Presence is Experimental (as in the capability matrix), off until switched on, and says what it sends", () => {
@@ -110,16 +122,21 @@ describe("the rules", () => {
     }
   });
 
-  test("credentials: SUL stores none and never handles the Steam login", () => {
-    assert.match(CREDENTIALS.statement, /does not store passwords, tokens or API keys/);
+  test("credentials: SUL keeps no password and never handles the Steam login, and says where the one key goes and who could read it", () => {
+    assert.match(CREDENTIALS.statement, /keeps no passwords/);
     assert.match(CREDENTIALS.statement, /never handles your Steam login/);
+    assert.match(CREDENTIALS.statement, /your own key for IGDB\. That goes into the Credential Manager of Windows, and into no file of SUL's/);
+    assert.match(CREDENTIALS.evidence, /goes only to Twitch's sign-in/);
+    assert.match(CREDENTIALS.evidence, /any program that you start can ask Windows for what the Credential Manager keeps for you/);
     assert.match(CREDENTIALS.evidence, /a test fails if a new one appears/);
     assert.match(CREDENTIALS.evidence, /Not checked: what Steam, Discord or Windows keep on their own/);
   });
 
   test("data sharing: nothing by default, and the exceptions and the unchecked parts are named", () => {
     assert.match(DATA_SHARING.statement, /^By default SUL sends nothing off this PC\./);
-    assert.match(DATA_SHARING.statement, /Two things could send data/);
+    assert.match(DATA_SHARING.statement, /Three things could send data/);
+    assert.equal(SENDERS.length, 3, "as many as the sentence says");
+    assert.match(DATA_SHARING.evidence, /it can ask three places only: id\.twitch\.tv, api\.igdb\.com and images\.igdb\.com/);
     assert.match(DATA_SHARING.evidence, /traffic was never captured/);
     assert.match(DATA_SHARING.evidence, /WebView2/);
     assert.match(DATA_SHARING.evidence, /not read line by line/);

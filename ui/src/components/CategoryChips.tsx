@@ -68,7 +68,7 @@ function CategoryOfMany({ games, named, who, onChange }: ManyGames) {
   return (
     <>
       <p className="muted">
-        Press {ADULT} or a category, or type a new one, then tick its games. A box that cannot be changed is ticked because Steam or the game’s folder says so.
+        Press {ADULT} or a category, or type a new one, then tick its games. Where a box cannot be changed, SUL knows by itself that the game is in the category.
       </p>
       <CategoryButtons names={[ADULT]} chosen={picked} onPress={setCategory} />
       <CategoryButtons names={adult} chosen={picked} onPress={setCategory} />

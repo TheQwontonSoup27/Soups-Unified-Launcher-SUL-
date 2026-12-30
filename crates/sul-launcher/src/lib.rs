@@ -40,7 +40,7 @@ pub mod fast_drive;
 pub mod folders;
 pub mod fsys;
 pub mod hours;
-mod kept;
+pub mod kept;
 pub mod library;
 pub mod matrix;
 pub mod pictures;

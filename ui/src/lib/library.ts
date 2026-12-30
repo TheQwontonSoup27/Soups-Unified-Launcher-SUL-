@@ -322,6 +322,16 @@ export class LibraryController implements LibraryActions {
     await this.poll();
   }
 
+  /** Read the list again, because something else than this page changed a game. What the page says stays. */
+  async freshen(): Promise<void> {
+    if (!this.api) return;
+    try {
+      this.set({ games: await this.api.list() });
+    } catch {
+      // Then the page keeps what it knew.
+    }
+  }
+
   /** Ask which games run. */
   async poll(): Promise<void> {
     if (!this.api) return;

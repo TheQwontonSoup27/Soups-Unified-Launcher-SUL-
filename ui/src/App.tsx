@@ -6,6 +6,7 @@ import { TitleBar } from "./components/TitleBar";
 import { getAppInfo, type AppInfo } from "./lib/backend";
 import { Covers, tauriCoversApi } from "./lib/covers";
 import { HoursController, tauriHoursApi } from "./lib/hours";
+import { OnlineController, tauriOnlineApi, useLookUps } from "./lib/online";
 import { DensityProvider } from "./densityContext";
 import { renderModule } from "./modules/registry";
 import type { ViewId } from "./nav";
@@ -17,9 +18,9 @@ import ModsView from "./views/ModsView";
 import PlaytimeTracker from "./views/PlaytimeTracker";
 import SettingsView from "./views/SettingsView";
 
-function renderView(view: ViewId, query: string, hours: HoursController, covers: Covers | undefined) {
-  if (view === "library") return <GameLibrary query={query} hours={hours} covers={covers} />;
-  if (view === "settings") return <SettingsView />;
+function renderView(view: ViewId, query: string, hours: HoursController, covers: Covers | undefined, online: OnlineController) {
+  if (view === "library") return <GameLibrary query={query} hours={hours} covers={covers} online={online} />;
+  if (view === "settings") return <SettingsView online={online} />;
   if (view === "playtime") return <PlaytimeTracker hours={hours} covers={covers} />;
   if (view === "module:diagnostics") return <DiagnosticsView />;
   if (view === "module:mods") return <ModsView />;
@@ -56,6 +57,9 @@ function Shell({ splashMs }: { splashMs: number }) {
     return api ? new Covers(api) : undefined;
   }, []);
 
+  const online = useMemo(() => new OnlineController(tauriOnlineApi()), []);
+  useLookUps(online, useCallback(() => covers?.freshen(), [covers]));
+
   // The page is made behind the opening picture, so the games are already there when it leaves.
   return (
     <>
@@ -66,7 +70,7 @@ function Shell({ splashMs }: { splashMs: number }) {
         <Sidebar active={view} onSelect={setView} query={query} onSearch={search} />
         {/* A new `main` for each page: it opens at its top, not as far down as the page before it. */}
         <main className="content" key={view}>
-          {renderView(view, query, hours, covers)}
+          {renderView(view, query, hours, covers, online)}
           <footer className="status">
             {info
               ? `v${info.version} · ${info.install_mode} install · ${info.app_root}`

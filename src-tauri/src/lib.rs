@@ -6,6 +6,7 @@ use std::sync::Mutex;
 mod asks;
 mod commands;
 mod one_window;
+mod online;
 mod rest;
 mod unseen;
 
@@ -163,6 +164,17 @@ fn handlers<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Sen
         commands::achievements_of,
         commands::store_page,
         commands::steam_tags,
+        online::online_view,
+        online::online_save_key,
+        online::online_remove_key,
+        online::online_adult_too,
+        online::online_look_up,
+        online::online_stop,
+        online::online_of,
+        online::online_search,
+        online::online_small_cover,
+        online::online_choose,
+        online::online_cards,
         commands::folders_view,
         commands::folders_add,
         commands::folders_remove,

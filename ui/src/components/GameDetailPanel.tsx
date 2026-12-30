@@ -93,7 +93,7 @@ export function GameDetailPanel({
             )}
             <p className="muted">
               The card shows the image you choose here (a .png, .jpg, .jpeg or .webp file you already have). SUL only remembers where it is and does not copy it. Without one, the card shows the
-              picture that Steam keeps on this PC, if there is one.
+              picture that Steam keeps on this PC, or the one SUL found online.
             </p>
             <form
               className="row"

@@ -36,6 +36,11 @@ A row is not proof that a thing works or is safe: read its current documentation
 | `fake-indexeddb` | Interface tests | Apache-2.0 |
 | `@types/*` | Type definitions | MIT |
 
+## Services on the internet that SUL asks
+| Service | Used for | Terms |
+|---|---|---|
+| IGDB (`api.igdb.com`, pictures from `images.igdb.com`), signed in to at Twitch (`id.twitch.tv`) | Details and covers of games, with the owner's own key (D-227) | Free as long as nothing is earned with it; answers may be kept. Twitch Developer Services Agreement. Read 2026-12-30 |
+
 ## Test runs on GitHub (used there only, nothing of them is in SUL; licences read 2026-12-29)
 | Building block | Used for | Licence |
 |---|---|---|
@@ -63,3 +68,6 @@ A row is not proof that a thing works or is safe: read its current documentation
 | `MicrosoftEdge/WebView2Feedback` issue 5640 on GitHub | Why the page engine ignores its environment variable for programs run as administrator, as on GitHub's machine (`look-at-window.ps1`) | Read only |
 | Microsoft's page on `DWMWINDOWATTRIBUTE` (`DWMWA_CLOAK`), and Mozilla's bug 1824053, where Firefox does the same | How to leave a window out of the picture until it is painted (D-214) | Read only |
 | Microsoft's page on `SHELLEXECUTEINFOW`, and Mozilla's bug 1447080 (CVE-2018-5174) | How a program is opened like with a double-click, and why Windows must stay free to ask first (D-216) | Read only |
+| IGDB's description of its API, and Twitch's pages "Getting OAuth Access Tokens" and "Registering Your App" | What SUL asks IGDB, how it signs in, and how the owner makes a key (D-227) | Read only |
+| The page "Metadata Providers" of RomM, an article of Tom's Guide on two-factor authentication at Twitch, and a thread on "localhost" in Twitch's forum for developers | The steps on SUL's page for the key (D-227) | Read only |
+| Microsoft's pages on WinHTTP (`WinHttpOpen` to `WinHttpReadData`, and its options) and on `CredReadW`, `CredWriteW` and `CredDeleteW` | How SUL goes online and keeps the key with Windows' own functions (D-227) | Read only |

@@ -30,6 +30,9 @@ pub struct LibraryEntry {
     /// Whether it is for adults, where the owner says something else than its folder and Steam ([`LibraryIndex::is_adult`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub adult: Option<bool>,
+    /// Whether IGDB calls it erotic, as far as SUL looked it up there.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub adult_online: bool,
 }
 
 /// What a merge changed, by game id.
@@ -137,6 +140,7 @@ impl LibraryIndex {
                             present: true,
                             program: None,
                             adult: None,
+                            adult_online: false,
                         },
                     );
                     report.added.push(id);
@@ -190,20 +194,28 @@ impl LibraryIndex {
         self.folders.iter().rfind(|f| f.holds(dir))
     }
 
-    /// Whether a game is for adults. What the owner says of the game itself counts more than what its folder and Steam say.
+    /// Whether a game is for adults. What the owner says of the game itself counts more than what its folder and Steam say, and Steam
+    /// more than IGDB.
     pub fn is_adult(&self, entry: &LibraryEntry) -> bool {
-        entry.adult.unwrap_or_else(|| self.is_marked(&entry.game))
+        entry.adult.unwrap_or_else(|| self.is_marked(entry))
     }
 
-    fn is_marked(&self, game: &InstalledGame) -> bool {
-        let folder = self.folder_of(&game.install_dir);
-        folder.is_some_and(|f| f.adult) || by_steam(game) == Some(true)
+    fn is_marked(&self, entry: &LibraryEntry) -> bool {
+        let folder = self.folder_of(&entry.game.install_dir);
+        folder.is_some_and(|f| f.adult) || by_steam(&entry.game).unwrap_or(entry.adult_online)
     }
 
-    /// The owner says of one game whether it is for adults. A scan does not change it. If its folder and Steam say the same, nothing
-    /// is kept, and the game goes on following them.
+    /// What IGDB says of a game. A scan does not change it.
+    pub fn set_adult_online(&mut self, id: &str, adult: bool) {
+        if let Some(entry) = self.games.get_mut(id) {
+            entry.adult_online = adult;
+        }
+    }
+
+    /// The owner says of one game whether it is for adults. A scan does not change it. If everyone else says the same, nothing is
+    /// kept, and the game goes on following them.
     pub fn set_adult(&mut self, id: &str, adult: bool) -> Result<()> {
-        let known = self.games.get(id).map(|entry| self.is_marked(&entry.game));
+        let known = self.games.get(id).map(|entry| self.is_marked(entry));
         let entry = self
             .games
             .get_mut(id)
@@ -623,6 +635,44 @@ mod tests {
         index.merge_scan(vec![marked_by_steam("grown-up", Some(true))]);
         index.merge_scan(vec![game("grown-up", GameSource::Steam)]);
         assert!(is_adult(&index, "grown-up"));
+    }
+
+    #[test]
+    fn what_igdb_says_counts_where_nobody_who_knows_better_said_something() {
+        let mut index = LibraryIndex::new();
+        let mine = || {
+            vec![
+                game("plain", GameSource::Gog),
+                marked_by_steam("for-all", Some(false)),
+                marked_by_steam("unknown", None),
+            ]
+        };
+        index.merge_scan(mine());
+        let ids = ["plain", "for-all", "unknown"];
+        let told = |index: &mut LibraryIndex, adult| {
+            for id in ids {
+                index.set_adult_online(id, adult);
+            }
+            ids.map(|id| is_adult(index, id))
+        };
+        assert_eq!(told(&mut index, true), [true, false, true]);
+        // It outlives a scan and a restart.
+        index.merge_scan(vec![]);
+        index.merge_scan(mine());
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("library.json");
+        index.save(&path).unwrap();
+        let mut index = LibraryIndex::load(&path).unwrap();
+        assert!(is_adult(&index, "plain"));
+        // The owner has the last word, and that is kept only while it is another one.
+        index.set_adult("plain", false).unwrap();
+        assert_eq!(told(&mut index, true), [false, false, true]);
+        assert_eq!(index.get("plain").unwrap().adult, Some(false));
+        index.set_adult("plain", true).unwrap();
+        assert_eq!(index.get("plain").unwrap().adult, None);
+        assert_eq!(told(&mut index, false), [false; 3]);
+        index.set_adult_online("nope", true);
+        assert_eq!(index.len(), 3);
     }
 
     struct Fails;

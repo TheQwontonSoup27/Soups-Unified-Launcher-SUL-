@@ -30,6 +30,8 @@ use sul_builds::process::{Child, ExitInfo, ProcessLauncher, ProcessSpec};
 use sul_builds::roots::DiskSpace;
 use sul_core::drive::Kind;
 use sul_launcher::capability::CapabilityEntry;
+use sul_net::testkit::{ID, MadeUp, MadeUpVault, PROOF};
+use sul_net::{Online, Place};
 use sul_stats::LocalGame;
 
 use crate::commands::{AppState, Drives};
@@ -198,6 +200,8 @@ struct Shell {
     launched: Launched,
     /// What Play was asked to start.
     computer: Pretends,
+    /// Every question that would have gone on the internet.
+    internet: Arc<MadeUp>,
     // Keep the app and the folder alive as long as the webview is used.
     _app: tauri::App<MockRuntime>,
     _dir: tempfile::TempDir,
@@ -238,6 +242,12 @@ fn shell_with(
     );
     let steam = dir.path().join("Steam");
     let computer = Pretends::default();
+    let internet = Arc::new(MadeUp::new([
+        json!({ "id": 7, "name": "Alpha", "genres": [{ "id": 1, "name": "Puzzle" }], "cover": { "id": 1, "image_id": "co7" } }),
+        json!({ "id": 8, "name": "Alpha Zero", "cover": { "id": 2, "image_id": "co8" } }),
+        json!({ "id": 9, "name": "Grown Up", "themes": [{ "id": 42, "name": "Erotic" }], "cover": { "id": 3, "image_id": "co9" } }),
+    ]));
+    let vault = Arc::new(MadeUpVault::default());
     let state = state
         .with_hours_of({
             let steam = steam.clone();
@@ -252,13 +262,15 @@ fn shell_with(
             kind_of: Box::new(|_| Kind::Unknown),
             free: Box::new(|_| None),
         })
-        .with_crash_notes(|| Ok(Vec::new()));
+        .with_crash_notes(|| Ok(Vec::new()))
+        .with_online(Online::open(dir.path(), internet.clone(), Box::new(vault)).unwrap());
     let (app, webview) = window(state);
     Shell {
         webview,
         opened,
         launched,
         computer,
+        internet,
         _app: app,
         _dir: dir,
     }
@@ -340,6 +352,39 @@ impl Shell {
     fn hours(&self) -> Value {
         let clock = json!({ "utcOffsetMinutes": 0 });
         self.call("hours_view", clock).unwrap()
+    }
+
+    /// The picture of a game, as text. It is empty when there is none.
+    fn cover(&self, id: &str) -> String {
+        match ask(&self.webview, "game_cover", json!({ "gameId": id })) {
+            Ok(InvokeResponseBody::Raw(bytes)) => String::from_utf8_lossy(&bytes).into_owned(),
+            other => panic!("{id}: {other:?}"),
+        }
+    }
+
+    /// The owner chooses the file `own` as the picture of a game.
+    fn choose_picture(&self, id: &str, own: &Path) {
+        let args = json!({ "gameId": id, "path": own });
+        self.call("catalogue_set_artwork", args).unwrap();
+    }
+
+    /// Give SUL the owner's key, and wait until all games are looked up with it.
+    fn take_the_key(&self) {
+        let key = json!({ "id": ID, "proof": PROOF });
+        assert_eq!(self.call("online_save_key", key).unwrap()["key"], true);
+        self.wait_for_the_look_up("ended");
+    }
+
+    /// Wait while games are looked up. `end` is the state after that.
+    fn wait_for_the_look_up(&self, end: &str) {
+        let state = || self.call("online_view", json!({})).unwrap()["progress"]["state"].clone();
+        for _ in 0..1000 {
+            if state() != "looking" {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(state(), end);
     }
 }
 
@@ -435,6 +480,17 @@ fn every_command_the_page_knows_is_reachable_and_its_refusals_are_in_the_log() {
         ("store_page", json!({ "gameId": "x" })),
         ("steam_tags", json!({})),
         ("game_cover", json!({ "gameId": "x" })),
+        ("online_view", json!({})),
+        ("online_save_key", json!({ "id": "x", "proof": "y" })),
+        ("online_remove_key", json!({ "forget": false })),
+        ("online_adult_too", json!({ "too": true })),
+        ("online_look_up", json!({ "again": false })),
+        ("online_stop", json!({})),
+        ("online_of", json!({ "gameId": "x" })),
+        ("online_search", json!({ "name": "x" })),
+        ("online_small_cover", json!({ "cover": "x" })),
+        ("online_choose", json!({ "gameId": "x", "igdbId": null })),
+        ("online_cards", json!({})),
         ("folders_view", json!({})),
         (
             "folders_add",
@@ -1478,18 +1534,11 @@ fn the_page_gets_the_picture_of_a_game_as_it_is() {
     std::fs::write(&own, b"\x89PNG\r\n\x1a\n by the owner").unwrap();
 
     let shell = shell_in(dir, steam_and_gog());
-    let cover = |id: &str| match ask(&shell.webview, "game_cover", json!({ "gameId": id })) {
-        Ok(InvokeResponseBody::Raw(bytes)) => String::from_utf8_lossy(&bytes[..]).into_owned(),
-        other => panic!("{id}: {other:?}"),
-    };
-    let choose = |id: &str| {
-        let args = json!({ "gameId": id, "path": own });
-        shell.call("catalogue_set_artwork", args).unwrap();
-    };
+    let cover = |id: &str| shell.cover(id);
     assert!(cover("steam-553850").ends_with("by Steam"));
     assert_eq!(cover("gog-1"), "", "there is none");
-    choose("steam-553850");
-    choose("gog-1");
+    shell.choose_picture("steam-553850", &own);
+    shell.choose_picture("gog-1", &own);
     assert!(cover("steam-553850").ends_with("by the owner"));
     assert!(cover("gog-1").ends_with("by the owner"));
     // The owner moved the file.
@@ -1505,6 +1554,222 @@ fn the_page_gets_the_picture_of_a_game_as_it_is() {
         let why = format!("the library has no game {id:?}");
         assert_eq!(unknown, Err(json!(why)));
     }
+}
+
+/// Which game is which, and what can go wrong, is tested where that is written (`sul_net`).
+#[test]
+fn games_are_looked_up_online_once_the_owner_gave_a_key() {
+    let shell = shell(steam_and_gog());
+    let call = |cmd: &str, args: Value| shell.call(cmd, args);
+    let nothing_yet = json!({
+        "key": false, "adult_too": true, "known": 0, "unclear": 0, "unknown": 0, "progress": { "state": "idle" }, "problem": null,
+    });
+    assert_eq!(
+        call("online_look_up", json!({ "again": true })),
+        Ok(nothing_yet)
+    );
+    let alpha = json!({ "gameId": "gog-1" });
+    let not_asked = json!({ "state": "not_asked", "why": "no_key" });
+    assert_eq!(call("online_of", alpha.clone()), Ok(not_asked));
+    for (cmd, args) in [
+        ("online_search", json!({ "name": "Alpha" })),
+        ("online_small_cover", json!({ "cover": "co7" })),
+    ] {
+        assert_eq!(call(cmd, args), Err(json!("SUL has no key for IGDB")));
+    }
+    assert_eq!(
+        shell.internet.heard().len(),
+        0,
+        "nothing is asked without a key"
+    );
+
+    shell.take_the_key();
+    let known = call("online_of", alpha.clone()).unwrap();
+    assert_eq!(
+        (&known["state"], &known["page"]["name"]),
+        (&json!("known"), &json!("Alpha"))
+    );
+    assert_eq!(
+        call("online_cards", json!({})),
+        Ok(json!({ "kinds": { "gog-1": ["Puzzle"] }, "unclear": [] }))
+    );
+    assert!(shell.cover("gog-1").ends_with("/co7.jpg"));
+
+    let hits = call("online_search", json!({ "name": "alpha" })).unwrap();
+    assert_eq!(hits.as_array().unwrap().len(), 2);
+    let small = ask(
+        &shell.webview,
+        "online_small_cover",
+        json!({ "cover": "co8" }),
+    );
+    assert!(matches!(small, Ok(InvokeResponseBody::Raw(_))));
+    let chosen = call("online_choose", json!({ "gameId": "gog-1", "igdbId": 8 })).unwrap();
+    assert_eq!(
+        (&chosen["chosen"], &chosen["page"]["id"]),
+        (&json!(true), &json!(8))
+    );
+    assert!(shell.cover("gog-1").ends_with("/co8.jpg"));
+
+    let gone = call("online_remove_key", json!({ "forget": true })).unwrap();
+    assert_eq!((&gone["key"], &gone["known"]), (&json!(false), &json!(0)));
+    assert_eq!(shell.cover("gog-1"), "");
+    assert!(
+        shell
+            .internet
+            .heard()
+            .iter()
+            .any(|heard| heard.to == Place::IgdbPictures)
+    );
+}
+
+#[test]
+fn a_picture_that_is_here_already_is_not_fetched() {
+    let dir = tempfile::tempdir().unwrap();
+    let own = dir.path().join("own.png");
+    std::fs::write(&own, b"\x89PNG\r\n\x1a\n by the owner").unwrap();
+    let shell = shell_in(dir, steam_and_gog());
+    shell.choose_picture("gog-1", &own);
+    shell.take_the_key();
+    let heard = shell.internet.heard();
+    assert!(heard.len() > 1);
+    assert!(heard.iter().all(|heard| heard.to != Place::IgdbPictures));
+}
+
+#[test]
+fn the_picture_that_the_owner_chooses_counts_more_than_the_one_that_was_fetched() {
+    let dir = tempfile::tempdir().unwrap();
+    let own = dir.path().join("own.png");
+    std::fs::write(&own, b"\x89PNG\r\n\x1a\n by the owner").unwrap();
+    let shell = shell_in(dir, steam_and_gog());
+    shell.take_the_key();
+    assert!(shell.cover("gog-1").ends_with("/co7.jpg"));
+    shell.choose_picture("gog-1", &own);
+    assert!(shell.cover("gog-1").ends_with("by the owner"));
+}
+
+#[test]
+fn all_games_can_be_looked_up_again_and_a_new_picture_comes_then() {
+    let shell = shell(steam_and_gog());
+    shell.take_the_key();
+    let alpha = json!({ "id": 7, "name": "Alpha", "cover": { "id": 4, "image_id": "co70" } });
+    shell.internet.has([alpha]);
+    let look_up = |again: bool| {
+        let view = shell.call("online_look_up", json!({ "again": again }));
+        view.unwrap()["progress"]["state"].clone()
+    };
+    assert_eq!(look_up(false), "idle", "SUL knows them already");
+    assert_eq!(look_up(true), "looking");
+    shell.wait_for_the_look_up("ended");
+    assert!(shell.cover("gog-1").ends_with("/co70.jpg"));
+}
+
+#[test]
+fn a_look_up_can_be_stopped() {
+    let shell = shell(steam_and_gog());
+    let (asked, was_asked) = channel::<()>();
+    let (go_on, may_go_on) = channel::<()>();
+    let (asked, may_go_on) = (Mutex::new(asked), Mutex::new(may_go_on));
+    shell.internet.watched(move |heard| {
+        if heard.to == Place::Igdb {
+            asked.lock().unwrap().send(()).unwrap();
+            let _ = may_go_on
+                .lock()
+                .unwrap()
+                .recv_timeout(Duration::from_secs(5));
+        }
+    });
+    let key = json!({ "id": ID, "proof": PROOF });
+    shell.call("online_save_key", key).unwrap();
+    was_asked.recv_timeout(Duration::from_secs(5)).unwrap();
+    shell.call("online_stop", json!({})).unwrap();
+    go_on.send(()).unwrap();
+    shell.wait_for_the_look_up("idle");
+    let heard = shell.internet.heard();
+    let questions = heard.iter().filter(|heard| heard.to == Place::Igdb);
+    assert_eq!(questions.count(), 1);
+}
+
+#[test]
+fn games_for_adults_are_left_out_when_the_owner_wants_that() {
+    let shell = shell(steam_and_gog());
+    let call = |cmd: &str, args: Value| shell.call(cmd, args).unwrap();
+    shell.take_the_key();
+    call(
+        "library_mark_adult",
+        json!({ "gameId": "gog-1", "adult": true }),
+    );
+    assert!(shell.cover("gog-1").ends_with("/co7.jpg"));
+
+    let view = call("online_adult_too", json!({ "too": false }));
+    assert_eq!(
+        (&view["adult_too"], &view["known"]),
+        (&json!(false), &json!(0))
+    );
+    assert_eq!(shell.cover("gog-1"), "");
+    let left_out = json!({ "state": "not_asked", "why": "left_out" });
+    let alpha = json!({ "gameId": "gog-1" });
+    assert_eq!(call("online_of", alpha), left_out);
+
+    let view = call("online_adult_too", json!({ "too": true }));
+    assert_eq!(
+        (&view["adult_too"], &view["progress"]["state"]),
+        (&json!(true), &json!("looking"))
+    );
+    shell.wait_for_the_look_up("ended");
+    assert!(shell.cover("gog-1").ends_with("/co7.jpg"));
+}
+
+#[test]
+fn the_owner_is_told_when_a_picture_cannot_be_emptied() {
+    let shell = shell(steam_and_gog());
+    shell.take_the_key();
+    let adult = json!({ "gameId": "gog-1", "adult": true });
+    shell.call("library_mark_adult", adult).unwrap();
+    // A folder in the place of the file, so it cannot be written.
+    let cover = shell._dir.path().join("online-covers").join("gog-1.jpg");
+    std::fs::rename(&cover, cover.with_file_name("moved")).unwrap();
+    std::fs::create_dir_all(cover.join("in the way")).unwrap();
+    let said = shell.call("online_adult_too", json!({ "too": false }));
+    let said = said.unwrap_err().as_str().unwrap().to_owned();
+    let begins = "SUL could not write down what it found: ";
+    assert!(said.starts_with(begins), "{said}");
+    assert!(!said.contains("gog-1"), "{said}");
+}
+
+#[test]
+fn a_game_whose_mark_cannot_be_kept_gets_no_picture() {
+    let dir = tempfile::tempdir().unwrap();
+    let library = dir.path().join("library.json");
+    let grown_up = game("gog-9", "Grown Up", GameSource::Gog, Some("9"));
+    let shell = shell_in(dir, [steam_and_gog(), vec![grown_up]].concat());
+    shell.call("list_games", json!({})).unwrap();
+    // A folder in the place of the file, so it cannot be written.
+    std::fs::rename(&library, library.with_file_name("moved.json")).unwrap();
+    std::fs::create_dir_all(library.join("in the way")).unwrap();
+    shell.take_the_key();
+    assert!(shell.cover("gog-1").ends_with("/co7.jpg"));
+    assert_eq!(shell.cover("gog-9"), "");
+}
+
+#[test]
+fn a_game_that_igdb_calls_erotic_is_listed_among_those_for_adults() {
+    let shell = shell(steam_and_gog());
+    shell.take_the_key();
+    let adult = || {
+        let games = shell.call("list_games", json!({})).unwrap();
+        let games = games.as_array().unwrap();
+        let alpha = games.iter().find(|g| g["id"] == "gog-1").unwrap();
+        (alpha["adult"].clone(), alpha["adult_by_owner"].clone())
+    };
+    assert_eq!(adult(), (json!(false), json!(false)));
+    let grown_up = json!({ "gameId": "gog-1", "igdbId": 9 });
+    shell.call("online_choose", grown_up).unwrap();
+    assert_eq!(adult(), (json!(true), json!(false)));
+    assert_eq!(shell.cover("gog-1"), "");
+    let view = shell.call("online_look_up", json!({ "again": false }));
+    assert_eq!(view.unwrap()["progress"]["state"], "looking");
+    shell.wait_for_the_look_up("idle");
+    assert!(shell.cover("gog-1").ends_with("/co9.jpg"));
 }
 
 #[test]
@@ -3375,6 +3640,11 @@ fn a_game_the_library_does_not_list_is_refused_by_every_command_that_names_one()
             json!({ "gameId": "ghost", "path": null }),
         ),
         ("newest_version", json!({ "gameId": "ghost" })),
+        ("online_of", json!({ "gameId": "ghost" })),
+        (
+            "online_choose",
+            json!({ "gameId": "ghost", "igdbId": null }),
+        ),
     ] {
         let e = shell.call(cmd, args).unwrap_err();
         assert!(

@@ -27,7 +27,7 @@ function Row({ row, extra }: { row: TrustRow; extra?: string }) {
 
 /**
  * Settings > Security & Trust: a read-only report. It shows what SUL does by design, what can send data off this PC,
- * and which protections exist as code (none is used by the app yet). The one live fact is whether Discord presence is on right now. It has no
+ * and which protections exist as code, with what of them the app uses. The one live fact is whether Discord presence is on right now. It has no
  * controls: presence is switched under Settings > Discord.
  */
 export function SecurityPanel() {

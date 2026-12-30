@@ -103,6 +103,22 @@ test("opening the page shows the saved library without scanning", async () => {
   assert.deepEqual(lib.getSnapshot().games.map((g) => g.id), ["steam-553850", "gog-1"]);
 });
 
+test("when something else changed a game the list is read again, and what the page says stays", async () => {
+  const api = new FakeApi();
+  const lib = new LibraryController(api);
+  await lib.load();
+  api.failNext["scan"] = "scanning games is only supported on Windows";
+  await lib.scan();
+  api.games = [{ ...steamGame, adult: true }];
+  await lib.freshen();
+  assert.deepEqual(lib.getSnapshot().games, api.games);
+  assert.equal(lib.getSnapshot().error, "scanning games is only supported on Windows");
+  api.failNext["list"] = "gone";
+  await lib.freshen();
+  assert.deepEqual(lib.getSnapshot().games, api.games);
+  await new LibraryController(null).freshen();
+});
+
 test("a failure reading the library is shown, and the page still opens", async () => {
   const api = new FakeApi();
   api.failNext["list"] = "the game library could not be opened: denied";

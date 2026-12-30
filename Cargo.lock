@@ -3907,6 +3907,16 @@ dependencies = [
 [[package]]
 name = "sul-net"
 version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sul-core",
+ "sul-launcher",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
+ "zeroize",
+]
 
 [[package]]
 name = "sul-overlay"
@@ -3985,6 +3995,7 @@ dependencies = [
  "sul-core",
  "sul-launcher",
  "sul-mod",
+ "sul-net",
  "sul-stats",
  "sul-trust",
  "tauri",

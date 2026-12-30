@@ -8,7 +8,7 @@ import { weakestStatus } from "./capabilities";
 import type { Status } from "./types";
 
 /** The day the statements below were checked against the code. Change it only when they are checked again. */
-export const CHECKED_ON = "2026-10-31";
+export const CHECKED_ON = "2026-12-30";
 
 /** A rule SUL follows by design. It is not a capability, so it carries no capability label, and it says so. */
 export interface TrustRule {
@@ -34,12 +34,15 @@ export const CREDENTIALS: TrustRule = {
   id: "credentials",
   title: "Credentials",
   statement:
-    "SUL does not store passwords, tokens or API keys. To start a Steam game, or to show Steam's own page about it, it asks the Steam app to open a steam:// address; it never handles your Steam login.",
+    "SUL keeps no passwords, and it never handles your Steam login: to start a Steam game, or to show Steam's own page about it, it asks the Steam app to open a steam:// address. " +
+    "One thing of this kind it can keep, if you give it one: your own key for IGDB. That goes into the Credential Manager of Windows, and into no file of SUL's.",
   evidence:
     `Rule from decision 0003. On ${CHECKED_ON} the settings the window keeps were listed: theme and colours, background (and the picture you choose), display density, ` +
     "the Discord switch and the Discord small-image name. No credential is among them. Every place SUL's Rust code creates, moves or deletes a file was listed and " +
-    "given a reason, and a test fails if a new one appears, if a field or key named like a secret is added, or if a credential-store library is added. " +
+    "given a reason, and a test fails if a new one appears, if a field or key named like a secret is added, or if a second file of the code uses the Credential Manager. " +
+    "The secret half of your key goes only to Twitch's sign-in. What Twitch gives SUL for it stays in memory, until SUL closes. " +
     "Logs hide any value kept under a name such as password, token, secret, cookie or webhook, and any Discord webhook address inside text (unit tests). " +
+    "Known limit: any program that you start can ask Windows for what the Credential Manager keeps for you. " +
     "Not checked: what Steam, Discord or Windows keep on their own, and what a future change might add that the lists above do not describe.",
 };
 
@@ -47,17 +50,28 @@ export const DATA_SHARING: TrustRule = {
   id: "data-sharing",
   title: "Data sharing",
   statement:
-    "By default SUL sends nothing off this PC. It has no telemetry and no upload code. Two things could send data; they are listed below.",
+    "By default SUL sends nothing off this PC. It has no telemetry and no upload code. Three things could send data; they are listed below.",
   evidence:
-    `On ${CHECKED_ON} SUL's own Rust code was searched: it uses no network API, and a test fails if one is added. For the Windows build, the list of libraries ` +
+    `On ${CHECKED_ON} SUL's own Rust code was searched: one file of it talks to the internet, through the web functions of Windows, and it can ask three places only: ` +
+    "id.twitch.tv, api.igdb.com and images.igdb.com. A test fails if another file uses a network API, or if a place is added. For the Windows build, the list of libraries " +
     "that go into the app was read from the build tool and contains no HTTP, socket, TLS or WebSocket library and no networking feature (a check that runs on every change). " +
     "The window may only load the app's own files, and it has no file, shell or network permission. " +
     "Not checked: network traffic was never captured; what Microsoft's WebView2 (the browser engine inside the window) does on its own was not audited; " +
     "and the inside of the Tauri, tokio and Windows libraries was searched for network calls as text but not read line by line.",
 };
 
-/** The two things that could send data off this PC. */
+/** The three things that could send data off this PC. */
 export const SENDERS: TrustRow[] = [
+  {
+    id: "online-look-up",
+    title: "Looking games up online",
+    status: "experimental",
+    text:
+      "Off until you give SUL a key for IGDB (Settings > Online). With it, SUL sends the number that each of your games has in Steam, or its name, and gets back how many can play, " +
+      "what kind of game it is, a few sentences and a picture. IGDB belongs to Twitch, and Twitch can see for which games your key asks. Like every website that you open, it also sees " +
+      "the address of your internet connection. Games marked NSFW can be left out.",
+    limitation: "Tried with a made-up IGDB, never yet with the real one.",
+  },
   {
     id: "rich-presence",
     title: "Discord Rich Presence",
@@ -76,13 +90,14 @@ export const SENDERS: TrustRow[] = [
       "and the webhook address will be kept in Windows Credential Manager, not in a settings file (decision 0004). " +
       "Only the part that checks an address exists: it accepts a Discord webhook address and nothing else, and never prints the secret part of it.",
     limitation:
-      "Posting needs a network library, which SUL does not have. Adding one changes the statements under Data sharing, and what the post contains is not designed yet.",
+      "SUL's one way to the internet cannot reach Discord. Changing that changes the statements under Data sharing, and what the post contains is not designed yet.",
   },
 ];
 
-/** Shown above the three protections: they exist as tested code, and the app does not use them. */
+/** Shown above the three protections: they exist as tested code, and what of it the app uses. */
 export const PROTECTIONS_NOTE =
-  "These three are built as tested code inside SUL's core library. Nothing in the app calls them yet, so using SUL today does not scan, isolate or check anything. " +
+  "These three are built as tested code inside SUL. The app does not use the first two yet: it does not look into a mod before you add it, and it isolates nothing. " +
+  "Of the third it uses the comparison, not the judgement. " +
   "Each one splits what it finds into confirmed problems and suspicious signals, and a result with no findings is never a verdict on the package, file or build.";
 
 export const PROTECTIONS: TrustRow[] = [
@@ -112,8 +127,10 @@ export const PROTECTIONS: TrustRow[] = [
     title: "Integrity checks",
     status: "experimental",
     text:
-      "In the code, not in the app. It compares a build folder with its saved list of file fingerprints and changes nothing. In a build that should stay as recorded, a changed or missing file is a confirmed integrity violation. " +
-      "In an experimental or custom build the same difference is reported as a change, not a violation. An unlisted program file or a name that differs only by letter case is a suspicious signal, and a suspicious signal is never reported as a confirmed violation.",
+      "In the app, in part. SUL compares a build, a mod or what a recipe made with its saved list of file fingerprints when you ask for it, and a build also before it becomes the active one. " +
+      "It says what is missing or changed, and changes none of those files. The judgement about it is in the code and not in the app yet: in a build that should stay as recorded, " +
+      "a changed or missing file is a confirmed integrity violation; in an experimental or custom build the same difference is reported as a change, not a violation. " +
+      "An unlisted program file or a name that differs only by letter case is a suspicious signal, and a suspicious signal is never reported as a confirmed violation.",
     limitation:
       "Tested on made-up builds, never on a real game. It compares against a saved list; it does not know what the real game files should be, and it is not cheat or malware detection.",
   },

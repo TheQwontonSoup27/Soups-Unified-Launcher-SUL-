@@ -1,0 +1,1542 @@
+//! What IGDB says about the games of the library, kept on this PC.
+//!
+//! SUL asks when the owner gave it a key, and then only about games it does not know yet, about those it asked for months ago, and
+//! when it is told to. It sends the number that a game has in Steam's shop, or its name, and nothing else. The owner has the last word
+//! about which game it is, and can leave the games for adults out.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
+
+use serde::{Deserialize, Serialize};
+use sul_core::fsops::{ProtectedRoots, atomic_write};
+use sul_launcher::kept::Kept;
+use sul_launcher::pictures;
+use sul_launcher::service::GameView;
+
+use crate::ask::Internet;
+use crate::choose::{self, Choice};
+use crate::igdb::{Hit, Igdb, OnlinePage, Size, Trouble};
+use crate::key::{Key, NotAKey};
+use crate::vault::{Locked, Vault};
+
+/// For how long SUL takes an answer as good, in seconds: 90 days.
+const FRESH_FOR: u64 = 90 * 24 * 60 * 60;
+/// After this many games SUL writes down what it found.
+const AT_ONCE: usize = 20;
+
+/// What the page shows about looking games up.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct OnlineView {
+    /// Whether SUL has a key.
+    pub key: bool,
+    /// Whether games for adults are looked up, too.
+    pub adult_too: bool,
+    /// Games that were found.
+    pub known: usize,
+    /// Games for which the owner has to say which one it is.
+    pub unclear: usize,
+    pub unknown: usize,
+    pub progress: Progress,
+    /// Why SUL cannot say whether it has a key.
+    pub problem: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub enum Progress {
+    Idle,
+    /// Once all of them are done, their covers come. With none, only covers were missing.
+    Looking {
+        done: usize,
+        of: usize,
+    },
+    /// In seconds since 1970.
+    Ended {
+        at: u64,
+    },
+    Failed {
+        message: String,
+    },
+}
+
+/// What SUL knows about one game from the internet.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub enum OnlineGame {
+    NotAsked {
+        why: Why,
+    },
+    Known {
+        page: Box<OnlinePage>,
+        /// The owner said that it is this one.
+        chosen: bool,
+    },
+    /// The owner has to say which one it is.
+    Several {
+        hits: Vec<Hit>,
+    },
+    Unknown,
+    /// The owner said that it is not on IGDB.
+    NoneOfThese,
+}
+
+/// What the cards of the library show, by the ids of the games.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct Cards {
+    /// What kind of game it is, and whether one plays alone or together.
+    pub kinds: BTreeMap<String, Vec<String>>,
+    /// The owner has to say which game on IGDB it is.
+    pub unclear: Vec<String>,
+}
+
+/// What SUL needs from the library while it looks games up.
+pub trait Library: Send {
+    /// Whether this game has a picture without IGDB.
+    fn has_picture(&self, id: &str) -> bool;
+    /// Whether these games are for adults, as IGDB says. Gives those that the library counts among them only since then.
+    fn mark(&self, said: &[(String, bool)]) -> Vec<String>;
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Why {
+    NoKey,
+    /// It is a game for adults, and the owner wants those left out.
+    LeftOut,
+    NotYet,
+}
+
+/// Why something did not work, in words for the page.
+#[derive(Debug, thiserror::Error)]
+pub enum Problem {
+    #[error("SUL has no key for IGDB")]
+    NoKey,
+    #[error("SUL leaves games for adults out")]
+    LeftOut,
+    #[error("IGDB does not know this game")]
+    Gone,
+    #[error("SUL stopped looking")]
+    Stopped,
+    #[error(transparent)]
+    NotAKey(#[from] NotAKey),
+    #[error(transparent)]
+    Trouble(#[from] Trouble),
+    #[error(transparent)]
+    Locked(#[from] Locked),
+    #[error("SUL could not write down what it found: {}", without_its_file(.0))]
+    Files(#[from] sul_core::Error),
+}
+
+/// What is said here also goes into SUL's log, which names no game. An error of the disk names the file, and a cover is named after
+/// its game.
+fn without_its_file(problem: &sul_core::Error) -> String {
+    match problem {
+        sul_core::Error::Io { source, .. } => source.to_string(),
+        other => other.to_string(),
+    }
+}
+
+type Result<T, E = Problem> = std::result::Result<T, E>;
+
+/// Everything SUL knows from the internet, as it is written down.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+struct Book {
+    leave_adult_out: bool,
+    /// By the id of the game.
+    games: BTreeMap<String, Known>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+struct Known {
+    /// In seconds since 1970.
+    asked: u64,
+    #[serde(flatten)]
+    found: Found,
+    /// Which of IGDB's covers was fetched.
+    #[serde(default)]
+    cover: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "found", rename_all = "snake_case")]
+enum Found {
+    Game { page: Box<OnlinePage>, chosen: bool },
+    Several { hits: Vec<Hit> },
+    Nothing,
+    NoneOfThese,
+}
+
+impl Book {
+    fn wants(&self, game: &GameView, again: bool, now: u64) -> bool {
+        match self.games.get(&game.id) {
+            None => true,
+            Some(known) if known.found == Found::NoneOfThese => false,
+            Some(known) => again || now.saturating_sub(known.asked) > FRESH_FOR,
+        }
+    }
+
+    /// The game that the owner chose for this one.
+    fn chosen(&self, id: &str) -> Option<u64> {
+        match &self.games.get(id)?.found {
+            Found::Game { page, chosen: true } => Some(page.id),
+            _ => None,
+        }
+    }
+
+    fn put(&mut self, id: &str, found: Found, now: u64) {
+        let cover = self.games.remove(id).and_then(|known| known.cover);
+        let known = Known {
+            asked: now,
+            found,
+            cover,
+        };
+        self.games.insert(id.to_owned(), known);
+    }
+
+    /// The cover on IGDB, when it is not the one that was fetched.
+    fn new_cover(&self, id: &str) -> Option<String> {
+        let known = self.games.get(id)?;
+        match &known.found {
+            Found::Game { page, .. } => page
+                .cover
+                .clone()
+                .filter(|c| known.cover.as_ref() != Some(c)),
+            _ => None,
+        }
+    }
+}
+
+/// One look-up. The page and the thread that asks both look at it.
+struct Run {
+    key: Key,
+    /// All games of the library that may be looked up.
+    games: Vec<GameView>,
+    /// Those of them that are to be asked for.
+    ask: Vec<GameView>,
+    stop: AtomicBool,
+    ended: AtomicBool,
+    progress: Mutex<Progress>,
+}
+
+impl Run {
+    fn stopped(&self) -> bool {
+        self.stop.load(Ordering::SeqCst)
+    }
+
+    fn go_on(&self) -> Result<()> {
+        if self.stopped() {
+            Err(Problem::Stopped)
+        } else {
+            Ok(())
+        }
+    }
+}
+
+/// What a look-up found out about a game before its page was read.
+enum Said {
+    /// It is one of these on IGDB.
+    One {
+        of: Vec<u64>,
+        chosen: bool,
+    },
+    Found(Found),
+}
+
+/// Looks games up and remembers what it found. A clone is the same one.
+#[derive(Clone)]
+pub struct Online(Arc<Inner>);
+
+struct Inner {
+    igdb: Igdb,
+    vault: Box<dyn Vault>,
+    book: Kept<Book>,
+    /// The folder of the covers.
+    covers: PathBuf,
+    /// Held while covers are written or emptied.
+    files: Mutex<()>,
+    run: Mutex<Option<Arc<Run>>>,
+}
+
+impl Online {
+    /// `folder` is where SUL keeps the library.
+    pub fn open(
+        folder: &Path,
+        net: Arc<dyn Internet>,
+        vault: Box<dyn Vault>,
+    ) -> sul_core::Result<Self> {
+        Self::with_igdb(folder, Igdb::new(net), vault)
+    }
+
+    pub(crate) fn with_igdb(
+        folder: &Path,
+        igdb: Igdb,
+        vault: Box<dyn Vault>,
+    ) -> sul_core::Result<Self> {
+        Ok(Self(Arc::new(Inner {
+            igdb,
+            vault,
+            book: Kept::open(folder.join("online.json"))?,
+            covers: folder.join("online-covers"),
+            files: Mutex::default(),
+            run: Mutex::default(),
+        })))
+    }
+
+    pub fn view(&self) -> OnlineView {
+        let key = self.0.vault.read();
+        let progress = lock(&self.0.run)
+            .as_ref()
+            .map_or(Progress::Idle, |run| lock(&run.progress).clone());
+        self.0.book.read(|book| {
+            let count =
+                |is: fn(&Found) -> bool| book.games.values().filter(|g| is(&g.found)).count();
+            OnlineView {
+                key: matches!(key, Ok(Some(_))),
+                adult_too: !book.leave_adult_out,
+                known: count(|found| matches!(found, Found::Game { .. })),
+                unclear: count(|found| matches!(found, Found::Several { .. })),
+                unknown: count(|found| matches!(found, Found::Nothing)),
+                progress,
+                problem: key.err().map(|error| error.to_string()),
+            }
+        })
+    }
+
+    fn key(&self) -> Result<Key> {
+        self.0.vault.read()?.ok_or(Problem::NoKey)
+    }
+
+    /// Keep a key, once Twitch has taken it.
+    pub fn save_key(&self, id: &str, proof: &str) -> Result<()> {
+        let key = Key::new(id, proof)?;
+        self.0.igdb.sign_in(&key)?;
+        Ok(self.0.vault.write(&key)?)
+    }
+
+    /// Remove the key, and with `forget` also everything that was found.
+    pub fn remove_key(&self, forget: bool) -> Result<()> {
+        self.stop();
+        // The look-up has the key, too.
+        *lock(&self.0.run) = None;
+        self.0.vault.remove()?;
+        self.0.igdb.sign_out();
+        if forget {
+            let left_out = self.0.book.read(|book| book.leave_adult_out);
+            self.0.book.forget()?;
+            // This is what the owner wants, not what was found.
+            self.0
+                .book
+                .change(|book| book.leave_adult_out = left_out)
+                .1?;
+            self.empty_covers(|_| true)?;
+        }
+        Ok(())
+    }
+
+    /// Whether games for adults are looked up, too. When not, what SUL found out about those is gone.
+    pub fn adult_too(&self, too: bool, games: &[GameView]) -> Result<()> {
+        self.stop();
+        self.0.book.change(|book| book.leave_adult_out = !too).1?;
+        self.forget_left_out(games)
+    }
+
+    fn may_ask(&self, game: &GameView) -> bool {
+        !(game.adult && self.0.book.read(|book| book.leave_adult_out))
+    }
+
+    fn forget_left_out(&self, games: &[GameView]) -> Result<()> {
+        let gone: Vec<&str> = games
+            .iter()
+            .filter(|game| !self.may_ask(game))
+            .map(|game| game.id.as_str())
+            .collect();
+        if !gone.is_empty() {
+            let forget = |book: &mut Book| book.games.retain(|id, _| !gone.contains(&id.as_str()));
+            self.0.book.change(forget).1?;
+            self.empty_covers(|id| gone.contains(&id))?;
+        }
+        Ok(())
+    }
+
+    /// Look the games of `library` up on a thread of its own: those that SUL does not know yet, or with `again` all of them. Nothing
+    /// happens without a key, or while it is looking already.
+    pub fn look_up(
+        &self,
+        library: impl Library + 'static,
+        games: Vec<GameView>,
+        again: bool,
+        now: u64,
+    ) {
+        if let Some(run) = self.begin(&library, games, again, now) {
+            let online = self.clone();
+            std::thread::spawn(move || online.go(&run, now, &library));
+        }
+    }
+
+    pub fn stop(&self) {
+        if let Some(run) = lock(&self.0.run).as_ref() {
+            run.stop.store(true, Ordering::SeqCst);
+        }
+    }
+
+    /// None when there is nothing to do.
+    fn begin(
+        &self,
+        library: &dyn Library,
+        games: Vec<GameView>,
+        again: bool,
+        now: u64,
+    ) -> Option<Arc<Run>> {
+        let mut current = lock(&self.0.run);
+        let busy = |run: &Arc<Run>| !run.ended.load(Ordering::SeqCst) && !run.stopped();
+        if current.as_ref().is_some_and(busy) {
+            return None;
+        }
+        // A game can have been marked as one for adults since the last time.
+        if let Err(problem) = self.forget_left_out(&games) {
+            tracing::warn!("{problem}");
+        }
+        let key = self.key().ok()?;
+        let games: Vec<GameView> = games.into_iter().filter(|g| self.may_ask(g)).collect();
+        let wanted = |book: &Book| {
+            let wanted = games.iter().filter(|game| book.wants(game, again, now));
+            wanted.cloned().collect::<Vec<_>>()
+        };
+        let ask = self.0.book.read(wanted);
+        let needs_cover = |game| self.missing_cover(library, game).is_some();
+        if ask.is_empty() && !games.iter().any(needs_cover) {
+            *current = None;
+            return None;
+        }
+        let progress = Progress::Looking {
+            done: 0,
+            of: ask.len(),
+        };
+        let run = Arc::new(Run {
+            key,
+            games,
+            ask,
+            stop: AtomicBool::new(false),
+            ended: AtomicBool::new(false),
+            progress: Mutex::new(progress),
+        });
+        *current = Some(run.clone());
+        Some(run)
+    }
+
+    fn go(&self, run: &Run, now: u64, library: &dyn Library) {
+        let said = self
+            .find(run, now, library)
+            .and_then(|marked| self.fetch_covers(run, library, &marked));
+        *lock(&run.progress) = match said {
+            _ if run.stopped() => Progress::Idle,
+            Ok(()) if run.ask.is_empty() => Progress::Idle,
+            Ok(()) => Progress::Ended { at: now },
+            Err(problem) => Progress::Failed {
+                message: problem.to_string(),
+            },
+        };
+        run.ended.store(true, Ordering::SeqCst);
+    }
+
+    /// Gives the games that turned out to be for adults.
+    fn find(&self, run: &Run, now: u64, library: &dyn Library) -> Result<Vec<String>> {
+        run.go_on()?;
+        let apps: Vec<u32> = run
+            .ask
+            .iter()
+            .filter_map(|game| game.steam_app_id)
+            .collect();
+        let of_steam = self.0.igdb.of_steam(&run.key, &apps)?;
+        let mut marked = Vec::new();
+        for games in run.ask.chunks(AT_ONCE) {
+            let mut said = Vec::new();
+            for game in games {
+                run.go_on()?;
+                said.push((game, self.which(run, game, &of_steam)?));
+            }
+            self.write_down(run, said, now)?;
+            marked.extend(self.mark(library, games));
+            if let Progress::Looking { done, .. } = &mut *lock(&run.progress) {
+                *done += games.len();
+            }
+        }
+        Ok(marked)
+    }
+
+    /// Tell the library which of these games are erotic. Gives those that it did not count among the ones for adults before.
+    fn mark(&self, library: &dyn Library, games: &[GameView]) -> Vec<String> {
+        let said: Vec<(String, bool)> = self.0.book.read(|book| {
+            let known = |game: &GameView| match &book.games.get(&game.id)?.found {
+                Found::Game { page, .. } => Some((game.id.clone(), page.adult)),
+                _ => Some((game.id.clone(), false)),
+            };
+            games.iter().filter_map(known).collect()
+        });
+        library.mark(&said)
+    }
+
+    /// Which game on IGDB it is.
+    fn which(&self, run: &Run, game: &GameView, of_steam: &[(u32, u64)]) -> Result<Said> {
+        if let Some(id) = self.0.book.read(|book| book.chosen(&game.id)) {
+            return Ok(Said::One {
+                of: vec![id],
+                chosen: true,
+            });
+        }
+        let same = |(app, _): &&(u32, u64)| Some(*app) == game.steam_app_id;
+        let of: Vec<u64> = of_steam.iter().filter(same).map(|(_, id)| *id).collect();
+        let one = |of| Said::One { of, chosen: false };
+        if !of.is_empty() {
+            return Ok(one(of));
+        }
+        let hits = self.0.igdb.named(&run.key, &game.name)?;
+        Ok(match choose::by_name(&game.name, hits) {
+            Choice::One(id) => one(vec![id]),
+            Choice::Several(hits) => Said::Found(Found::Several { hits }),
+            Choice::Nothing => Said::Found(Found::Nothing),
+        })
+    }
+
+    /// Read the pages of the games that were found, and write everything down in one go.
+    fn write_down(&self, run: &Run, said: Vec<(&GameView, Said)>, now: u64) -> Result<()> {
+        let of = |said: &Said| match said {
+            Said::One { of, .. } => of.clone(),
+            Said::Found(_) => Vec::new(),
+        };
+        let ids: Vec<u64> = said.iter().flat_map(|(_, said)| of(said)).collect();
+        let pages = self.0.igdb.pages(&run.key, &ids)?;
+        let write = |book: &mut Book| {
+            for (game, said) in said {
+                let decided = book.chosen(&game.id).is_some() || !book.wants(game, true, now);
+                let found = match said {
+                    Said::One { of, chosen } => {
+                        let pages = pages.iter().filter(|page| of.contains(&page.id));
+                        match choose::of_steam(&game.name, pages) {
+                            Some(page) if chosen || !decided => Found::Game {
+                                page: Box::new(page.clone()),
+                                chosen,
+                            },
+                            // What the owner chose stays, even when IGDB does not know it any more.
+                            _ if decided => continue,
+                            _ => Found::Nothing,
+                        }
+                    }
+                    // The owner chose one meanwhile.
+                    Said::Found(_) if decided => continue,
+                    Said::Found(found) => found,
+                };
+                book.put(&game.id, found, now);
+            }
+        };
+        // Looked at while the book is locked, so nothing is written after it was emptied.
+        self.0
+            .book
+            .change(|book| {
+                if !run.stopped() {
+                    write(book);
+                }
+            })
+            .1?;
+        Ok(())
+    }
+
+    /// The page still shows those that were `marked` just now among the others. Theirs come with the next look-up.
+    fn fetch_covers(&self, run: &Run, library: &dyn Library, marked: &[String]) -> Result<()> {
+        for game in run.games.iter().filter(|game| !marked.contains(&game.id)) {
+            let Some(cover) = self.missing_cover(library, game) else {
+                continue;
+            };
+            run.go_on()?;
+            self.fetch_cover(&game.id, &cover, || run.stopped())?;
+        }
+        Ok(())
+    }
+
+    /// The cover to fetch for a game that has no picture.
+    fn missing_cover(&self, library: &dyn Library, game: &GameView) -> Option<String> {
+        let cover = self.0.book.read(|book| book.new_cover(&game.id))?;
+        (!library.has_picture(&game.id)).then_some(cover)
+    }
+
+    /// Without its cover a game is still found, so only a line that is dead is a problem here.
+    fn fetch_cover(&self, id: &str, cover: &str, stopped: impl Fn() -> bool) -> Result<()> {
+        let bytes = match self.0.igdb.picture(cover, Size::Cover) {
+            Ok(bytes) => bytes,
+            Err(trouble @ Trouble::NoAnswer(_)) => return Err(trouble.into()),
+            Err(trouble) => {
+                tracing::warn!("a cover did not come: {trouble}");
+                Vec::new()
+            }
+        };
+        let Some(file) = self.cover_file(id) else {
+            return Ok(());
+        };
+        let _files = lock(&self.0.files);
+        if stopped() {
+            return Err(Problem::Stopped);
+        }
+        atomic_write(&ProtectedRoots::new(), &file, &bytes)?;
+        let fetched = |book: &mut Book| {
+            if let Some(known) = book.games.get_mut(id) {
+                known.cover = Some(cover.to_owned());
+            }
+        };
+        self.0.book.change(fetched).1?;
+        Ok(())
+    }
+
+    /// The ids of games are letters, digits, `-` and `_`. Anything else is not one.
+    fn cover_file(&self, id: &str) -> Option<PathBuf> {
+        let proper = |b: u8| b.is_ascii_alphanumeric() || b == b'-' || b == b'_';
+        (!id.is_empty() && id.bytes().all(proper)).then(|| self.0.covers.join(format!("{id}.jpg")))
+    }
+
+    /// Empty these covers. The files stay: nothing of SUL deletes files outside the quarantine.
+    fn empty_covers(&self, which: impl Fn(&str) -> bool) -> Result<()> {
+        let _files = lock(&self.0.files);
+        let Ok(inside) = std::fs::read_dir(&self.0.covers) else {
+            return Ok(());
+        };
+        for file in inside.flatten().map(|entry| entry.path()) {
+            let of_a_game = file.extension().is_some_and(|kind| kind == "jpg");
+            let id = file.file_stem().unwrap_or_default().to_string_lossy();
+            if of_a_game && which(&id) {
+                atomic_write(&ProtectedRoots::new(), &file, &[])?;
+            }
+        }
+        Ok(())
+    }
+
+    /// The cover that was fetched for a game.
+    pub fn cover(&self, id: &str) -> Option<Vec<u8>> {
+        pictures::read(&self.cover_file(id)?)
+    }
+
+    pub fn of(&self, game: &GameView) -> OnlineGame {
+        let left_out = !self.may_ask(game);
+        let found = self
+            .0
+            .book
+            .read(|book| book.games.get(&game.id).map(|known| known.found.clone()));
+        match found {
+            _ if left_out => OnlineGame::NotAsked { why: Why::LeftOut },
+            Some(Found::Game { page, chosen }) => OnlineGame::Known { page, chosen },
+            Some(Found::Several { hits }) => OnlineGame::Several { hits },
+            Some(Found::Nothing) => OnlineGame::Unknown,
+            Some(Found::NoneOfThese) => OnlineGame::NoneOfThese,
+            None if self.key().is_ok() => OnlineGame::NotAsked { why: Why::NotYet },
+            None => OnlineGame::NotAsked { why: Why::NoKey },
+        }
+    }
+
+    /// What IGDB finds for a name that the owner typed.
+    pub fn search(&self, name: &str) -> Result<Vec<Hit>> {
+        Ok(self.0.igdb.named(&self.key()?, name)?)
+    }
+
+    /// The cover of a game that IGDB found, small.
+    pub fn small_cover(&self, cover: &str) -> Result<Vec<u8>> {
+        self.key()?;
+        Ok(self.0.igdb.picture(cover, Size::Small)?)
+    }
+
+    /// The owner says which game on IGDB a game of `library` is, or with `None` that it is not there.
+    pub fn choose(
+        &self,
+        library: &dyn Library,
+        game: &GameView,
+        id: Option<u64>,
+        now: u64,
+    ) -> Result<OnlineGame> {
+        if !self.may_ask(game) {
+            return Err(Problem::LeftOut);
+        }
+        let found = match id {
+            None => Found::NoneOfThese,
+            Some(id) => {
+                let page = self.0.igdb.pages(&self.key()?, &[id])?.pop();
+                Found::Game {
+                    page: Box::new(page.ok_or(Problem::Gone)?),
+                    chosen: true,
+                }
+            }
+        };
+        self.0
+            .book
+            .change(|book| {
+                book.put(&game.id, found, now);
+                // Another game has another cover.
+                if let Some(known) = book.games.get_mut(&game.id) {
+                    known.cover = None;
+                }
+            })
+            .1?;
+        self.empty_covers(|id| id == game.id)?;
+        let marked = self.mark(library, std::slice::from_ref(game));
+        let cover = self.0.book.read(|book| book.new_cover(&game.id));
+        if let Some(cover) = cover.filter(|_| marked.is_empty()) {
+            // The next look-up tries again.
+            if let Err(problem) = self.fetch_cover(&game.id, &cover, || false) {
+                tracing::warn!("a cover did not come: {problem}");
+            }
+        }
+        Ok(self.of(game))
+    }
+
+    pub fn cards(&self) -> Cards {
+        let mut cards = Cards::default();
+        self.0.book.read(|book| {
+            for (id, known) in &book.games {
+                match &known.found {
+                    Found::Game { page, .. } => {
+                        let kinds = [&page.kinds[..], &page.modes].concat();
+                        cards.kinds.insert(id.clone(), kinds);
+                    }
+                    Found::Several { .. } => cards.unclear.push(id.clone()),
+                    _ => {}
+                }
+            }
+        });
+        cards
+    }
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use serde_json::{Value, json};
+    use sul_launcher::capability::Status;
+    use sul_launcher::registry::GameSource;
+
+    use super::*;
+    use crate::place::Place;
+    use crate::testkit::{ID, MadeUp, MadeUpVault, PROOF, answer, key};
+
+    const NOW: u64 = 1_800_000_000;
+
+    fn game(id: &str, name: &str) -> GameView {
+        GameView {
+            id: id.to_owned(),
+            name: name.to_owned(),
+            install_dir: String::new(),
+            source: GameSource::Folder,
+            store_id: None,
+            publisher: None,
+            steam_app_id: None,
+            present: true,
+            headline: Status::Experimental,
+            kind: None,
+            adult: false,
+            adult_by_owner: false,
+        }
+    }
+
+    fn of_steam(app: u32, name: &str) -> GameView {
+        GameView {
+            steam_app_id: Some(app),
+            source: GameSource::Steam,
+            ..game(&format!("steam-{app}"), name)
+        }
+    }
+
+    fn adult(id: &str, name: &str) -> GameView {
+        GameView {
+            adult: true,
+            ..game(id, name)
+        }
+    }
+
+    fn igdb_game(id: u64, name: &str) -> Value {
+        json!({
+            "id": id, "name": name, "game_type": { "id": 0, "type": "Main Game" },
+            "genres": [{ "id": 1, "name": "Cooking" }], "game_modes": [{ "id": 1, "name": "Single player" }],
+            "cover": { "id": id, "image_id": format!("co{id}") },
+        })
+    }
+
+    /// A library that counts games among those for adults as it is told. `has_picture` can also do something while SUL looks games up.
+    struct Shelf<F> {
+        has_picture: F,
+        adults: Mutex<Vec<String>>,
+    }
+
+    fn shelf<F: Fn(&str) -> bool>(has_picture: F) -> Shelf<F> {
+        Shelf {
+            has_picture,
+            adults: Mutex::default(),
+        }
+    }
+
+    impl<F: Fn(&str) -> bool + Send> Library for Shelf<F> {
+        fn has_picture(&self, id: &str) -> bool {
+            (self.has_picture)(id)
+        }
+
+        fn mark(&self, said: &[(String, bool)]) -> Vec<String> {
+            let mut adults = lock(&self.adults);
+            let before = adults.clone();
+            adults.retain(|id| !said.contains(&(id.clone(), false)));
+            let now = said.iter().filter(|(_, adult)| *adult);
+            let turned: Vec<String> = now
+                .map(|(id, _)| id.clone())
+                .filter(|id| !before.contains(id))
+                .collect();
+            adults.extend(turned.clone());
+            turned
+        }
+    }
+
+    struct Desk {
+        dir: tempfile::TempDir,
+        net: Arc<MadeUp>,
+        vault: Arc<MadeUpVault>,
+        online: Online,
+    }
+
+    impl Desk {
+        fn new(net: MadeUp, vault: MadeUpVault) -> Self {
+            let dir = tempfile::tempdir().unwrap();
+            let (net, vault) = (Arc::new(net), Arc::new(vault));
+            let online = open(dir.path(), &net, &vault);
+            Self {
+                dir,
+                net,
+                vault,
+                online,
+            }
+        }
+
+        fn with_key(net: MadeUp) -> Self {
+            Self::new(net, MadeUpVault::with_key())
+        }
+
+        /// SUL was closed and opened again.
+        fn again(self) -> Self {
+            Self {
+                online: open(self.dir.path(), &self.net, &self.vault),
+                ..self
+            }
+        }
+
+        /// Look the games up, and wait until that is done.
+        fn look_up(&self, games: &[GameView]) -> Progress {
+            self.look_up_at(games, false, NOW)
+        }
+
+        fn look_up_at(&self, games: &[GameView], again: bool, now: u64) -> Progress {
+            let library = shelf(|_| false);
+            if let Some(run) = self.online.begin(&library, games.to_vec(), again, now) {
+                self.online.go(&run, now, &library);
+            }
+            self.online.view().progress
+        }
+
+        /// Whether a look-up begins for these games of a library without pictures.
+        fn has_work(&self, games: &[GameView], again: bool) -> bool {
+            let library = shelf(|_| false);
+            let run = self.online.begin(&library, games.to_vec(), again, NOW);
+            run.is_some()
+        }
+
+        fn choose(&self, game: &GameView, id: Option<u64>) -> Result<OnlineGame> {
+            self.online.choose(&shelf(|_| false), game, id, NOW)
+        }
+
+        fn asked(&self) -> Vec<Place> {
+            self.net.heard().iter().map(|heard| heard.to).collect()
+        }
+
+        fn found(&self, game: &GameView) -> String {
+            match self.online.of(game) {
+                OnlineGame::Known { page, .. } => page.name,
+                other => format!("{other:?}"),
+            }
+        }
+    }
+
+    fn open(folder: &Path, net: &Arc<MadeUp>, vault: &Arc<MadeUpVault>) -> Online {
+        let igdb = Igdb::with_wait(net.clone(), |_| {});
+        Online::with_igdb(folder, igdb, Box::new(vault.clone())).unwrap()
+    }
+
+    #[test]
+    fn games_are_found_by_their_number_in_steam_and_else_by_their_name() {
+        let net = MadeUp::new([
+            igdb_game(1, "Soup Quest"),
+            igdb_game(2, "Soup Quest: Spoons"),
+            igdb_game(3, "Stew"),
+            igdb_game(4, "Broth"),
+        ])
+        .in_steam(&[(100, 2), (100, 1), (300, 4)]);
+        let desk = Desk::with_key(net);
+        let games = [
+            of_steam(100, "Soup Quest"),
+            of_steam(200, "Stew"),
+            of_steam(300, "Called Otherwise"),
+            game("folder-broth", "broth"),
+            game("folder-toast", "Toast"),
+        ];
+        assert_eq!(desk.look_up(&games), Progress::Ended { at: NOW });
+        assert_eq!(
+            games.each_ref().map(|g| desk.found(g))[..4],
+            ["Soup Quest", "Stew", "Broth", "Broth"]
+        );
+        assert_eq!(desk.online.of(&games[4]), OnlineGame::Unknown);
+        let view = desk.online.view();
+        assert_eq!((view.known, view.unclear, view.unknown), (4, 0, 1));
+        let kinds = desk.online.cards().kinds;
+        assert_eq!(kinds.len(), 4);
+        assert_eq!(kinds["folder-broth"], ["Cooking", "Singleplayer"]);
+    }
+
+    #[test]
+    fn what_was_found_is_there_after_a_restart_and_is_not_asked_for_again() {
+        let desk = Desk::with_key(MadeUp::new([igdb_game(3, "Stew")]));
+        let (stew, toast) = (game("a", "Stew"), game("b", "Toast"));
+        desk.look_up(&[stew.clone(), toast.clone()]);
+        desk.net.heard();
+        let desk = desk.again();
+        assert_eq!(desk.found(&stew), "Stew");
+        assert_eq!(desk.look_up(&[stew.clone(), toast.clone()]), Progress::Idle);
+        assert_eq!(desk.asked(), []);
+
+        // A new game is asked for alone.
+        let broth = game("c", "Broth");
+        desk.look_up(&[stew.clone(), toast, broth]);
+        let heard = desk.net.heard();
+        let searches: Vec<&str> = heard
+            .iter()
+            .filter_map(|h| h.text.strip_prefix("search "))
+            .collect();
+        assert_eq!(searches.len(), 1);
+        assert!(searches[0].starts_with("\"Broth\""));
+
+        // After some months what IGDB says may have changed.
+        desk.look_up_at(std::slice::from_ref(&stew), false, NOW + FRESH_FOR);
+        assert_eq!(desk.asked(), []);
+        desk.look_up_at(std::slice::from_ref(&stew), false, NOW + FRESH_FOR + 1);
+        assert!(desk.asked().contains(&Place::Igdb));
+        desk.look_up_at(&[stew], true, NOW + FRESH_FOR + 2);
+        assert!(desk.asked().contains(&Place::Igdb));
+    }
+
+    #[test]
+    fn without_a_key_nothing_is_asked() {
+        let desk = Desk::new(MadeUp::new([igdb_game(3, "Stew")]), MadeUpVault::default());
+        let stew = game("a", "Stew");
+        assert!(!desk.has_work(std::slice::from_ref(&stew), true));
+        assert_eq!(
+            desk.online.of(&stew),
+            OnlineGame::NotAsked { why: Why::NoKey }
+        );
+        assert!(!desk.online.view().key);
+        assert!(matches!(desk.online.search("Stew"), Err(Problem::NoKey)));
+        let cover = desk.online.small_cover("co3");
+        assert!(matches!(cover, Err(Problem::NoKey)));
+        assert_eq!(desk.asked(), []);
+    }
+
+    #[test]
+    fn a_game_that_is_offered_shows_its_cover_small() {
+        let desk = Desk::with_key(MadeUp::default());
+        desk.online.small_cover("co3").unwrap();
+        let path = desk.net.heard().remove(0).path;
+        assert_eq!(path, "/igdb/image/upload/t_cover_small_2x/co3.jpg");
+    }
+
+    #[test]
+    fn a_game_that_sul_found_by_itself_is_looked_for_anew() {
+        let desk = Desk::with_key(MadeUp::new([igdb_game(3, "Stew"), igdb_game(4, "Broth")]));
+        desk.look_up(&[game("a", "Stew")]);
+        // Its folder has another name now.
+        let renamed = game("a", "Broth");
+        desk.look_up_at(std::slice::from_ref(&renamed), true, NOW + 1);
+        let found = desk.online.of(&renamed);
+        assert!(matches!(found, OnlineGame::Known { page, chosen: false } if page.id == 4));
+    }
+
+    #[test]
+    fn a_key_is_kept_only_when_twitch_takes_it() {
+        let desk = Desk::new(MadeUp::default(), MadeUpVault::default());
+        let wrong = desk
+            .online
+            .save_key(ID, "00000000001111111111")
+            .unwrap_err();
+        assert!(
+            matches!(wrong, Problem::Trouble(Trouble::KeyRefused)),
+            "{wrong}"
+        );
+        assert!(!desk.online.view().key);
+        let half = desk.online.save_key(ID, "0000").unwrap_err();
+        assert!(matches!(half, Problem::NotAKey(_)), "{half}");
+        assert_eq!(desk.asked(), [Place::TwitchSignIn]);
+
+        desk.online.save_key(ID, PROOF).unwrap();
+        assert!(desk.online.view().key);
+        // Nothing of it is written into SUL's files.
+        for file in std::fs::read_dir(desk.dir.path()).unwrap() {
+            let bytes = std::fs::read(file.unwrap().path()).unwrap();
+            let text = String::from_utf8_lossy(&bytes);
+            assert!(!text.contains(PROOF) && !text.contains(ID), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_removed_key_opens_nothing_any_more() {
+        let desk = Desk::with_key(MadeUp::new([igdb_game(3, "Stew")]));
+        let stew = game("a", "Stew");
+        desk.look_up(std::slice::from_ref(&stew));
+        desk.online.remove_key(false).unwrap();
+        let kept = lock(&desk.online.0.run).is_some();
+        assert!(!kept, "the last look-up had the key, too");
+        desk.net.heard();
+        assert!(!desk.online.view().key);
+        assert!(!desk.has_work(std::slice::from_ref(&stew), true));
+        // What SUL knows already stays, unless the owner wants that gone, too.
+        assert_eq!(desk.found(&stew), "Stew");
+        assert!(desk.online.cover("a").is_some());
+        // Not even with the same key does it get in without asking Twitch.
+        desk.vault.write(&key()).unwrap();
+        desk.look_up_at(std::slice::from_ref(&stew), true, NOW);
+        assert_eq!(desk.asked()[0], Place::TwitchSignIn);
+
+        let desk = desk.again();
+        std::fs::write(desk.dir.path().join("online-covers/notes.txt"), "mine").unwrap();
+        desk.online.remove_key(true).unwrap();
+        assert_eq!(
+            desk.online.of(&stew),
+            OnlineGame::NotAsked { why: Why::NoKey }
+        );
+        assert_eq!(desk.online.cover("a"), None);
+        let desk = desk.again();
+        assert_eq!(
+            desk.online.of(&stew),
+            OnlineGame::NotAsked { why: Why::NoKey }
+        );
+        assert_eq!(desk.online.cover("a"), None);
+        assert_eq!(desk.asked(), []);
+        // What SUL did not put there it does not touch.
+        let notes = std::fs::read(desk.dir.path().join("online-covers/notes.txt"));
+        assert_eq!(notes.unwrap(), b"mine");
+    }
+
+    #[test]
+    fn a_look_up_that_is_under_way_writes_nothing_after_the_owner_wanted_it_gone() {
+        let desk = Desk::with_key(MadeUp::new([igdb_game(3, "Stew")]));
+        let stew = game("a", "Stew");
+        let begin = || {
+            let library = shelf(|_| false);
+            let run = desk.online.begin(&library, vec![stew.clone()], false, NOW);
+            run.unwrap()
+        };
+        let run = begin();
+        desk.online.remove_key(true).unwrap();
+        let said = || vec![(&stew, Said::Found(Found::Nothing))];
+        desk.online.write_down(&run, said(), NOW).unwrap();
+        assert_eq!(desk.online.view().unknown, 0);
+
+        // The same while the covers come.
+        desk.online.save_key(ID, PROOF).unwrap();
+        let run = begin();
+        let library = shelf(|_| {
+            assert_eq!(desk.online.view().known, 1);
+            desk.online.remove_key(true).unwrap();
+            false
+        });
+        desk.net.heard();
+        desk.online.go(&run, NOW, &library);
+        assert_eq!(desk.online.view().known, 0);
+        assert_eq!(desk.online.cover("a"), None);
+        assert_eq!(desk.online.view().progress, Progress::Idle);
+        assert!(!desk.asked().contains(&Place::IgdbPictures));
+
+        // And while one of them is on its way.
+        desk.online.save_key(ID, PROOF).unwrap();
+        let run = begin();
+        let owner = desk.online.clone();
+        desk.net.watched(move |heard| {
+            if heard.to == Place::IgdbPictures {
+                owner.remove_key(true).unwrap();
+            }
+        });
+        desk.online.go(&run, NOW, &shelf(|_| false));
+        assert_eq!(desk.online.view().known, 0);
+        assert_eq!(desk.online.cover("a"), None);
+    }
+
+    #[test]
+    fn a_look_up_that_is_under_way_stops_when_the_owner_leaves_games_out() {
+        let desk = Desk::with_key(MadeUp::new([igdb_game(4, "Broth")]));
+        let games = [adult("b", "Broth")];
+        let library = shelf(|_| false);
+        let run = desk.online.begin(&library, games.to_vec(), false, NOW);
+        desk.online.adult_too(false, &games).unwrap();
+        desk.online.go(&run.unwrap(), NOW, &library);
+        assert_eq!(desk.asked(), []);
+        assert_eq!(desk.online.view().known, 0);
+    }
+
+    #[test]
+    fn forgetting_what_was_found_does_not_bring_the_games_for_adults_back() {
+        let desk = Desk::with_key(MadeUp::default());
+        desk.online.adult_too(false, &[]).unwrap();
+        desk.online.remove_key(true).unwrap();
+        assert!(!desk.online.view().adult_too);
+        assert!(!desk.again().online.view().adult_too);
+    }
+
+    #[test]
+    fn a_locked_safe_place_is_said_and_nothing_is_asked() {
+        let desk = Desk::with_key(MadeUp::default());
+        *desk.vault.locked.lock().unwrap() = Some(Locked::Windows(5));
+        let view = desk.online.view();
+        assert!(!view.key);
+        assert!(view.problem.unwrap().contains('5'));
+        assert!(!desk.has_work(&[game("a", "Stew")], true));
+        assert!(matches!(
+            desk.online.save_key(ID, PROOF),
+            Err(Problem::Locked(_))
+        ));
+        assert!(matches!(
+            desk.online.remove_key(false),
+            Err(Problem::Locked(_))
+        ));
+    }
+
+    #[test]
+    fn games_for_adults_are_left_out_when_the_owner_wants_that() {
+        let net = MadeUp::new([igdb_game(3, "Stew"), igdb_game(4, "Broth")]);
+        let desk = Desk::with_key(net);
+        let games = [game("a", "Stew"), adult("b", "Broth")];
+        assert!(desk.online.view().adult_too);
+        desk.look_up(&games);
+        assert_eq!(desk.found(&games[1]), "Broth");
+        assert!(desk.online.cover("b").is_some());
+
+        desk.online.adult_too(false, &games).unwrap();
+        desk.net.heard();
+        assert_eq!(
+            desk.online.of(&games[1]),
+            OnlineGame::NotAsked { why: Why::LeftOut }
+        );
+        assert_eq!(desk.online.cover("b"), None);
+        assert_eq!(desk.found(&games[0]), "Stew");
+        assert!(desk.online.cover("a").is_some());
+        assert_eq!(desk.look_up_at(&games[1..], true, NOW), Progress::Idle);
+        assert!(matches!(
+            desk.choose(&games[1], Some(4)),
+            Err(Problem::LeftOut)
+        ));
+        assert_eq!(desk.asked(), []);
+
+        // It stays so after a restart, also for a game that is marked only now.
+        let desk = desk.again();
+        assert!(!desk.online.view().adult_too);
+        let marked = adult("a", "Stew");
+        assert_eq!(
+            desk.online.of(&marked),
+            OnlineGame::NotAsked { why: Why::LeftOut }
+        );
+        desk.look_up(&[marked]);
+        assert!(!desk.online.cards().kinds.contains_key("a"));
+        assert_eq!(desk.asked(), []);
+
+        desk.online.adult_too(true, &games).unwrap();
+        desk.look_up(&games);
+        assert_eq!(desk.found(&games[1]), "Broth");
+    }
+
+    fn erotic(id: u64, name: &str) -> Value {
+        let mut game = igdb_game(id, name);
+        game["themes"] = json!([{ "id": 42, "name": "Erotic" }]);
+        game
+    }
+
+    #[test]
+    fn a_game_that_igdb_calls_erotic_is_marked_before_its_picture_comes() {
+        let desk = Desk::with_key(MadeUp::new([igdb_game(3, "Stew"), erotic(5, "Grown Up")]));
+        let games = [game("a", "Stew"), game("b", "Grown Up")];
+        let library = shelf(|_| false);
+        let look_up = |games: &[GameView]| {
+            let run = desk.online.begin(&library, games.to_vec(), false, NOW);
+            run.inspect(|run| desk.online.go(run, NOW, &library))
+                .is_some()
+        };
+        assert!(look_up(&games));
+        assert_eq!(*lock(&library.adults), ["b"]);
+        assert!(desk.online.cover("a").is_some());
+        // The page still shows it among the others. It reads its list again and asks once more.
+        assert_eq!(desk.online.cover("b"), None);
+        let games = [game("a", "Stew"), adult("b", "Grown Up")];
+        assert!(look_up(&games));
+        assert!(desk.online.cover("b").is_some());
+
+        // Whoever wants those left out has it left out from now on, although SUL had to ask to find out.
+        desk.online.adult_too(false, &games).unwrap();
+        desk.net.heard();
+        assert!(!look_up(&games));
+        assert_eq!(desk.asked(), []);
+        assert_eq!(*lock(&library.adults), ["b"]);
+    }
+
+    #[test]
+    fn a_choice_marks_a_game_and_takes_the_mark_back() {
+        let desk = Desk::with_key(MadeUp::new([igdb_game(3, "Stew"), erotic(5, "Grown Up")]));
+        let library = shelf(|_| false);
+        let choose = |game: &GameView, id| {
+            desk.online.choose(&library, game, id, NOW).unwrap();
+            (
+                lock(&library.adults).clone(),
+                desk.online.cover("a").is_some(),
+            )
+        };
+        let stew = game("a", "Something");
+        assert_eq!(choose(&stew, Some(5)), (vec!["a".to_owned()], false));
+        assert_eq!(
+            choose(&adult("a", "Something"), Some(5)),
+            (vec!["a".to_owned()], true)
+        );
+        assert_eq!(choose(&stew, Some(3)), (vec![], true));
+        choose(&stew, Some(5));
+        assert_eq!(choose(&stew, None), (vec![], false));
+    }
+
+    #[test]
+    fn a_game_that_was_marked_is_forgotten_without_a_key_too() {
+        let desk = Desk::with_key(MadeUp::new([igdb_game(3, "Stew")]));
+        desk.look_up(&[game("a", "Stew")]);
+        desk.online.adult_too(false, &[]).unwrap();
+        desk.online.remove_key(false).unwrap();
+        assert!(!desk.has_work(&[adult("a", "Stew")], false));
+        assert_eq!(desk.online.view().known, 0);
+        assert_eq!(desk.online.cover("a"), None);
+    }
+
+    #[test]
+    fn when_there_is_doubt_the_owner_chooses_and_that_stays() {
+        let net = MadeUp::new([
+            igdb_game(3, "Stew"),
+            igdb_game(4, "Stew"),
+            igdb_game(5, "Pot"),
+        ]);
+        let desk = Desk::with_key(net);
+        let stew = game("a", "Stew");
+        desk.look_up(std::slice::from_ref(&stew));
+        let OnlineGame::Several { hits } = desk.online.of(&stew) else {
+            panic!("{:?}", desk.online.of(&stew));
+        };
+        assert_eq!(hits.iter().map(|h| h.id).collect::<Vec<_>>(), [3, 4]);
+        assert_eq!(desk.online.view().unclear, 1);
+
+        assert_eq!(desk.online.cards().unclear, ["a"]);
+
+        let chosen = desk.choose(&stew, Some(4)).unwrap();
+        assert!(matches!(chosen, OnlineGame::Known { page, chosen: true } if page.id == 4));
+        assert!(desk.online.cover("a").is_some());
+        assert!(desk.online.cards().unclear.is_empty());
+        desk.look_up_at(std::slice::from_ref(&stew), true, NOW + 1);
+        let still = desk.online.of(&stew);
+        assert!(matches!(still, OnlineGame::Known { page, chosen: true } if page.id == 4));
+
+        // What IGDB says about it is read again.
+        desk.net.has([igdb_game(4, "Stew Deluxe")]);
+        desk.look_up_at(std::slice::from_ref(&stew), true, NOW + 2);
+        assert_eq!(desk.found(&stew), "Stew Deluxe");
+        // Also when IGDB does not know it any more.
+        desk.net.has([igdb_game(3, "Stew"), igdb_game(5, "Pot")]);
+        desk.look_up_at(std::slice::from_ref(&stew), true, NOW + 3);
+        assert_eq!(desk.found(&stew), "Stew Deluxe");
+
+        // Found under another name.
+        let hits = desk.online.search("pot").unwrap();
+        assert_eq!(hits.len(), 1);
+        desk.choose(&stew, Some(hits[0].id)).unwrap();
+        assert_eq!(desk.found(&stew), "Pot");
+        // The same once more: its cover is there again.
+        desk.choose(&stew, Some(5)).unwrap();
+        assert!(desk.online.cover("a").is_some());
+    }
+
+    #[test]
+    fn what_the_owner_says_while_sul_is_looking_stays() {
+        let games = [igdb_game(3, "Stew"), igdb_game(4, "Pot")];
+        for id in [Some(4), None] {
+            let desk = Desk::with_key(MadeUp::new(games.clone()));
+            let stew = game("a", "Stew");
+            let library = shelf(|_| false);
+            let run = desk.online.begin(&library, vec![stew.clone()], false, NOW);
+            let run = run.unwrap();
+            let chosen = desk.choose(&stew, id).unwrap();
+            for said in [
+                Said::One {
+                    of: vec![3],
+                    chosen: false,
+                },
+                Said::Found(Found::Nothing),
+            ] {
+                let said = vec![(&stew, said)];
+                desk.online.write_down(&run, said, NOW + 1).unwrap();
+                assert_eq!(desk.online.of(&stew), chosen);
+            }
+        }
+    }
+
+    #[test]
+    fn none_of_these_is_an_answer_too() {
+        let desk = Desk::with_key(MadeUp::new([igdb_game(3, "Stew")]));
+        let stew = game("a", "Stew");
+        desk.look_up(std::slice::from_ref(&stew));
+        let said = desk.choose(&stew, None).unwrap();
+        assert_eq!(said, OnlineGame::NoneOfThese);
+        assert_eq!(desk.online.cover("a"), None);
+        assert_eq!(desk.online.cards(), Cards::default());
+        desk.net.heard();
+        let desk = desk.again();
+        assert_eq!(
+            desk.look_up_at(std::slice::from_ref(&stew), true, NOW + FRESH_FOR + 9),
+            Progress::Idle
+        );
+        assert_eq!(desk.asked(), []);
+        assert_eq!(desk.online.of(&stew), OnlineGame::NoneOfThese);
+    }
+
+    #[test]
+    fn a_choice_that_igdb_does_not_know_changes_nothing() {
+        let desk = Desk::with_key(MadeUp::new([igdb_game(3, "Stew")]));
+        let stew = game("a", "Stew");
+        desk.look_up(std::slice::from_ref(&stew));
+        assert!(matches!(desk.choose(&stew, Some(99)), Err(Problem::Gone)));
+        assert_eq!(desk.found(&stew), "Stew");
+    }
+
+    #[test]
+    fn a_cover_is_fetched_only_for_a_game_without_a_picture() {
+        let net = MadeUp::new([igdb_game(3, "Stew"), igdb_game(4, "Broth")]);
+        let desk = Desk::with_key(net);
+        let library = shelf(|id| id == "a");
+        let games = vec![game("a", "Stew"), game("b", "Broth")];
+        let run = desk.online.begin(&library, games, false, NOW).unwrap();
+        desk.online.go(&run, NOW, &library);
+        assert_eq!(desk.online.cover("a"), None);
+        assert!(desk.online.cover("b").is_some());
+        let pictures = |desk: &Desk| {
+            let heard = desk.net.heard();
+            heard.iter().filter(|h| h.to == Place::IgdbPictures).count()
+        };
+        assert_eq!(pictures(&desk), 1);
+        // The same one is not fetched twice.
+        desk.look_up_at(&[game("b", "Broth")], true, NOW);
+        assert_eq!(pictures(&desk), 0);
+    }
+
+    #[test]
+    fn a_cover_that_is_missing_now_is_fetched_although_the_game_is_known() {
+        let desk = Desk::with_key(MadeUp::new([igdb_game(3, "Stew")]));
+        let begin = |has_picture: bool| {
+            let library = shelf(move |_| has_picture);
+            let run = desk
+                .online
+                .begin(&library, vec![game("a", "Stew")], false, NOW);
+            (run, library)
+        };
+        let (run, library) = begin(true);
+        desk.online.go(&run.unwrap(), NOW, &library);
+        assert!(begin(true).0.is_none());
+        assert_eq!(desk.online.view().progress, Progress::Idle);
+
+        // The picture that the game had is gone.
+        let (run, library) = begin(false);
+        let coming = Progress::Looking { done: 0, of: 0 };
+        assert_eq!(desk.online.view().progress, coming);
+        desk.online.go(&run.unwrap(), NOW, &library);
+        assert_eq!(desk.online.view().progress, Progress::Idle);
+        assert!(desk.online.cover("a").is_some());
+    }
+
+    #[test]
+    fn a_cover_that_does_not_come_does_not_end_the_look_up() {
+        let desk = Desk::with_key(MadeUp::new([igdb_game(3, "Stew"), igdb_game(4, "Broth")]));
+        desk.look_up(&[]);
+        let games = [game("a", "Stew"), game("b", "Broth")];
+        // The sign-in, two names and one question for both pages come first.
+        let library = shelf(|id| {
+            if id == "a" {
+                desk.net.answers(Ok(answer(404, "")));
+            }
+            false
+        });
+        let run = desk.online.begin(&library, games.to_vec(), false, NOW);
+        desk.online.go(&run.unwrap(), NOW, &library);
+        assert_eq!(desk.online.view().progress, Progress::Ended { at: NOW });
+        assert_eq!(desk.online.cover("a"), None);
+        assert!(desk.online.cover("b").is_some());
+    }
+
+    #[test]
+    fn a_cover_that_did_not_come_because_the_line_was_dead_comes_the_next_time() {
+        let desk = Desk::with_key(MadeUp::new([igdb_game(3, "Stew")]));
+        let stew = [game("a", "Stew")];
+        // The sign-in, the name and the page.
+        desk.net.dies_after(3);
+        let said = desk.look_up(&stew);
+        assert!(matches!(said, Progress::Failed { .. }), "{said:?}");
+        assert_eq!(desk.found(&stew[0]), "Stew");
+        desk.net.dies_after(usize::MAX);
+        desk.look_up(&stew);
+        assert!(desk.online.cover("a").is_some());
+        assert!(desk.dir.path().join("online-covers/a.jpg").exists());
+    }
+
+    #[test]
+    fn how_far_it_is_can_be_seen() {
+        let games: Vec<GameView> = (0..45)
+            .map(|n| game(&format!("g{n}"), &format!("Soup {n:02}")))
+            .collect();
+        let desk = Desk::with_key(MadeUp::default());
+        let (seen, looked) = (Arc::new(Mutex::new(Vec::new())), desk.online.clone());
+        let noted = seen.clone();
+        desk.net.watched(move |_| {
+            let now = looked.view().progress;
+            let mut seen = lock(&noted);
+            if seen.last() != Some(&now) {
+                seen.push(now);
+            }
+        });
+        desk.look_up(&games);
+        let of = 45;
+        let steps = [0, 20, 40].map(|done| Progress::Looking { done, of });
+        assert_eq!(*lock(&seen), steps);
+    }
+
+    #[test]
+    fn what_was_found_before_the_line_went_dead_stays() {
+        let games: Vec<GameView> = (0..45)
+            .map(|n| game(&format!("g{n}"), &format!("Soup {n:02}")))
+            .collect();
+        let net = MadeUp::new((0..45).map(|n| igdb_game(n + 1, &format!("Soup {n:02}"))));
+        let desk = Desk::with_key(net);
+        desk.net.dies_after(1 + 30);
+        let said = desk.look_up(&games);
+        let Progress::Failed { message } = said else {
+            panic!("{said:?}");
+        };
+        assert!(message.contains("online"), "{message}");
+        assert_eq!(desk.online.view().known, 20);
+
+        // The next time SUL goes on with the others.
+        desk.net.dies_after(usize::MAX);
+        desk.net.heard();
+        desk.look_up(&games);
+        assert_eq!(desk.online.view().known, 45);
+        let searches = desk
+            .net
+            .heard()
+            .iter()
+            .filter(|h| h.text.starts_with("search"))
+            .count();
+        assert_eq!(searches, 25);
+    }
+
+    #[test]
+    fn a_look_up_can_be_stopped() {
+        let desk = Desk::with_key(MadeUp::new([igdb_game(3, "Stew"), igdb_game(4, "Broth")]));
+        let games = [of_steam(100, "Stew"), game("b", "Broth")];
+        let library = shelf(|_| false);
+        let begin = || desk.online.begin(&library, games.to_vec(), true, NOW);
+        let run = begin().unwrap();
+        let looking = Progress::Looking { done: 0, of: 2 };
+        assert_eq!(desk.online.view().progress, looking);
+        // There is only one at a time.
+        assert!(begin().is_none());
+        desk.online.stop();
+        // The next one does not have to wait until this one has noticed, and is not disturbed by it.
+        let next = begin().unwrap();
+        desk.online.go(&run, NOW, &library);
+        assert_eq!(desk.asked(), []);
+        assert_eq!(desk.online.view().progress, looking);
+        desk.online.stop();
+        desk.online.go(&next, NOW, &library);
+        assert_eq!(desk.online.view().progress, Progress::Idle);
+
+        // It stops between two names, too.
+        let run = begin().unwrap();
+        let owner = desk.online.clone();
+        desk.net.watched(move |heard| {
+            if heard.text.starts_with("search") {
+                owner.stop();
+            }
+        });
+        desk.online.go(&run, NOW, &library);
+        let searches = desk.net.heard();
+        let searches = searches.iter().filter(|h| h.text.starts_with("search"));
+        assert_eq!(searches.count(), 1);
+        assert_eq!(desk.online.view().known, 0);
+    }
+
+    #[test]
+    fn it_works_on_a_thread_of_its_own() {
+        let desk = Desk::with_key(MadeUp::new([igdb_game(3, "Stew")]));
+        let stew = game("a", "Stew");
+        desk.online
+            .look_up(shelf(|_| false), vec![stew.clone()], false, NOW);
+        for _ in 0..500 {
+            if matches!(desk.online.view().progress, Progress::Ended { .. }) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert_eq!(desk.found(&stew), "Stew");
+    }
+
+    #[test]
+    fn a_name_of_a_game_cannot_lead_out_of_the_folder() {
+        let desk = Desk::with_key(MadeUp::new([igdb_game(3, "Stew")]));
+        desk.look_up(&[game("../out", "Stew")]);
+        assert_eq!(desk.online.cover("../out"), None);
+        let outside: PathBuf = desk.dir.path().join("out.jpg");
+        assert!(!outside.exists());
+    }
+
+    #[test]
+    fn the_log_names_no_game() {
+        let disk = |path: &str| {
+            Problem::Files(sul_core::Error::Io {
+                path: PathBuf::from(path),
+                source: std::io::Error::other("the disk is full"),
+            })
+        };
+        assert_eq!(
+            disk("online-covers/epic-beef-stew-1a2b3c4d.jpg").to_string(),
+            "SUL could not write down what it found: the disk is full"
+        );
+    }
+
+    #[test]
+    fn the_page_gets_these_shapes() {
+        let desk = Desk::with_key(MadeUp::new([igdb_game(3, "Stew")]));
+        let stew = game("a", "Stew");
+        assert_eq!(
+            serde_json::to_value(desk.online.view()).unwrap(),
+            json!({ "key": true, "adult_too": true, "known": 0, "unclear": 0, "unknown": 0, "progress": { "state": "idle" }, "problem": null })
+        );
+        assert_eq!(
+            serde_json::to_value(desk.online.of(&stew)).unwrap(),
+            json!({ "state": "not_asked", "why": "not_yet" })
+        );
+        desk.look_up(std::slice::from_ref(&stew));
+        let known = serde_json::to_value(desk.online.of(&stew)).unwrap();
+        assert_eq!(
+            (&known["state"], &known["chosen"], &known["page"]["id"]),
+            (&json!("known"), &json!(false), &json!(3))
+        );
+    }
+}

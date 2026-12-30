@@ -217,7 +217,7 @@ describe("a game's artwork reference", () => {
     assert.match(art.textContent ?? "", /No image chosen\./);
     assert.match(art.textContent ?? "", /The card shows the image you choose here/);
     assert.match(art.textContent ?? "", /SUL only remembers where it is and does not copy it/);
-    assert.match(art.textContent ?? "", /the picture that Steam keeps on this PC/);
+    assert.match(art.textContent ?? "", /the picture that Steam keeps on this PC, or the one SUL found online/);
     absent(art.querySelector("button[aria-label='Clear artwork']"), "nothing to clear yet");
     unmount();
   });

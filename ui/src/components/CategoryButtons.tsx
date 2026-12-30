@@ -15,7 +15,7 @@ export function CategoryButtons({ names, chosen, fixed = [], onPress }: { names:
               className={`btn btn-ghost${isAdult(name) ? " btn-kind" : ""}`}
               aria-pressed={on || stays}
               disabled={stays}
-              title={stays ? "Steam or its folder says so" : undefined}
+              title={stays ? "SUL knows this by itself" : undefined}
               onClick={() => onPress(name, !on)}
             >
               {name}

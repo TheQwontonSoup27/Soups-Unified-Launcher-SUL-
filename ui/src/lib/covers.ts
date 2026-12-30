@@ -43,6 +43,11 @@ export class Covers {
     if (this.asked.has(gameId)) this.ask(gameId);
   }
 
+  /** Any of the games can have another picture now. */
+  freshen = (): void => {
+    for (const gameId of [...this.asked.keys()]) this.ask(gameId);
+  };
+
   /** The picture of this game cannot be drawn. */
   broken(gameId: string): void {
     this.set(gameId, null);

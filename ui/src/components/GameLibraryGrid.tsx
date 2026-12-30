@@ -8,6 +8,7 @@ import type { Covers } from "../lib/covers";
 import { describeLastCrash, type GameCrashes } from "../lib/crashes";
 import { describeDay, describeNewVersion, describeTime, isFromSteam, type GameHours } from "../lib/hours";
 import { kindOf } from "../lib/kinds";
+import { WHICH } from "../lib/online";
 import {
   pendingKey,
   playBlockedReason,
@@ -19,7 +20,7 @@ import { isAbout, type WarmController, type WarmState } from "../lib/warm";
 
 /** What the card needs to show a game's categories and open its details. Absent when there is no backend for them. */
 export interface CardCatalogue {
-  /** What the owner said of it, and what else Steam does. The favorites are not among them. */
+  /** What the owner said of it, and what else SUL knows from Steam or IGDB. The favorites are not among them. */
   categoriesOf(game: GameView): { own: string[]; steam: string[] };
   isFavorite(game: GameView): boolean;
   onFavorite(game: GameView, on: boolean): void;
@@ -42,6 +43,8 @@ export interface GameLibraryGridProps {
   tallies?: Tallies;
   /** The games that crashed, by their id. */
   crashed?: Map<string, GameCrashes>;
+  /** The ids of the games for which the owner has to say which one on IGDB it is. */
+  unclear?: string[];
   /** The pictures of the games. Absent when there is no backend for them. */
   covers?: Covers;
 }
@@ -50,7 +53,7 @@ export interface GameLibraryGridProps {
  * The scanned games side by side. Each card has a Play button, a Warm up button when the game is on a drive that is slow enough
  * for that to help, and a Compatibility button that opens the game's matrix inside the card.
  */
-export function GameLibraryGrid({ state, actions, catalogue, warm, hours, tallies, crashed, covers }: GameLibraryGridProps) {
+export function GameLibraryGrid({ state, actions, catalogue, warm, hours, tallies, crashed, unclear, covers }: GameLibraryGridProps) {
   if (state.games.length === 0) return null;
   return (
     <section className="game-library-grid" aria-label="Your games">
@@ -65,6 +68,7 @@ export function GameLibraryGrid({ state, actions, catalogue, warm, hours, tallie
           played={hours?.get(game.id)}
           tally={tallies?.[game.id]}
           crashes={crashed?.get(game.id)}
+          asksWhich={unclear?.includes(game.id)}
           covers={covers}
         />
       ))}
@@ -75,14 +79,15 @@ export function GameLibraryGrid({ state, actions, catalogue, warm, hours, tallie
 /** So many of the owner's are on a card, which has little room, or so many with Steam's. All of them are in the details. */
 const [OWN, WITH_STEAM] = [5, 3];
 
-interface GameCardProps extends Omit<GameLibraryGridProps, "hours" | "tallies" | "crashed"> {
+interface GameCardProps extends Omit<GameLibraryGridProps, "hours" | "tallies" | "crashed" | "unclear"> {
   game: GameView;
   played?: GameHours;
   tally?: Tally;
   crashes?: GameCrashes;
+  asksWhich?: boolean;
 }
 
-function GameCard({ game, state, actions, catalogue, warm, played, tally, crashes, covers }: GameCardProps) {
+function GameCard({ game, state, actions, catalogue, warm, played, tally, crashes, asksWhich, covers }: GameCardProps) {
   const open = state.expanded[game.id] === true;
   const detailsOpen = catalogue !== undefined && catalogue.openId === game.id;
   const detailsId = `details-${game.id}`;
@@ -99,6 +104,13 @@ function GameCard({ game, state, actions, catalogue, warm, played, tally, crashe
   const crash = crashes && describeLastCrash(crashes, played);
   const warmUp = warm && isAbout(warm.state.now, game.id) ? warm.state.now : null;
   const warming = warmUp?.state === "reading";
+
+  /** A question on the card whose answer is in the details. */
+  const answer = (question: string) => (
+    <button type="button" className="tag" onClick={() => detailsOpen || catalogue?.onToggleDetails(game)}>
+      {question}
+    </button>
+  );
 
   // What a card opens is below its row and can be long. So opening brings the card to the top of the window, and closing brings it
   // back into the window, unless another game was opened. A card that comes back opened, after a search, moves nothing.
@@ -133,14 +145,8 @@ function GameCard({ game, state, actions, catalogue, warm, played, tally, crashe
             <p className="game-meta">
               <StatusBadge status={game.headline} />
               <span className="tag tag-kind">{kindOf(game)}</span>
-              {crash &&
-                (catalogue ? (
-                  <button type="button" className="tag" onClick={() => detailsOpen || catalogue.onToggleDetails(game)}>
-                    {crash}: why?
-                  </button>
-                ) : (
-                  <span className="tag">{crash}</span>
-                ))}
+              {crash && (catalogue ? answer(`${crash}: why?`) : <span className="tag">{crash}</span>)}
+              {asksWhich && catalogue && answer(WHICH)}
               {newVersion && <span className="tag">{newVersion}</span>}
               {game.publisher && <span className="muted">{game.publisher}</span>}
               {!game.present && <span className="tag tag-warn">Not found on the last scan</span>}
@@ -155,7 +161,7 @@ function GameCard({ game, state, actions, catalogue, warm, played, tally, crashe
                 </span>
               )}
               {steam.slice(0, Math.max(0, WITH_STEAM - own.length)).map((c) => (
-                <span key={c} className="tag" title="Steam says so">
+                <span key={c} className="tag" title="SUL knows this by itself">
                   {c}
                 </span>
               ))}

@@ -4,9 +4,10 @@
 //! handles such an address. It checks the shape (so a typo or a look-alike site is refused before anything is stored or
 //! sent) and wraps the result in [`WebhookUrl`], whose `Debug` and `Display` never print the token.
 //!
-//! What is NOT here, on purpose: sending anything. Nothing in SUL posts to a webhook, there is no network code, and what
-//! would be posted has not been designed (decision 0004). Storing the address in Windows Credential Manager is decided and
-//! not built. This module only makes sure the address is handled safely when those exist.
+//! What is NOT here, on purpose: sending anything. Nothing in SUL posts to a webhook, SUL's one way to the internet
+//! (`sul-net`) does not reach Discord, and what would be posted has not been designed (decision 0004). Storing the address in
+//! Windows Credential Manager is decided and not built. This module only makes sure the address is handled safely when those
+//! exist.
 
 use std::fmt;
 use sul_core::{Error, Result};

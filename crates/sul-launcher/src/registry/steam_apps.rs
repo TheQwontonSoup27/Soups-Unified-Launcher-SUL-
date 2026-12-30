@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+#[cfg(any(windows, test))]
 use super::InstalledGame;
 use super::steam_binary::{Bytes, Value, each};
 
@@ -59,6 +60,7 @@ impl SteamApps {
     }
 
     /// Note for each of these games whether Steam marks it for adults. Nothing is noted for a game that the lists do not know.
+    #[cfg(any(windows, test))]
     pub(super) fn mark(&self, games: &mut [InstalledGame]) {
         let known = self.find(games.iter().filter_map(InstalledGame::steam_app_id));
         for game in games {

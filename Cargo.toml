@@ -130,6 +130,7 @@ sul-compat = { path = "crates/sul-compat" }
 sul-toggle = { path = "crates/sul-toggle" }
 sul-ipc = { path = "crates/sul-ipc" }
 sul-launcher = { path = "crates/sul-launcher" }
+sul-net = { path = "crates/sul-net" }
 sul-builds = { path = "crates/sul-builds" }
 sul-mod = { path = "crates/sul-mod" }
 sul-app = { path = "crates/sul-app" }

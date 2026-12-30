@@ -36,7 +36,7 @@ describe("Settings tabs", () => {
   test("it opens on Appearance, and each tab shows its own pane", async () => {
     const { host, unmount } = await settings();
     const tabs = [...host.querySelectorAll("[role=tab]")].map((t) => t.textContent);
-    assert.deepEqual(tabs, ["Appearance", "Discord", "Security & Trust"]);
+    assert.deepEqual(tabs, ["Appearance", "Discord", "Online", "Security & Trust"]);
     assert.equal(one(host, "[role=tablist]").getAttribute("aria-label"), "Settings sections");
     assert.equal(tab(host, "Appearance").getAttribute("aria-selected"), "true");
     assert.ok(withText(host, "h3", "Theme"));
@@ -59,10 +59,10 @@ describe("Settings tabs", () => {
     unmount();
   });
 
-  test("the page header names the three sections", async () => {
+  test("the page header names the four sections", async () => {
     const { host, unmount } = await settings();
     assert.equal(one(host, "h1").textContent, "Settings");
-    assert.match(one(host, ".page-header p").textContent ?? "", /Appearance, Discord presence, and Security & Trust/);
+    assert.match(one(host, ".page-header p").textContent ?? "", /Appearance, Discord presence, looking games up online, and Security & Trust/);
     unmount();
   });
 });

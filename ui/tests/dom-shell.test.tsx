@@ -136,7 +136,7 @@ describe("navigation", () => {
   test("Settings, opened from the sidebar, shows its tabs and the footer stays on every page", async () => {
     const { host, unmount } = await mount(<App splashMs={0} />);
     await click(nav(host, "Settings"));
-    assert.equal(host.querySelectorAll("[role=tab]").length, 3);
+    assert.equal(host.querySelectorAll("[role=tab]").length, 4);
     assert.ok(host.querySelector("footer.status"));
     unmount();
   });

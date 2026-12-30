@@ -14,7 +14,7 @@ use sul_core::{Error, Result};
 
 /// Something that is kept in a file.
 #[derive(Debug)]
-pub(crate) struct Kept<T> {
+pub struct Kept<T> {
     path: PathBuf,
     value: Mutex<T>,
 }

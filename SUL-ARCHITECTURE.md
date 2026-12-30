@@ -19,10 +19,10 @@
 | Ch. 13 — Hardware-Tailored Integration and Advanced Optimization | 9403 | 9835 |
 | Ch. 14 — Autonomous Hive-Mind and Safety Protocol | 9836 | 10691 |
 | Ch. 15 — Sensing, Security, and Handoff Features | 10692 | 12106 |
-| Ch. 16 — Threat Model, Licensing, Anti-Cheat | 12107 | 12825 |
-| Ch. 17 — References | 12826 | 14393 |
-| Ch. 18 — Soup Code | 14394 | 14636 |
-| Ch. 19 — Soup Models | 14637 | 14791 |
+| Ch. 16 — Threat Model, Licensing, Anti-Cheat | 12107 | 12829 |
+| Ch. 17 — References | 12830 | 14397 |
+| Ch. 18 — Soup Code | 14398 | 14642 |
+| Ch. 19 — Soup Models | 14643 | 14797 |
 
 
 SUL-ARCHITECTURE/Ch. 01 — Core Platform.md
@@ -5979,7 +5979,7 @@ sul-net search pipeline unsafe paths are Miri-clean.
 
 Search pipeline does not bypass sul-ipc's try_push.
 
-sul-net must not import HTTP client beyond the declared network surface (RustXNG localhost + GitHub API).
+sul-net must not import HTTP client beyond the declared network surface (the list in Ch. 16 §16.15.14).
 
 Release: R1 (search pipeline; R2 adds Coca-Cola and verification caching).
 
@@ -6275,7 +6275,7 @@ sul-vlm must not reference qwen35_08b (removed backend).
 
 sul-net must not import wasapi.
 
-sul-net must not import HTTP client beyond the declared network surface (RustXNG localhost + GitHub API).
+sul-net must not import HTTP client beyond the declared network surface (the list in Ch. 16 §16.15.14).
 
 Search pipeline does not bypass sul-ipc's try_push.
 
@@ -10589,7 +10589,7 @@ sul-music-engine WASAPI exclusive path must not bypass the device-coordination c
 
 sul-net must not import wasapi.
 
-sul-net must not import HTTP client beyond the declared network surface (RustXNG localhost + GitHub API).
+sul-net must not import HTTP client beyond the declared network surface (the list in Ch. 16 §16.15.14).
 
 sul-csi must not import ReadProcessMemory or any game memory access.
 
@@ -12795,6 +12795,10 @@ Owner additions (D-149, 2026-11-21; declared before any code calls them):
 
 - Steam Web API (api.steampowered.com) — public player data keyed by the user's SteamID64 (playtime, achievements, owned games); read-only. SUL stores no Steam password or token; any API key is user-supplied and kept out of source control and logs.
 - Discord webhook (discord.com) — the clipping engine's social/Discord toggle only; outbound posts only. The webhook URL is a secret and is masked in logs.
+
+Owner addition (D-227, 2026-12-30; the first of these surfaces that is built):
+
+- Looking games up: Twitch's sign-in (id.twitch.tv), IGDB (api.igdb.com) and IGDB's pictures (images.igdb.com) — only with a key that the user made and gave to SUL. Sent are the key and, for each game, its number in Steam or its name; read back are details and a cover. The key is kept in Windows Credential Manager. The client is WinHTTP, in one file of `sul-net`.
 
 Nothing else. The agent, the search pipeline, the vault, the STT pipeline, the audio pipeline, the music player, the broadcast engine, the emulator pipeline, CSI, BCI, and VoiceStudio do not have their own HTTP clients.
 

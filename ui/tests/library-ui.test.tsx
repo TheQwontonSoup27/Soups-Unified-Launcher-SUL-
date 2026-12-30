@@ -164,6 +164,11 @@ test("Play shows that a game is being started, and then that it runs", () => {
   assert.match(card({ running: [steamGame.id] }), />Play<\/button>/);
 });
 
+test("a card asks which game it is only where one can answer", () => {
+  const card = renderToStaticMarkup(<GameLibraryGrid state={withState({ games: [gogGame] })} actions={actions} unclear={[gogGame.id]} />);
+  assert.doesNotMatch(card, /Which game is it/);
+});
+
 test("the matrix opens inside its own card only", () => {
   const html = renderToStaticMarkup(
     <GameLibraryGrid

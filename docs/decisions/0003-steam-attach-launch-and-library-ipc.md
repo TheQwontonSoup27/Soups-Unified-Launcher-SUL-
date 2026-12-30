@@ -47,6 +47,9 @@ which the operating system hands to the running Steam client or uses to start St
   newest one is on this PC. `show_in_steam` asks Steam for the properties of a game or for its news, and for no other page.
   For crashes (D-222): `crashes_view`, which games crashed lately and why.
   For what Steam's store says (D-224): `store_page`, all about one game, or nothing; `steam_tags`, Steam's tags for every game in the library, the best one first.
+  For looking games up on the internet (D-227): `online_view`, whether there is a key, what was found and how far it is; `online_save_key`, `online_remove_key`; `online_adult_too`,
+  whether games for adults are looked up; `online_look_up`, `online_stop`; `online_of`, what is known of one game; `online_cards`, what the cards need of all;
+  `online_search`, `online_small_cover` and `online_choose`, for the question which game it is. The page hands the secret half of the key in and never gets it back.
 - All rules live in `sul-launcher`: the matrix refuses a tick it does not allow (Steam headless on a non-Steam game), unknown games and
   feature ids are refused, and a change is saved atomically before it becomes the live state. The UI only explains the rules.
 - The library file lives in the data folder: next to the app in portable mode, the per-user app data folder otherwise.

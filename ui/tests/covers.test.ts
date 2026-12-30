@@ -117,4 +117,18 @@ describe("the pictures of the games", () => {
     new Covers(api).again("a");
     assert.deepEqual(api.asked, []);
   });
+
+  test("when any of them can have changed, all that were wanted are asked for again", async () => {
+    const api = new FakeCovers();
+    const covers = new Covers(api);
+    covers.want("a");
+    covers.want("b");
+    await api.answer("a", "A");
+    await api.answer("b", "");
+    covers.freshen();
+    assert.deepEqual(api.asked, ["a", "b", "a", "b"]);
+    await api.answer("b", "B");
+    assert.equal(await wordOf(covers.of("a")), "A");
+    assert.equal(await wordOf(covers.of("b")), "B");
+  });
 });

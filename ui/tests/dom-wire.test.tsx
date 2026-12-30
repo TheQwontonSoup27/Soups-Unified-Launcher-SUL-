@@ -16,17 +16,19 @@ import { tauriFoldersApi } from "../src/lib/folders";
 import { tauriHoursApi } from "../src/lib/hours";
 import { tauriLibraryApi } from "../src/lib/library";
 import { tauriNewVersionApi } from "../src/lib/newVersion";
+import { tauriOnlineApi } from "../src/lib/online";
 import { tauriWarmApi } from "../src/lib/warm";
+import { view as onlineView } from "./online-fake";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const text = (rel: string) => readFileSync(join(ROOT, rel), "utf8");
-const rustSources = () => text("src-tauri/src/lib.rs") + "\n" + text("src-tauri/src/commands.rs");
+const rustSources = () => ["lib.rs", "commands.rs", "online.rs"].map((file) => text(`src-tauri/src/${file}`)).join("\n");
 
 /** Command names inside `tauri::generate_handler![ ... ]`. */
 function registeredCommands(): string[] {
   const body = /generate_handler!\[([\s\S]*?)\]/.exec(text("src-tauri/src/lib.rs"))?.[1];
   assert.ok(body, "no generate_handler! list found in lib.rs");
-  return body.split(",").map((s) => s.trim().replace(/^commands::/, "")).filter(Boolean);
+  return body.split(",").map((s) => s.trim().replace(/^(commands|online)::/, "")).filter(Boolean);
 }
 
 /** Split on commas that are not inside <...> or (...), so `State<'_, AppState>` stays one parameter. */
@@ -59,9 +61,19 @@ function expectedArgs(command: string): string[] {
 }
 
 let tauri: ReturnType<typeof installTauri>;
+/** An answer of the right shape for each command. */
+function answer(cmd: string): unknown {
+  if (cmd === "discord_set_enabled") return "on";
+  if (["fast_drive", "newest_version"].includes(cmd)) return null;
+  if (/^warm_(view|start|stop)$/.test(cmd)) return { state: "idle" };
+  if (/^online_(view|save_key|remove_key|adult_too|look_up|stop)$/.test(cmd)) return onlineView();
+  if (/^online_(of|choose)$/.test(cmd)) return { state: "unknown" };
+  if (cmd === "online_cards") return { kinds: {}, unclear: [] };
+  return [];
+}
 beforeEach(() => {
   resetBrowser();
-  tauri = installTauri((cmd) => (cmd === "discord_set_enabled" ? "on" : ["fast_drive", "newest_version"].includes(cmd) ? null : /^warm_(view|start|stop)$/.test(cmd) ? { state: "idle" } : []));
+  tauri = installTauri(answer);
 });
 afterEach(() => tauri.remove());
 
@@ -102,6 +114,18 @@ describe("commands the UI sends", () => {
     const crashes = tauriCrashesApi()!;
     await crashes.view();
     await crashes.show(480);
+    const online = tauriOnlineApi()!;
+    await online.view();
+    await online.saveKey("id", "proof");
+    await online.removeKey(false);
+    await online.adultToo(true);
+    await online.lookUp(false);
+    await online.stop();
+    await online.of("g");
+    await online.search("Soup");
+    await online.smallCover("co1");
+    await online.choose("g", null);
+    await online.cards();
     await getAppInfo();
     await setPresence(true, getInvoker(), "corner");
     const { host, unmount } = await mount(<TitleBar />);
@@ -116,7 +140,7 @@ describe("commands the UI sends", () => {
   test("every app command the UI sends is registered in src-tauri", async () => {
     const registered = new Set(registeredCommands());
     const sent = (await everythingTheUiSends()).map((c) => c.cmd).filter((c) => !c.startsWith("plugin:"));
-    assert.deepEqual([...new Set(sent)].sort(), ["achievements_of", "achievements_view", "app_info", "crashes_view", "discord_set_enabled", "fast_drive", "folders_add", "folders_remove", "folders_view", "game_cover", "get_game_matrix", "hours_forget", "hours_view", "launch_game_command", "library_mark_adult", "list_games", "newest_version", "play_game", "play_now", "play_programs", "scan_games_command", "show_in_steam", "update_feature_tick", "warm_games", "warm_start", "warm_stop", "warm_view"]);
+    assert.deepEqual([...new Set(sent)].sort(), ["achievements_of", "achievements_view", "app_info", "crashes_view", "discord_set_enabled", "fast_drive", "folders_add", "folders_remove", "folders_view", "game_cover", "get_game_matrix", "hours_forget", "hours_view", "launch_game_command", "library_mark_adult", "list_games", "newest_version", "online_adult_too", "online_cards", "online_choose", "online_look_up", "online_of", "online_remove_key", "online_save_key", "online_search", "online_small_cover", "online_stop", "online_view", "play_game", "play_now", "play_programs", "scan_games_command", "show_in_steam", "update_feature_tick", "warm_games", "warm_start", "warm_stop", "warm_view"]);
     for (const cmd of new Set(sent)) assert.ok(registered.has(cmd), `${cmd} is sent by the UI but not registered`);
   });
 
@@ -142,6 +166,7 @@ describe("commands the UI sends", () => {
     assert.deepEqual(expectedArgs("discord_set_enabled"), ["enabled", "smallImage"]);
     assert.deepEqual(expectedArgs("list_games"), []);
     assert.deepEqual(expectedArgs("app_info"), []);
+    assert.deepEqual(expectedArgs("online_choose"), ["gameId", "igdbId"]);
   });
 
   test("every window command the title bar sends is allowed by the capability file, and dragging is too", async () => {

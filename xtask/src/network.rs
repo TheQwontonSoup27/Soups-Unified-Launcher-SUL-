@@ -9,7 +9,8 @@
 //!    depend on `sul-net` (Ch. 1 §2.6) without every other package being allowed the same crates.
 //! 2. No package outside the declared ones turns on tokio's `net` feature or a Windows networking API feature, which add
 //!    networking without adding a crate.
-//! 3. No source file outside the declared packages names a std, tokio or HTTP-client networking API.
+//! 3. No source file outside the declared packages names a networking API of std, tokio, an HTTP client or Windows. (Which file of
+//!    `sul-net` may, and what it can reach, is in `crates/sul-core/tests/write_sites.rs`.)
 //!
 //! What this is NOT: a proof that nothing in the app touches a network. It does not look inside Microsoft's WebView2, the
 //! Rust standard library or Steam, and the source check reads text, not syntax. It replaces the V5.1 build's
@@ -31,10 +32,10 @@ pub struct DeclaredPackage {
 /// Packages allowed to compile network crates. Add a row only when the spec declares the surface (Ch. 16 §16.15.14) and
 /// the package exists. The other declared surfaces (hive-mind fetch, auto-updater, Sentry, GEV feeds, the Phase 3 list)
 /// have no package yet. The Steam Web API and a Discord webhook were added to the spec's list by the owner on 2026-11-21
-/// (D-149) and also live behind `sul-net`.
+/// (D-149) and also live behind `sul-net`. The three places of the look-up of games (D-227) are the first that are built.
 pub const DECLARED_NETWORK_PACKAGES: &[DeclaredPackage] = &[DeclaredPackage {
     package: "sul-net",
-    surfaces: "RustXNG MCP (localhost), the GitHub search API, the Steam Web API and a Discord webhook (Ch. 1 §2.6, Ch. 16 §16.15.14, D-149)",
+    surfaces: "built: looking games up (id.twitch.tv, api.igdb.com, images.igdb.com; D-227); declared only: RustXNG MCP (localhost), the GitHub search API, the Steam Web API and a Discord webhook (Ch. 1 §2.6, Ch. 16 §16.15.14, D-149)",
 }];
 
 /// Crates whose job is HTTP, sockets, DNS, TLS or WebSockets. A match is a build that can reach a network.
@@ -95,6 +96,10 @@ const FORBIDDEN_SOURCE_PATTERNS: &[&str] = &[
     "hyper::",
     "ureq::",
     "curl::",
+    "WinHttp",
+    "InternetOpen",
+    "URLDownload",
+    "WSAStartup",
 ];
 
 /// A workspace member that ships in the app (everything but `xtask`).
@@ -557,6 +562,28 @@ mod tests {
             scan_source("c.rs", "let c = reqwest::Client::new();").len(),
             1
         );
+    }
+
+    #[test]
+    fn source_scan_finds_windows_own_ways_to_a_network() {
+        for call in [
+            "fn WinHttpOpen(agent: *const u16) -> *mut c_void;",
+            "InternetOpenW(null(), 0)",
+            "URLDownloadToFileW(null(), url)",
+            "WSAStartup(0x0202, &mut data)",
+        ] {
+            assert_eq!(scan_source("a.rs", call).len(), 1, "{call}");
+        }
+        // The name of a library in a list is no call: a mod loader is often called like that.
+        assert!(scan_source("b.rs", "\"winhttp.dll\", \"wininet.dll\"").is_empty());
+    }
+
+    #[test]
+    fn what_sul_net_can_ask_today_is_among_its_surfaces() {
+        let surfaces = DECLARED_NETWORK_PACKAGES[0].surfaces;
+        for host in ["id.twitch.tv", "api.igdb.com", "images.igdb.com"] {
+            assert!(surfaces.contains(host), "{host}");
+        }
     }
 
     #[test]

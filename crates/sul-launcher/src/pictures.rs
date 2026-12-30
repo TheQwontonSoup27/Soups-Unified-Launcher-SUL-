@@ -105,7 +105,7 @@ pub fn read(path: &Path) -> Option<Vec<u8>> {
 }
 
 /// Told by its first bytes, never by its name.
-fn is_picture(bytes: &[u8]) -> bool {
+pub fn is_picture(bytes: &[u8]) -> bool {
     let jpeg = bytes.starts_with(b"\xFF\xD8\xFF");
     let png = bytes.starts_with(b"\x89PNG\r\n\x1a\n");
     let webp = bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP");

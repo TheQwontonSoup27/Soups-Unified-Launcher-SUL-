@@ -1,15 +1,27 @@
 [package]
 name = "sul-net"
-description = "The only place network code may live in Soups Unified Launcher. Empty on purpose until the owner approves a network feature."
+description = "The only place network code may live in Soups Unified Launcher: a client that can reach a few named places and nothing else, and what SUL asks them."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 repository.workspace = true
 
-# No dependencies on purpose. The first network dependency (see docs/decisions/0006: reqwest 0.13 with `rustls-no-provider` and
-# `ring`) is added here and nowhere else, in the same commit that changes `crates/sul-core/tests/write_sites.rs`,
-# `ui/tests/no-network.test.ts` and the Security & Trust page text. The `cargo xtask ac-regression` network guard
-# (xtask/src/network.rs) already lets network crates in through this package only: it is a declared package there
-# (Ch. 16 §16.15.14, docs/decisions/0009).
+# No network crate, on purpose: the client is Windows' own (WinHTTP), so Windows' updates keep it safe and SUL ships no copy of a TLS
+# library (D-227). A crate that brings one is added here and nowhere else; `cargo xtask ac-regression` refuses it everywhere else.
 [dependencies]
+sul-core.workspace = true
+sul-launcher.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+zeroize.workspace = true
+
+[features]
+# The made-up internet of the tests (`testkit`), for the tests of the app. No shipped package may enable it
+# (`crates/sul-core/tests/write_sites.rs` checks that).
+test-support = []
+
+[dev-dependencies]
+tempfile = "3"

@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import { writeDate } from "../src/lib/hours";
 import { factsOf, type StorePage } from "../src/lib/storePage";
 import { storePage } from "./fixtures";
+import { onlinePage } from "./online-fake";
 
 /** The words of one row. */
 const row = (title: string, page: Partial<StorePage>): string | undefined => factsOf(storePage(page)).find(([name]) => name === title)?.[1];
@@ -125,5 +127,50 @@ describe("what Steam's store says about a game", () => {
     assert.equal(reviews(5, 60), "Mixed: 60 of 100 recommend it");
     assert.equal(reviews(1, 9), "Overwhelmingly negative: 9 of 100 recommend it");
     assert.equal(row("Critics", { critics: 85 }), "85 of 100 on Metacritic");
+  });
+});
+
+describe("what IGDB adds to it", () => {
+  const players = (about: object) => onlinePage({ players: about as never });
+
+  test("a game that Steam does not know has only what IGDB says", () => {
+    const page = onlinePage({ modes: ["Singleplayer", "Co-op"], developers: ["Ladle"], publishers: ["Ladle", "Spoon"], players: { online_coop: 4 } as never });
+    assert.deepEqual(factsOf(null, page), [
+      ["Players", "Singleplayer, Co-op"],
+      ["How many", "Up to 4 online in co-op"],
+      ["Made by", "Ladle"],
+      ["Published by", "Spoon"],
+    ]);
+    assert.deepEqual(factsOf(null, null), []);
+  });
+
+  test("what Steam says is not said again in other words", () => {
+    const steam = storePage({ features: [38], developers: ["Ladle Works"], publishers: ["Spoon Inc."], out: 1_700_000_000 });
+    const both = factsOf(steam, onlinePage({ modes: ["Co-op"], developers: ["Ladle"], publishers: ["Spoon"], out: 1_600_000_000 }));
+    assert.deepEqual(
+      both.filter(([title]) => title !== "How many"),
+      factsOf(steam),
+    );
+  });
+
+  test("how many can play is said by both", () => {
+    const steam = storePage({ features: [38], text: "For 1-4 players" });
+    const say = (igdb: Parameters<typeof factsOf>[1], page: StorePage | null = steam) => factsOf(page, igdb).find(([title]) => title === "How many")?.[1];
+    assert.equal(say(null), "Its description says “1-4 players”");
+    assert.equal(say(players({ online_coop: 4 })), "Up to 4 online in co-op; its description says “1-4 players”");
+    assert.equal(say(players({}), storePage({ features: [38] })), "IGDB does not say it");
+    assert.equal(say(players({}), storePage({ features: [2] })), undefined, "nobody can join");
+    assert.equal(say(onlinePage({ modes: ["Singleplayer"] }), null), undefined);
+    assert.equal(say(onlinePage({ modes: ["Singleplayer", "Multiplayer"] }), null), "IGDB does not say it");
+  });
+
+  test("the day on which a game came out is the same everywhere", () => {
+    const said = ["America/Los_Angeles", "Asia/Tokyo"].map((place) => {
+      process.env.TZ = place;
+      return factsOf(null, onlinePage({ out: Date.UTC(2020, 8, 13) / 1000 }));
+    });
+    delete process.env.TZ;
+    assert.deepEqual(said[0], [["Came out", writeDate("2020-09-13")]]);
+    assert.deepEqual(said[1], said[0]);
   });
 });

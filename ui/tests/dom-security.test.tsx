@@ -36,13 +36,14 @@ describe("the page", () => {
     const overall = card(host, "Security & Trust");
     assert.equal(badge(overall), "Not investigated");
     assert.match(overall.textContent ?? "", /This page only reports\. It has no switches and changes nothing\./);
-    assert.match(overall.textContent ?? "", new RegExp(`5 rows; checked against the code on ${CHECKED_ON}`));
+    assert.match(overall.textContent ?? "", new RegExp(`6 rows; checked against the code on ${CHECKED_ON}`));
     unmount();
   });
 
   test("every row carries its capability label", async () => {
     const { host, unmount } = await panel();
-    assert.equal(items(host).length, 5);
+    assert.equal(items(host).length, 6);
+    assert.equal(badge(row(host, "Looking games up online")), "Experimental");
     assert.equal(badge(row(host, "Discord Rich Presence")), "Experimental");
     assert.equal(badge(row(host, "Automated Social/Discord Webhooks")), "Not investigated");
     for (const t of ["Package scanning", "Quarantine", "Integrity checks"]) assert.equal(badge(row(host, t)), "Experimental", t);
@@ -59,18 +60,18 @@ describe("the page", () => {
       assert.match(c.textContent ?? "", /How this was checked\./);
       assert.ok((c.textContent ?? "").includes(CHECKED_ON));
     }
-    assert.match(card(host, "Credentials").textContent ?? "", /does not store passwords, tokens or API keys/);
+    assert.match(card(host, "Credentials").textContent ?? "", /keeps no passwords/);
     assert.match(card(host, "Data sharing").textContent ?? "", /By default SUL sends nothing off this PC/);
     assert.match(card(host, "Data sharing").textContent ?? "", /network traffic was never captured/);
     unmount();
   });
 
-  test("the webhook is shown as not built, and the three protections as code the app does not use yet", async () => {
+  test("the webhook is shown as not built, and of the three protections what the app uses", async () => {
     const { host, unmount } = await panel();
     assert.match(row(host, "Automated Social/Discord Webhooks").textContent ?? "", /Not built, so nothing can be posted\./);
-    assert.match(card(host, "Protections").textContent ?? "", /Nothing in the app calls them yet, so using SUL today does not scan, isolate or check anything\./);
+    assert.match(card(host, "Protections").textContent ?? "", /The app does not use the first two yet/);
     for (const t of ["Package scanning", "Quarantine", "Integrity checks"]) {
-      assert.match(row(host, t).textContent ?? "", /In the code, not in the app\./, t);
+      assert.match(row(host, t).textContent ?? "", t === "Integrity checks" ? /In the app, in part\./ : /In the code, not in the app\./, t);
       assert.match(row(host, t).textContent ?? "", /Limit: Tested on/, t);
     }
     assert.match(row(host, "Integrity checks").textContent ?? "", /suspicious signal is never reported as a confirmed violation/);

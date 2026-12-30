@@ -46,12 +46,12 @@ export function GameCategories({
     <div className="game-categories" aria-label="Categories of this game">
       <h4>Categories</h4>
       <p className="muted">
-        What kind of game is it? Press what fits.{itself.length > 0 && " What Steam or its folder says is pressed already."} SUL keeps your choice on this computer and changes nothing in the game.
+        What kind of game is it? Press what fits.{itself.length > 0 && " What SUL knows by itself is pressed already."} SUL keeps your choice on this computer and changes nothing in the game.
       </p>
       <label className="matrix-check">
         <input type="checkbox" checked={game.adult} onChange={(e) => onPress(ADULT, e.target.checked)} />
         <span>
-          {ADULT_MEANS} {game.adult && !game.adult_by_owner && <span className="muted">Steam or its folder says so.</span>}
+          {ADULT_MEANS} {game.adult && !game.adult_by_owner && <span className="muted">SUL knows this by itself.</span>}
         </span>
       </label>
       {buttons(adult)}

@@ -301,6 +301,14 @@ Discord webhook (discord.com) — the clipping engine's social/Discord toggle on
 
 
 
+Owner addition (D-227, 2026-12-30; built):
+
+
+
+Looking games up — id.twitch.tv, api.igdb.com, images.igdb.com; only with the user's own key, which is kept in Windows Credential Manager. One file may use WinHTTP and one the Credential Manager, the places are a closed list, and no test may open the real client (source scan in crates/sul-core/tests/write_sites.rs).
+
+
+
 Nothing else. The agent, the search pipeline, the vault, the STT pipeline, the audio pipeline, the music player, the broadcast engine, the emulator pipeline, CSI, BCI, and VoiceStudio do not have their own HTTP clients.
 
 

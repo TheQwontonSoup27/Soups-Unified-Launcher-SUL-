@@ -29,6 +29,7 @@ sul-launcher.workspace = true
 sul-builds.workspace = true
 sul-mod.workspace = true
 sul-app.workspace = true
+sul-net.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 # The page engine's own interface, to let it rest while SUL is minimised (`rest`). Tauri already uses exactly these.
@@ -38,6 +39,7 @@ windows-core = "0.62"
 [dev-dependencies]
 tempfile = "3"
 sul-stats.workspace = true
+sul-net = { workspace = true, features = ["test-support"] }
 serde_json.workspace = true
 # The mock runtime, to send real IPC messages to the commands in tests (no window is opened).
 tauri = { version = "2.12", features = ["test"] }

@@ -8,10 +8,11 @@
 //!    test until it is added here, which is where a reviewer is asked to decide whether it is safe.
 //! 2. No field or JSON key in SUL's source is named like a secret, except the one type built to hold a webhook address.
 //! 3. That type cannot be written to a file by accident: it does not derive `Serialize` or `Deserialize`.
-//! 4. No crate for a credential store or a network client is declared, because neither is built yet. Whoever adds one
-//!    must update the page's wording in the same change.
-//! 5. The `test-support` feature of `sul-builds` (shared test fixtures that write into temporary folders) is only ever
-//!    switched on from a `[dev-dependencies]` table, so no shipped package carries it.
+//! 4. SUL goes online in one file, to the few places that the page names, and keeps its one key in Windows' own store for
+//!    passwords in one other file (D-227). Both ask Windows itself, so no crate for either is declared. Whoever changes any of
+//!    that must update the page's wording in the same change.
+//! 5. The `test-support` feature of `sul-builds` and of `sul-net` (shared test fixtures) is only ever switched on from a
+//!    `[dev-dependencies]` table, so no shipped package carries it.
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -272,6 +273,7 @@ fn the_scan_covers_the_source_it_is_meant_to() {
         "crates/sul-builds/src/process.rs",
         "crates/sul-mod/src/mods/deploy.rs",
         "crates/sul-app/src/manager.rs",
+        "crates/sul-net/src/online.rs",
     ] {
         assert!(all.iter().any(|(n, _)| n == must), "{must} was not scanned");
     }
@@ -570,6 +572,13 @@ fn the_secret_name_detector_sees_fields_and_keys_and_skips_look_alikes() {
     }
 }
 
+/// Where such a name has to stand: the file and the line. This one is what the web calls the header with SUL's pass for IGDB, which
+/// is in memory only. The key itself is in Windows' store for passwords (`sul_goes_online_in_one_file_and_keeps_its_key_in_one_other`).
+const NAMED_BUT_NOT_KEPT: (&str, &str) = (
+    "crates/sul-net/src/igdb.rs",
+    "headers: &[(\"Client-ID\", key.id()), (\"Authorization\", &says)],",
+);
+
 #[test]
 fn no_field_or_key_is_named_like_a_secret_except_the_webhook_type() {
     let mut hits = Vec::new();
@@ -580,7 +589,9 @@ fn no_field_or_key_is_named_like_a_secret_except_the_webhook_type() {
             continue;
         }
         for (n, line) in production(&name, &text).lines().enumerate() {
-            if SECRET_WORDS.iter().any(|w| looks_like_field(line, w)) {
+            if (name.as_str(), line.trim()) != NAMED_BUT_NOT_KEPT
+                && SECRET_WORDS.iter().any(|w| looks_like_field(line, w))
+            {
                 hits.push(format!("{name}:{}: {}", n + 1, line.trim()));
             }
         }
@@ -619,9 +630,9 @@ fn the_webhook_type_cannot_be_written_to_a_file_by_accident() {
 }
 
 #[test]
-fn no_credential_store_or_network_client_is_declared_yet() {
-    // Webhook sending and Windows Credential Manager storage are decided but not built (docs/decisions/0004). When
-    // either is built this test must be changed together with the Security & Trust page text and the capability matrix.
+fn no_crate_for_a_credential_store_or_a_network_client_is_declared() {
+    // Sending to a webhook is decided but not built (docs/decisions/0004). When a crate for it is added, this test must be changed
+    // together with the Security & Trust page text and the capability matrix.
     let root = repo();
     for manifest in [
         "Cargo.toml",
@@ -704,59 +715,125 @@ fn the_dependency_line_reader_sees_every_way_to_declare_one() {
     assert!(dependency_lines("[package]\nname = \"x\"\n[dependencies]\n# nothing\n").is_empty());
 }
 
+/// What SUL has one way to: what it is, the one file that may name it, and its names.
+const ONE_WAY: &[(&str, &str, &[&str])] = &[
+    (
+        "the internet",
+        "crates/sul-net/src/windows_client.rs",
+        &[
+            "WinHttp",
+            "InternetOpen",
+            "URLDownload",
+            "WSAStartup",
+            "name = \"winhttp\"",
+            "name = \"wininet\"",
+            "name = \"urlmon\"",
+            "name = \"ws2_32\"",
+            "std::net",
+            "TcpStream",
+            "TcpListener",
+            "UdpSocket",
+            "ToSocketAddrs",
+        ],
+    ),
+    (
+        "Windows' store for passwords",
+        "crates/sul-net/src/windows_vault.rs",
+        &[
+            "CredRead",
+            "CredWrite",
+            "CredDelete",
+            "CredEnumerate",
+            "PasswordVault",
+            "CryptProtect",
+            "CryptUnprotect",
+        ],
+    ),
+];
+
 #[test]
-fn sul_net_is_an_empty_boundary_until_the_network_is_decided() {
-    // Owner decision 2026-10-31 (docs/decisions/0006): all network code goes in `sul-net`. Until a network feature is approved the
-    // crate has no dependencies and no code, and nothing refers to it, so "no network crate is compiled into the app" stays true.
-    // When the first network dependency is approved, change this test in the same commit as the page text and the matrix.
-    let root = repo();
-    let manifest = fs::read_to_string(root.join("crates/sul-net/Cargo.toml")).unwrap();
-    assert_eq!(
-        dependency_lines(&manifest),
-        Vec::<String>::new(),
-        "sul-net declares a dependency"
-    );
-
-    let lib = fs::read_to_string(root.join("crates/sul-net/src/lib.rs")).unwrap();
-    let code: Vec<&str> = lib
-        .lines()
-        .map(str::trim)
-        .filter(|l| !l.is_empty() && !l.starts_with("//"))
-        .collect();
-    assert!(
-        code.is_empty(),
-        "sul-net has code before a network feature was approved: {code:?}"
-    );
-    let mut files = Vec::new();
-    rust_files(&root.join("crates/sul-net/src"), &mut files);
-    assert_eq!(files.len(), 1, "sul-net has more than lib.rs: {files:?}");
-
-    let workspace = fs::read_to_string(root.join("Cargo.toml")).unwrap();
-    assert!(
-        workspace.contains("\"crates/sul-net\""),
-        "sul-net is not a workspace member"
-    );
-    for manifest in [
-        "crates/sul-core/Cargo.toml",
-        "crates/sul-trust/Cargo.toml",
-        "crates/sul-quarantine/Cargo.toml",
-        "crates/sul-launcher/Cargo.toml",
-        "crates/sul-builds/Cargo.toml",
-        "crates/sul-mod/Cargo.toml",
-        "crates/sul-app/Cargo.toml",
-        "src-tauri/Cargo.toml",
-    ] {
-        let text = fs::read_to_string(root.join(manifest)).unwrap();
-        assert!(
-            !text.contains("sul-net"),
-            "{manifest} depends on sul-net before a network feature was approved"
-        );
+fn sul_goes_online_in_one_file_and_keeps_its_key_in_one_other() {
+    for (what, way, names) in ONE_WAY {
+        let uses = |(name, text): &(String, String)| {
+            let code = production(name, text);
+            names.iter().any(|n| code.contains(n))
+        };
+        let found: Vec<String> = sources().into_iter().filter(uses).map(|(n, _)| n).collect();
+        assert_eq!(found, [*way], "{what}");
     }
+}
+
+#[test]
+fn the_places_on_the_internet_are_asked_the_safe_way_only() {
+    let (_, way, _) = ONE_WAY[0];
+    let text = fs::read_to_string(repo().join(way)).unwrap();
+    let asks: Vec<String> = production(way, &text)
+        .lines()
+        .filter(|line| line.contains(".send("))
+        .map(|line| line.trim().to_owned())
+        .collect();
+    assert_eq!(asks, ["self.send(question.to.host(), 443, true, question)"]);
+}
+
+/// On Windows a test that opened the real thing would ask the PC it runs on for the owner's key, and use it.
+#[test]
+fn only_the_app_that_the_owner_opened_goes_online_and_no_test_does() {
+    let mut found = Vec::new();
     for (name, text) in sources() {
-        assert!(
-            !text.contains("sul_net"),
-            "{name} uses sul_net before a network feature was approved"
-        );
+        for line in text.lines().map(str::trim) {
+            if line.contains("sul_net::system") || line.contains("AppState::open(") {
+                found.push(format!("{name}: {line}"));
+            }
+        }
+    }
+    let opened = "src-tauri/src/commands.rs: online: online(library_file, sul_net::system),";
+    let by_the_app = "src-tauri/src/lib.rs: ";
+    assert_eq!(found.len(), 2, "{found:?}");
+    assert_eq!(found[0], opened);
+    assert!(found[1].starts_with(by_the_app), "{found:?}");
+}
+
+#[test]
+fn the_page_names_every_place_that_sul_can_ask() {
+    let root = repo();
+    let places = fs::read_to_string(root.join("crates/sul-net/src/place.rs")).unwrap();
+    let hosts: Vec<&str> = places
+        .lines()
+        .filter_map(|line| line.split('"').nth(1))
+        .collect();
+    assert_eq!(hosts, ["id.twitch.tv", "api.igdb.com", "images.igdb.com"]);
+    let page = fs::read_to_string(root.join("ui/src/security.ts")).unwrap();
+    for host in hosts {
+        assert!(page.contains(host), "the page does not name {host}");
+    }
+}
+
+#[test]
+fn only_the_app_uses_sul_net_and_nothing_comes_in_with_it() {
+    let root = repo();
+    let read = |manifest: &str| fs::read_to_string(root.join(manifest)).unwrap();
+    let mut needs = dependency_lines(&read("crates/sul-net/Cargo.toml"));
+    needs.sort();
+    assert_eq!(
+        needs,
+        [
+            "serde.workspace = true",
+            "serde_json.workspace = true",
+            "sul-core.workspace = true",
+            "sul-launcher.workspace = true",
+            "tempfile = \"3\"",
+            "thiserror.workspace = true",
+            "tracing.workspace = true",
+            "zeroize.workspace = true",
+        ],
+        "look at what a new one can do before you add it here"
+    );
+    for krate in SCANNED_CRATES.iter().filter(|krate| **krate != "sul-net") {
+        let manifest = read(&format!("crates/{krate}/Cargo.toml"));
+        let uses = dependency_lines(&manifest)
+            .iter()
+            .any(|line| line.contains("sul-net"));
+        assert!(!uses, "{krate} depends on sul-net, and only the app may");
     }
 }
 
@@ -764,13 +841,15 @@ fn sul_net_is_an_empty_boundary_until_the_network_is_decided() {
 fn the_test_support_feature_is_only_ever_a_dev_dependency() {
     // `sul-builds` has a `test-support` feature that compiles its test fixtures for the tests of crates above it. Those
     // fixtures create files and folders. A package that turned the feature on outside `[dev-dependencies]` would ship
-    // them, and the scan above skips them as test code, so this is what keeps that from happening unseen.
+    // them, and the scan above skips them as test code, so this is what keeps that from happening unseen. The one of
+    // `sul-net` is a made-up internet with a made-up key.
+    let defined_in = ["crates/sul-builds/Cargo.toml", "crates/sul-net/Cargo.toml"];
     let root = repo();
     let mut manifests = vec!["Cargo.toml".to_owned(), "src-tauri/Cargo.toml".to_owned()];
     for krate in SCANNED_CRATES {
         manifests.push(format!("crates/{krate}/Cargo.toml"));
     }
-    let mut seen_definition = false;
+    let mut seen_definitions = 0;
     for manifest in &manifests {
         let text = fs::read_to_string(root.join(manifest)).unwrap();
         let mut table = String::new();
@@ -782,11 +861,11 @@ fn the_test_support_feature_is_only_ever_a_dev_dependency() {
             if line.starts_with('#') || !line.contains("test-support") {
                 continue;
             }
-            let is_the_definition = manifest == "crates/sul-builds/Cargo.toml"
+            let is_the_definition = defined_in.contains(&manifest.as_str())
                 && table == "[features]"
                 && line.starts_with("test-support");
             if is_the_definition {
-                seen_definition = true;
+                seen_definitions += 1;
                 continue;
             }
             assert!(
@@ -795,8 +874,9 @@ fn the_test_support_feature_is_only_ever_a_dev_dependency() {
             );
         }
     }
-    assert!(
-        seen_definition,
-        "the feature is no longer defined in sul-builds; remove this test with it"
+    assert_eq!(
+        seen_definitions,
+        defined_in.len(),
+        "the feature is no longer defined in one of them; take that one off the list"
     );
 }
