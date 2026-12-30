@@ -112,6 +112,12 @@ export function describeDay(day: string, now = new Date(), write = writeDate): s
 /** As a part of a sentence: "today", or "on 14 Mar 2026". */
 export const describeWhen = (day: string): string => describeDay(day, undefined, (day) => `on ${writeDate(day)}`);
 
+/** The time of day, as this computer writes it: "14:05", "02:05 PM" or, in some regions, "02:05 p.m.". */
+export const writeTime = (at: number): string => new Date(at * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+/** With a full stop, unless a time at its end has brought one. */
+export const endSentence = (said: string): string => (said.endsWith(".") ? said : `${said}.`);
+
 /** Without the year, for where that is said already. */
 export const writeDayOfYear = (day: string, month: "long" | "short"): string => dateOf(day).toLocaleDateString([], { day: "numeric", month });
 

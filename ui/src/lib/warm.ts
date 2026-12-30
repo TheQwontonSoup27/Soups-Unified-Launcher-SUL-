@@ -1,4 +1,5 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
+import { writeTime } from "./hours";
 import { messageOf } from "./library";
 import { expectIds } from "./shape";
 import { formatBytes } from "./size";
@@ -88,17 +89,15 @@ export function describeWarm(v: WarmRun): string {
     case "reading":
       if (total === 0) return `Looking which files the ${several ? "games have" : "game has"}…`;
       return `Reading ${several ? `${v.games.length} games` : "the game"} into free memory: ${formatBytes(read)} of ${formatBytes(total)}.`;
-    case "ready": {
-      const at = new Date(v.ended_unix * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    case "ready":
       return [
-        `Ready to play. ${formatBytes(read)} was read into memory at ${at} and stays there until programs need the room.`,
+        `Ready to play. ${formatBytes(read)} was read into memory at ${writeTime(v.ended_unix)} and stays there until programs need the room.`,
         left_out > 0 && `The other ${formatBytes(left_out)} did not fit.${several ? " With fewer games in the list, more of each one fits." : ""}`,
         `Speed: ${formatBytes(v.first_speed)} a second the first time, ${formatBytes(v.speed_now)} a second now.`,
         v.skipped > 0 && `${v.skipped} ${v.skipped === 1 ? "file" : "files"} could not be read.`,
       ]
         .filter(Boolean)
         .join(" ");
-    }
     case "stopped":
       if (v.why === "asked") return `Stopped after ${formatBytes(read)}.`;
       return read === 0 ? "A game is running and needs the drive now. Try again when it has ended." : `Stopped after ${formatBytes(read)}, because a game started.`;

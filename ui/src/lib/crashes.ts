@@ -1,6 +1,6 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
-import { describeNews, describeTime, describeWhen, type GameHours } from "./hours";
+import { describeNews, describeTime, describeWhen, endSentence, writeTime, type GameHours } from "./hours";
 import { isList, notUnderstood } from "./shape";
 import { showInSteam } from "./steam";
 
@@ -95,7 +95,7 @@ export function useCrashes(api: CrashesApi | null, gameIds: string): Map<string,
 /** The day of this time, like "2026-12-28", as this clock counts. */
 const dayOf = (at: number) => new Date(at * 1000).toLocaleDateString("sv");
 
-const when = ({ at }: Crash) => `${describeWhen(dayOf(at))} at ${new Date(at * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
+const when = ({ at }: Crash) => `${describeWhen(dayOf(at))} at ${writeTime(at)}`;
 
 /** For the card of a game: its last crash, unless the game was played on a later day. After a month it is no news any more. */
 export function describeLastCrash({ crashes: [last] }: GameCrashes, hours?: GameHours, now = new Date()): string | null {
@@ -106,9 +106,7 @@ export function describeLastCrash({ crashes: [last] }: GameCrashes, hours?: Game
 export function describeCrash(crash: Crash): string {
   const { program, ran } = crash;
   const after = ran === null ? "" : `, ${ran < 60 ? `${ran} s` : describeTime(Math.floor(ran / 60))} after it started`;
-  const said = `${program} crashed ${when(crash)}${after}`;
-  // In some regions a time already ends with a full stop: "12:05 p.m."
-  return said.endsWith(".") ? said : `${said}.`;
+  return endSentence(`${program} crashed ${when(crash)}${after}`);
 }
 
 /** Whether this happened before, and what that says. What can be tried comes after it. */

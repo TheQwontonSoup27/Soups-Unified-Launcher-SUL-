@@ -128,8 +128,19 @@ describe("its words", () => {
     assert.equal(say({ state: "looking", done: 12, of: 12 }), "Fetching pictures.");
     assert.equal(say({ state: "looking", done: 0, of: 0 }), "Fetching pictures.");
     assert.equal(say({ state: "failed", message: "api.igdb.com cannot be reached. Is this PC online?" }), "SUL stopped looking: api.igdb.com cannot be reached. Is this PC online?");
-    const at = new Date(2026, 11, 30, 14, 5).getTime() / 1000;
-    assert.match(say({ state: "ended", at }), /^Done at 0?2:05\sPM\.$|^Done at 14:05\.$/);
+  });
+
+  test("when it was done, with one full stop, however this computer writes a time", (t) => {
+    for (const [time, end] of [
+      ["14:05", "14:05."],
+      ["02:05 PM", "02:05 PM."],
+      ["02:05 p.m.", "02:05 p.m."],
+    ] as const) {
+      const { mock } = t.mock.method(Date.prototype, "toLocaleTimeString", () => time);
+      const said = describeLookUp({ state: "ended", at: 0 });
+      mock.restore();
+      assert.equal(said, `Done at ${end}`);
+    }
   });
 
   test("what it found", () => {

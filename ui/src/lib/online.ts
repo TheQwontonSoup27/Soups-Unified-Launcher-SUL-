@@ -1,5 +1,6 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { useEffect, useSyncExternalStore } from "react";
+import { endSentence, writeTime } from "./hours";
 import { messageOf, type GameView } from "./library";
 import { has, isList, notUnderstood } from "./shape";
 
@@ -167,7 +168,7 @@ export function describeLookUp(now: LookUp): string {
     case "looking":
       return now.done < now.of ? `Looking games up: ${now.done} of ${now.of}.` : "Fetching pictures.";
     case "ended":
-      return `Done at ${new Date(now.at * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.`;
+      return endSentence(`Done at ${writeTime(now.at)}`);
     case "failed":
       return `SUL stopped looking: ${now.message}`;
   }
