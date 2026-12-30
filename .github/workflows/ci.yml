@@ -91,7 +91,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Continue'
-          cargo clippy -p sul-core -p sul-launcher -p sul-builds -p sul-mod -p sul-app --all-targets --message-format=short -- -D warnings 2>&1 | Tee-Object -FilePath clippy.log
+          cargo clippy -p sul-core -p sul-launcher -p sul-builds -p sul-mod -p sul-app -p sul-net --all-targets --message-format=short -- -D warnings 2>&1 | Tee-Object -FilePath clippy.log
           $code = $LASTEXITCODE
           if ($code -ne 0) { ./.github/scripts/surface-failure.ps1 clippy.log; exit $code }
       # The link check reads the list shared by the owner's projects (D-199). That repository is private since 2026-12-28, so
@@ -110,7 +110,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Continue'
-          cargo test -p sul-core -p sul-launcher -p sul-builds -p sul-mod -p sul-app 2>&1 | Tee-Object -FilePath test.log
+          cargo test -p sul-core -p sul-launcher -p sul-builds -p sul-mod -p sul-app -p sul-net 2>&1 | Tee-Object -FilePath test.log
           $code = $LASTEXITCODE
           if ($code -ne 0) { ./.github/scripts/surface-failure.ps1 test.log; exit $code }
       # The optional Steamworks attachment must keep compiling. Compile only: its test binaries would
