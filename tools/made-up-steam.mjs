@@ -37,6 +37,38 @@ const PLAYED = [
   { app: 9000017, name: "Not for the Dinner Table", mark: 3 },
 ];
 
+/** What Steam's store says about some of them. The texts and the tags' names stand in files of their own; the rest is as Steam writes it. */
+const STORE = {
+  9000001: {
+    about: "Travel through nine kingdoms with a spoon and a friend. Cook what you find, trade what you cook, and win back the soup that the Fork King took.",
+    text: "[h2]Nine kingdoms, one soup[/h2]\n[list][*]Cook alone, or online with [b]up to 4 players[/b].[/list]",
+    tags: ["Cooking", "RPG", "Online Co-Op", "Open World", "Exploration", "Cute", "Funny", "Trading"],
+    values: {
+      oslist: "windows,linux",
+      controller_support: "full",
+      category: features(1, 2, 9, 13, 22, 23, 27, 30, 38, 39, 44, 57, 61, 62, 64, 65, 66, 78, 79),
+      associations: { 0: { type: "developer", name: "Ladle Works" }, 1: { type: "publisher", name: "Big Bowl Games" } },
+      supported_languages: {
+        english: { supported: "true", full_audio: "true", subtitles: "true" },
+        french: { supported: "true", subtitles: "true" },
+        german: { supported: "1", subtitles: "1" },
+        japanese: { supported: "true", full_audio: "true" },
+        schinese: { supported: "1" },
+      },
+      steam_deck_compatibility: { category: 3, steam_machine_compatibility: 3 },
+      steam_release_date: 1_710_435_600,
+      review_score: 8,
+      review_percentage: 91,
+      metacritic_score: 84,
+    },
+  },
+  // Its page was never opened in Steam.
+  9000002: {
+    tags: ["Racing", "Arcade", "Physics"],
+    values: { oslist: "windows", category: features(1, 2, 24, 36, 37, 22, 35), associations: { 0: { type: "developer", name: "Pan and Pot" }, 1: { type: "publisher", name: "Pan and Pot" } }, review_score: 5, review_percentage: 58 },
+  },
+};
+
 /** What can be achieved in some of them. `ago` is how many days ago it was unlocked, `goal` what the game counts for it, and `gone` that nobody can get it any more. */
 const ACHIEVEMENTS = {
   9000001: [
@@ -102,15 +134,20 @@ function picture(width, height, top, bottom) {
   return Buffer.concat([Buffer.from("\x89PNG\r\n\x1a\n", "latin1"), chunk("IHDR", header), chunk("IDAT", deflateSync(rows)), chunk("IEND", Buffer.alloc(0))]);
 }
 
+/** What a game can do, by Steam's numbers. */
+function features(...numbers) {
+  return Object.fromEntries(numbers.map((number) => [`category_${number}`, 1]));
+}
+
 const be32 = (n) => Buffer.from([n >>> 24, n >>> 16, n >>> 8, n]);
 const le32 = (...numbers) => Buffer.concat(numbers.map((n) => be32(n).reverse()));
 const text = (s) => Buffer.from(`${s}\0`);
 
-/** How Steam writes down names with a text, a whole number or more such names behind each. */
-function written(names) {
+/** How Steam writes down names with a text, a whole number or more such names behind each. `spell` writes a name. */
+function written(names, spell = text) {
   const each = Object.entries(names).map(([name, value]) => {
-    const [sort, content] = typeof value === "string" ? [1, text(value)] : typeof value === "number" ? [2, le32(value)] : [0, written(value)];
-    return Buffer.concat([Buffer.from([sort]), text(name), content]);
+    const [sort, content] = typeof value === "string" ? [1, text(value)] : typeof value === "number" ? [2, le32(value)] : [0, written(value, spell)];
+    return Buffer.concat([Buffer.from([sort]), spell(name), content]);
   });
   return Buffer.concat([...each, Buffer.from([8])]);
 }
@@ -150,15 +187,22 @@ function listOf(app) {
   return ((h ^ (h >>> 16)) >>> 0) % 256;
 }
 
-/** One of Steam's lists: eleven numbers, the index, the words that serve as keys, and what is said about each game. */
+/** The names that Steam's players gave the games. Steam's lists know them by their numbers. */
+const TAGS = [...new Set(Object.values(STORE).flatMap(({ tags }) => tags))];
+
+/** One of Steam's lists: eleven numbers, the index, the names that stand in it, and what is said about each game. */
 function steamList(number, apps) {
-  const KEYS = ["appinfo", "appid", "common", "name", "content_descriptors", "0", "depots", "branches", "public", "buildid", "timeupdated"];
-  const [block, word, whole, end] = [0, 1, 2, 8].map((n) => Buffer.from([n]));
+  const names = [];
+  const spell = (name) => {
+    if (!names.includes(name)) names.push(name);
+    return le32(names.indexOf(name));
+  };
   const about = apps.map(({ app, name, mark = 0, out }) => {
-    const common = Buffer.concat([word, le32(3), text(name), block, le32(4), whole, le32(5, mark), end]);
-    const version = Buffer.concat([whole, le32(9, NEWEST), whole, le32(10, Math.floor(Date.now() / 1000) - out * DAY)]);
-    const depots = out === undefined ? Buffer.alloc(0) : Buffer.concat([block, le32(6), block, le32(7), block, le32(8), version, end, end, end]);
-    return Buffer.concat([Buffer.alloc(20), block, le32(0), whole, le32(1, app), block, le32(2), common, end, depots, end, end]);
+    const { tags = [], values } = STORE[app] ?? {};
+    const common = { name, content_descriptors: { 0: mark }, store_tags: Object.fromEntries(tags.map((tag, n) => [n, TAGS.indexOf(tag)])), ...values };
+    const newest = { buildid: NEWEST, timeupdated: Math.floor(Date.now() / 1000) - out * DAY };
+    const depots = out === undefined ? {} : { depots: { branches: { public: newest } } };
+    return Buffer.concat([Buffer.alloc(20), written({ appinfo: { appid: app, common, ...depots } }, spell)]);
   });
   let at = 0;
   const index = apps.map(({ app, kind = 1 }, i) => {
@@ -166,9 +210,9 @@ function steamList(number, apps) {
     at += about[i].length;
     return Buffer.concat(entry);
   });
-  const [indexed, keys] = [Buffer.concat(index), Buffer.concat(KEYS.map(text))];
-  const header = le32(0x0756442a, 1, number, 256, apps.length, indexed.length, KEYS.length, keys.length, at, 0, 0);
-  return Buffer.concat([header, indexed, keys, ...about]);
+  const [indexed, spelled] = [Buffer.concat(index), Buffer.concat(names.map(text))];
+  const header = le32(0x0756442a, 1, number, 256, apps.length, indexed.length, names.length, spelled.length, at, 0, 0);
+  return Buffer.concat([header, indexed, spelled, ...about]);
 }
 
 /** What Windows writes down when the game in `folder` crashes: Windows 10 gives the values no names. */
@@ -221,6 +265,11 @@ export function makeUpSteam(folder, more = 0) {
   }
   const lists = Map.groupBy([...LISTED, ...PLAYED], ({ app }) => listOf(app));
   for (const [number, apps] of lists) put(`Steam/appcache/appinfo/appinfo_${number.toString(16).padStart(2, "0")}.vdf`, steamList(number, apps));
+
+  put("Steam/appcache/localization.vdf", `"localization" { "english" { "store_tags" { ${TAGS.map((tag, n) => `"${n}" "${tag}"`).join(" ")} } } }`);
+  for (const [app, { about, text }] of Object.entries(STORE)) {
+    if (about) put(`Steam/userdata/${ACCOUNT}/config/librarycache/${app}.json`, [["descriptions", { version: 1, data: { strFullDescription: text, strSnippet: about } }]]);
+  }
 
   for (const [app, all] of Object.entries(ACHIEVEMENTS)) {
     const { schema, own } = achievementFiles(Number(app), all);

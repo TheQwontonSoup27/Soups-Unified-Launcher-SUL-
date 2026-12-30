@@ -34,8 +34,8 @@ use sul_launcher::pictures::{self, SteamPictures};
 use sul_launcher::play::{Played, Player};
 use sul_launcher::registry::{
     AchievementSet, GameScanner, NewestHere, NoHours, SteamAchievements, SteamHours, SteamLibrary,
-    newest_here, paths, system_achievements, system_hours, system_libraries, system_pictures,
-    system_scanner,
+    SteamStore, StorePage, newest_here, paths, system_achievements, system_hours, system_libraries,
+    system_pictures, system_scanner, system_store,
 };
 use sul_launcher::service::{
     FolderView, GameView, LibraryService, MatrixView, ProgramsView, ScanView,
@@ -57,6 +57,9 @@ type HoursOf = Arc<dyn Fn() -> Result<SteamHours, NoHours> + Send + Sync>;
 
 /// Where Steam keeps the achievements of the account that is signed in now, if both are known.
 type AchievementsIn = Arc<dyn Fn() -> Option<SteamAchievements> + Send + Sync>;
+
+/// What Steam keeps of its store on this PC, if there is a Steam.
+type StoreIn = Arc<dyn Fn() -> Option<SteamStore> + Send + Sync>;
 
 /// What has to be asked about the PC to tell which games are worth the fast drive.
 pub(crate) struct Drives {
@@ -102,6 +105,7 @@ pub struct AppState {
     /// The achievements the owner unlocked, kept beside the library file.
     achievements: Opened<AchievementsService>,
     achievements_in: AchievementsIn,
+    store_in: StoreIn,
     /// Steam's own pictures on this PC, or why there are none.
     pictures: Opened<SteamPictures>,
     drives: Arc<Drives>,
@@ -187,6 +191,7 @@ impl AppState {
                     .map_err(|e| format!("the saved achievements could not be opened: {e}"))
             }))),
             achievements_in: Arc::new(system_achievements),
+            store_in: Arc::new(system_store),
             pictures: Arc::new(LazyLock::new(Box::new(|| {
                 system_pictures().ok_or_else(|| NoHours::NoSteam.to_string())
             }))),
@@ -239,6 +244,15 @@ impl AppState {
     pub(crate) fn with_achievements(self, achievements: SteamAchievements) -> Self {
         Self {
             achievements_in: Arc::new(move || Some(achievements.clone())),
+            ..self
+        }
+    }
+
+    /// As it was, but `store` answers for the Steam of this PC.
+    #[cfg(test)]
+    pub(crate) fn with_store(self, store: SteamStore) -> Self {
+        Self {
+            store_in: Arc::new(move || Some(store.clone())),
             ..self
         }
     }
@@ -736,6 +750,41 @@ pub async fn achievements_of(
     blocking(move || {
         let sets = || (app.achievements_in)()?.of(paths::steam_app(&game_id)?);
         Ok(sets().unwrap_or_default())
+    })
+    .await
+}
+
+// ---------------------------------------------------------------------------------------------
+// What Steam's store says
+// ---------------------------------------------------------------------------------------------
+
+/// What Steam's store says about a game, as far as Steam keeps it on this PC. Nothing for a game that is not from Steam.
+#[tauri::command]
+pub async fn store_page(
+    game_id: String,
+    state: State<'_, AppState>,
+) -> Result<Option<StorePage>, String> {
+    let app = state.inner().clone();
+    blocking(move || Ok((app.store_in)().and_then(|store| store.page(paths::steam_app(&game_id)?))))
+        .await
+}
+
+/// What kind of games the library has, in the words of Steam's players and the best word first, by the game's id.
+#[tauri::command]
+pub async fn steam_tags(
+    state: State<'_, AppState>,
+) -> Result<BTreeMap<String, Vec<String>>, String> {
+    let app = state.inner().clone();
+    blocking(move || {
+        let games = app
+            .games()?
+            .into_iter()
+            .filter_map(|game| game.steam_app_id);
+        let tags = (app.store_in)().map(|store| store.tags(games));
+        let tags = tags.unwrap_or_default().into_iter();
+        Ok(tags
+            .map(|(app, tags)| (paths::steam_id(app), tags))
+            .collect())
     })
     .await
 }

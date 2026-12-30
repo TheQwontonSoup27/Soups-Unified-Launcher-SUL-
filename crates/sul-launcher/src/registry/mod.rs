@@ -27,6 +27,7 @@ mod steam_apps;
 mod steam_binary;
 mod steam_hours;
 mod steam_library;
+mod steam_store;
 mod title;
 mod uninstall;
 mod vdf;
@@ -44,8 +45,10 @@ pub use steam_achievements::{Achievement, AchievementSet, SteamAchievements};
 pub use steam_apps::{SteamApp, SteamApps};
 pub use steam_hours::{
     NoHours, SteamHours, system_achievements, system_hours, system_libraries, system_pictures,
+    system_store,
 };
 pub use steam_library::{NewestHere, SteamLibrary, newest_here};
+pub use steam_store::{SteamStore, StorePage};
 
 #[cfg(windows)]
 pub use access::WindowsRegistry;

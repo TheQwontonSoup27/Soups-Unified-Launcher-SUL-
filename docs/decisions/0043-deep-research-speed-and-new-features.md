@@ -69,7 +69,7 @@ Size: S = about a session, M = a few, L = many. "Step" is where it joins `docs/B
 | 24 | **Screenshot shelf.** Every screenshot from Steam, NVIDIA and Windows, by game | 0 hits in the plan | 5, M | – |
 | 25 | **The PC's own record.** Heat over months ("time to dust the fans"), drives, a program that suddenly writes a lot (two graphics drivers of 2026 wrote up to 30 GB an hour), and "what would a new part give me?" from his own numbers | Built from what steps 7 and 8 measure anyway | 8, M | Graphics driver tools give most of it without an administrator |
 
-Lower down, kept for later: remembering volume and sound device per game; power cost per session; a home app for Windows' Xbox mode (needs a signed package); hours to finish a game; price alerts; settings finder (FrameForge, MIT, tries it).
+Lower down, kept for later: a button "What can we play together?" (what each game can do is known since D-224); remembering volume and sound device per game; power cost per session; a home app for Windows' Xbox mode (needs a signed package); hours to finish a game; price alerts; settings finder (FrameForge, MIT, tries it).
 
 ## 4. What this changes for steps that are already planned
 

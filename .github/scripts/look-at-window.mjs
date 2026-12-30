@@ -3,10 +3,10 @@
 //
 //     node .github/scripts/look-at-window.mjs PORT
 //
-// It checks that the made-up games, hours, achievements, new versions and pictures arrive on the page, and that SUL says why the one
-// that crashed did so. It measures how long SUL's Rust side takes to answer the page, over Tauri's own channel and, for comparison,
-// as text, which Tauri falls back to when it cannot use the channel. And it writes pictures of the window into the log as text: each
-// line "PICTURE name part" holds the next part of a JPEG.
+// It checks that the made-up games, hours, achievements, new versions, pictures and what Steam's store says arrive on the page, and
+// that SUL says why the one that crashed did so. It measures how long SUL's Rust side takes to answer the page, over Tauri's own
+// channel and, for comparison, as text, which Tauri falls back to when it cannot use the channel. And it writes pictures of the
+// window into the log as text: each line "PICTURE name part" holds the next part of a JPEG.
 const port = process.argv[2];
 
 async function pageOfSul() {
@@ -92,6 +92,13 @@ await until("the new version in the details, and that it is here", () => {
 });
 await sleep(500);
 await picture("new-version.jpg");
+await until("what Steam's store says about the game, and with how many one can play it", () => {
+  const about = document.querySelector(".about-game");
+  about?.scrollIntoView();
+  return !!about?.textContent.includes("Its description says “up to 4 players”");
+});
+await sleep(500);
+await picture("about.jpg");
 await until("the achievements in the details", () => {
   const list = document.querySelector(".achievements");
   list?.scrollIntoView();
@@ -117,7 +124,7 @@ await until("the year, with a picture or a letter for each game", () => {
 await picture("year.jpg");
 
 // 3. How long an answer takes.
-const asks = [["app_info", {}, 200], ["list_games", {}, 60], ["hours_view", { utcOffsetMinutes: 0 }, 30], ["achievements_view", {}, 30], ["achievements_of", { gameId: "steam-9000001" }, 60], ["newest_version", { gameId: "steam-9000001" }, 60], ["fast_drive", { utcOffsetMinutes: 0 }, 30], ["crashes_view", {}, 30], ["game_cover", { gameId: "steam-9000001" }, 60]];
+const asks = [["app_info", {}, 200], ["list_games", {}, 60], ["hours_view", { utcOffsetMinutes: 0 }, 30], ["achievements_view", {}, 30], ["achievements_of", { gameId: "steam-9000001" }, 60], ["newest_version", { gameId: "steam-9000001" }, 60], ["store_page", { gameId: "steam-9000001" }, 60], ["steam_tags", {}, 30], ["fast_drive", { utcOffsetMinutes: 0 }, 30], ["crashes_view", {}, 30], ["game_cover", { gameId: "steam-9000001" }, 60]];
 const time = () => inPage(async (asks) => {
   const lines = [];
   for (const [name, args, times] of asks) {

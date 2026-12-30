@@ -8,9 +8,9 @@ import { describeLaunchState } from "../lib/playing";
 
 /**
  * Everything SUL knows about one game (spec 1.1), opened from the game's card. What a player looks for comes first: whether it is
- * running, how long it was played, why it crashed, whether it got a new version since, and its achievements. Then, side by side, the
- * owner's own categories, the picture, and the builds with the adapter, the weakest capability label and plain notes about what is
- * missing.
+ * running, how long it was played, why it crashed, whether it got a new version since, what kind of game it is, and its achievements.
+ * Then, side by side, the owner's own categories, the picture, and the builds with the adapter, the weakest capability label and plain
+ * notes about what is missing.
  *
  * `onChooseProgram` asks for the program that starts it; without it, the game is one that Steam starts.
  *
@@ -27,6 +27,7 @@ export function GameDetailPanel({
   onChooseProgram,
   crashes,
   newVersion,
+  about,
   achievements,
   onNewPicture,
 }: {
@@ -39,6 +40,7 @@ export function GameDetailPanel({
   onChooseProgram?: () => void;
   crashes?: ReactNode;
   newVersion?: ReactNode;
+  about?: ReactNode;
   achievements?: ReactNode;
   onNewPicture?: () => void;
 }) {
@@ -76,6 +78,7 @@ export function GameDetailPanel({
           </div>
           {crashes}
           {newVersion}
+          {about}
           {achievements}
 
           <div aria-label="Categories of this game">

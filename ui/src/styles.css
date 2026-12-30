@@ -208,10 +208,12 @@ button.tag { background:var(--button); color:var(--button-text); cursor:pointer;
 .game-detail .tag-list { display:flex; flex-wrap:wrap; gap:8px; list-style:none; margin:0 0 8px; padding:0; }
 .game-detail .tag-list li { display:inline-flex; align-items:center; gap:6px; }
 .game-detail .tag-list .btn { padding:2px 8px; font-size:12px; }
-.new-version { display:grid; gap:10px; }
+.new-version, .about-game { display:grid; gap:10px; }
+.about-game .tag-list { margin:0; } .about-game dl { display:grid; grid-template-columns:repeat(auto-fit,minmax(max(300px,50% - 16px),1fr)); gap:6px 32px; margin:0; } .about-game dl div { display:grid; grid-template-columns:110px 1fr; } .about-game dt { color:var(--muted); } .about-game dd { margin:0; }
 .crash summary { font-weight:700; cursor:pointer; } .crash > :not(summary) { margin-top:10px; } .crash ul { margin-bottom:0; padding-left:20px; } .crash li { overflow-wrap:anywhere; }
 /* What is unlocked and what is still to get stand side by side where there is room. */
 .achievements { display:grid; grid-template-columns:repeat(auto-fit,minmax(max(300px,50% - 16px),1fr)); gap:10px 32px; } .achievements > :not(div) { grid-column:1/-1; } .achievements .btn { justify-self:start; }
+.achievements > p::first-letter { text-transform:uppercase; }
 .achievements h5 { display:flex; align-items:center; gap:8px; margin:6px 0 0; font-size:inherit; }
 .achievements ul { list-style:none; display:grid; gap:8px; margin:6px 0 0; padding:0; }
 .achievements li { display:grid; grid-template-columns:1fr auto; gap:0 16px; }

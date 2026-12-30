@@ -15,7 +15,7 @@ use sul_launcher::pictures::SteamPictures;
 use sul_launcher::play::{Computer, End, Player, Running, Shown};
 use sul_launcher::registry::{
     GameScanner, GameSource, InstalledGame, NoHours, SteamAchievements, SteamApps, SteamHours,
-    SteamLibrary,
+    SteamLibrary, SteamStore,
 };
 use sul_launcher::service::LibraryService;
 use sul_launcher::steam::{ClientProbe, SteamManager, UrlOpener};
@@ -245,6 +245,7 @@ fn shell_with(
         })
         .with_pictures(SteamPictures::new(&steam, None))
         .with_achievements(SteamAchievements::new(&steam, 1001))
+        .with_store(SteamStore::new(&steam, Some(1001)))
         .with_player(Player::new(computer.clone(), [Duration::ZERO; 2]))
         .with_drives(Drives {
             libraries: Box::new(Vec::new),
@@ -279,16 +280,19 @@ fn steam_counted(steam: &Path) -> Result<SteamHours, NoHours> {
     })
 }
 
-/// Steam's list with the game 480, whose newest version has the number `build`.
+/// Steam's list with the game 480, whose newest version has the number `build`. It is played with friends and has the tag 122.
 fn steam_list(build: u32) -> Vec<u8> {
     let bytes =
         |numbers: &[u32]| -> Vec<u8> { numbers.iter().flat_map(|n| n.to_le_bytes()).collect() };
-    let words = b"appinfo\0depots\0branches\0public\0buildid\0timeupdated\0";
+    let words = b"appinfo\0depots\0branches\0public\0buildid\0timeupdated\0common\0category\0category_38\0store_tags\0";
     let block = |word| [vec![0], bytes(&[word])].concat();
     let number = |word, n| [vec![2], bytes(&[word, n])].concat();
     let blocks = [block(0), block(1), block(2), block(3)].concat();
-    let version = [number(4, build), number(5, 1_770_000_000)].concat();
-    let about = [vec![0; 20], blocks, version, vec![8; 5]].concat();
+    let version = [number(4, build), number(5, 1_770_000_000), vec![8; 3]].concat();
+    let category = [block(7), number(8, 1), vec![8]].concat();
+    let tags = [block(9), number(0, 122), vec![8]].concat();
+    let common = [block(6), category, tags, vec![8]].concat();
+    let about = [vec![0; 20], blocks, version, common, vec![8; 2]].concat();
     let size = about.len() as u32;
     let index = [
         bytes(&[480, 0, size, 0, 1, 1]),
@@ -305,7 +309,7 @@ fn steam_list(build: u32) -> Vec<u8> {
         256,
         1,
         indexed,
-        6,
+        10,
         spelled,
         size,
         0,
@@ -424,6 +428,8 @@ fn every_command_the_page_knows_is_reachable_and_its_refusals_are_in_the_log() {
         ("hours_forget", json!({})),
         ("achievements_view", json!({})),
         ("achievements_of", json!({ "gameId": "x" })),
+        ("store_page", json!({ "gameId": "x" })),
+        ("steam_tags", json!({})),
         ("game_cover", json!({ "gameId": "x" })),
         ("folders_view", json!({})),
         (
@@ -1398,6 +1404,39 @@ fn the_page_gets_the_achievements_and_can_delete_them() {
     // What SUL counted is deleted all at once.
     shell.call("hours_forget", json!({})).unwrap();
     assert!(!kept().contains("SPOON"));
+}
+
+/// How Steam's files are read is tested where that is written (`sul_launcher::registry`).
+#[test]
+fn the_page_gets_what_steams_store_says_about_a_game() {
+    let dir = tempfile::tempdir().unwrap();
+    let put = |name: &str, content: &[u8]| {
+        let path = dir.path().join("Steam").join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, content).unwrap();
+    };
+    put("appcache/appinfo/appinfo_a9.vdf", &steam_list(9));
+    let names = br#""localization" { "english" { "store_tags" { "122" "RPG" } } }"#;
+    put("appcache/localization.vdf", names);
+    let about = br#"[["descriptions", { "data": { "strSnippet": "Eat soup.", "strFullDescription": "Eat [b]more[/b]." } }]]"#;
+    put("userdata/1001/config/librarycache/480.json", about);
+    let soup = game("steam-480", "Soup", GameSource::Steam, Some("480"));
+    let shell = shell_in(dir, [steam_and_gog(), vec![soup]].concat());
+
+    let of = |id: &str| shell.call("store_page", json!({ "gameId": id })).unwrap();
+    let page = json!({
+        "about": "Eat soup.", "text": "Eat [b]more[/b].", "tags": ["RPG"], "features": [38], "controller": null, "systems": [],
+        "deck": null, "machine": null, "frame": null, "needs_internet": false, "languages": [],
+        "developers": [], "publishers": [], "out": null, "reviews": null, "critics": null,
+    });
+    assert_eq!(of("steam-480"), page);
+    for none in ["steam-553850", "gog-1", "steam-../480"] {
+        assert_eq!(of(none), json!(null), "{none}");
+    }
+    assert_eq!(
+        shell.call("steam_tags", json!({})),
+        Ok(json!({ "steam-480": ["RPG"] }))
+    );
 }
 
 /// Which picture Steam has is tested where that is written (`sul_launcher::pictures`).

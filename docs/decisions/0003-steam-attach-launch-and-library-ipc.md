@@ -46,6 +46,7 @@ which the operating system hands to the running Steam client or uses to start St
   For the fast drive (D-220): `fast_drive`, which games are worth it, or nothing. For new versions (D-221): `newest_version`, whether the
   newest one is on this PC. `show_in_steam` asks Steam for the properties of a game or for its news, and for no other page.
   For crashes (D-222): `crashes_view`, which games crashed lately and why.
+  For what Steam's store says (D-224): `store_page`, all about one game, or nothing; `steam_tags`, Steam's tags for every game in the library, the best one first.
 - All rules live in `sul-launcher`: the matrix refuses a tick it does not allow (Steam headless on a non-Steam game), unknown games and
   feature ids are refused, and a change is saved atomically before it becomes the live state. The UI only explains the rules.
 - The library file lives in the data folder: next to the app in portable mode, the per-user app data folder otherwise.

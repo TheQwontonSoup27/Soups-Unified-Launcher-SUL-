@@ -62,7 +62,7 @@ impl SteamApps {
         self.look(wanted, newest)
     }
 
-    fn look<T>(
+    pub(super) fn look<T>(
         &self,
         wanted: impl IntoIterator<Item = u32>,
         answer: Answer<T>,
@@ -86,10 +86,10 @@ impl SteamApps {
 }
 
 /// Finds an answer in the values of one game, with the words that are used as keys, and what kind of thing it is.
-type Answer<T> = fn(Bytes, &[&[u8]], u32) -> Option<T>;
+pub(super) type Answer<T> = fn(Bytes, &[&[u8]], u32) -> Option<T>;
 
 /// The number of the file that holds a game: Steam mixes the bits of the game's number, so that the files get equally long.
-fn file_of(app: u32) -> u32 {
+pub(super) fn file_of(app: u32) -> u32 {
     let mut h = app;
     h ^= h >> 16;
     h = h.wrapping_mul(0x85EB_CA6B);
@@ -228,7 +228,7 @@ fn newest(values: Bytes, words: &[&[u8]], _kind: u32) -> Option<Version> {
 }
 
 /// A key is the place of its word in the list of words.
-fn word_of<'a>(words: &[&'a [u8]]) -> impl FnMut(&mut Bytes<'a>) -> Option<&'a [u8]> {
+pub(super) fn word_of<'a>(words: &[&'a [u8]]) -> impl FnMut(&mut Bytes<'a>) -> Option<&'a [u8]> {
     move |bytes| words.get(bytes.number()? as usize).copied()
 }
 
@@ -237,7 +237,7 @@ fn word_of<'a>(words: &[&'a [u8]]) -> impl FnMut(&mut Bytes<'a>) -> Option<&'a [
 pub(crate) mod fake {
     use super::*;
 
-    const WORDS: [&str; 16] = [
+    const WORDS: [&str; 52] = [
         "appinfo",
         "appid",
         "common",
@@ -254,6 +254,43 @@ pub(crate) mod fake {
         "beta",
         "buildid",
         "timeupdated",
+        // Those of the store's pages.
+        "oslist",
+        "controller_support",
+        "review_score",
+        "review_percentage",
+        "metacritic_score",
+        "steam_release_date",
+        "original_release_date",
+        "category",
+        "category_2",
+        "category_18",
+        "category_28",
+        "category_38",
+        "category_62",
+        "category_x",
+        "store_tags",
+        "2",
+        "3",
+        "10",
+        "associations",
+        "supported_languages",
+        "english",
+        "german",
+        "koreana",
+        "latam",
+        "supported",
+        "full_audio",
+        "subtitles",
+        "steam_deck_compatibility",
+        "steamos_compatibility",
+        "steam_machine_compatibility",
+        "steam_frame_compatibility",
+        "configuration",
+        "requires_internet_for_singleplayer",
+        "extended",
+        "developer",
+        "tests",
     ];
 
     /// One value: its sort, its key, and what it holds.
@@ -262,15 +299,15 @@ pub(crate) mod fake {
         [&[sort], &key.to_le_bytes()[..], holds].concat()
     }
 
-    fn text(key: &str, text: &str) -> Vec<u8> {
+    pub fn text(key: &str, text: &str) -> Vec<u8> {
         value(1, key, &[text.as_bytes(), &[0]].concat())
     }
 
-    fn number(key: &str, number: u32) -> Vec<u8> {
+    pub fn number(key: &str, number: u32) -> Vec<u8> {
         value(2, key, &number.to_le_bytes())
     }
 
-    fn block(key: &str, inside: &[Vec<u8>]) -> Vec<u8> {
+    pub fn block(key: &str, inside: &[Vec<u8>]) -> Vec<u8> {
         value(0, key, &[inside.concat(), vec![8]].concat())
     }
 
@@ -323,9 +360,19 @@ pub(crate) mod fake {
 
     /// A file as Steam writes it, with these games.
     pub fn file(number_of_file: u32, games: &[Made], versions: &[Out]) -> Vec<u8> {
+        let values =
+            |(app, kind, name, mark): &Made| (*app, *kind, values(*app, name, *mark, versions));
+        file_of_values(
+            number_of_file,
+            &games.iter().map(values).collect::<Vec<_>>(),
+        )
+    }
+
+    /// The same, with the number, the kind and the values of each game.
+    pub fn file_of_values(number_of_file: u32, games: &[(u32, u32, Vec<u8>)]) -> Vec<u8> {
         let (mut index, mut data) = (Vec::new(), Vec::new());
-        for (app, kind, name, mark) in games {
-            let entry = [vec![7; 20], values(*app, name, *mark, versions), vec![8]].concat();
+        for (app, kind, values) in games {
+            let entry = [&[7; 20], &values[..], &[8]].concat();
             for n in [*app, data.len() as u32, entry.len() as u32, 74, 1, 2] {
                 index.extend(n.to_le_bytes());
             }

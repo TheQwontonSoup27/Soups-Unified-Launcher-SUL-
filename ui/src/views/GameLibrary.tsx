@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { MOCK_CAPABILITIES, STATUS_HELP, STATUS_ORDER, weakestStatus } from "../capabilities";
+import { AboutGame } from "../components/AboutGame";
 import { Achievements } from "../components/Achievements";
 import { CategoryChips } from "../components/CategoryChips";
 import { Crashes } from "../components/Crashes";
@@ -25,6 +26,7 @@ import { LOOK_MS, LibraryController, PLAY_POLL_MS, filterGames, tauriLibraryApi,
 import type { ManagerApi } from "../lib/manager";
 import type { NewVersionApi } from "../lib/newVersion";
 import type { PlayApi } from "../lib/playing";
+import type { StorePageApi } from "../lib/storePage";
 import { WARM_POLL_MS, WarmController, tauriWarmApi, type WarmApi } from "../lib/warm";
 import type { Status } from "../types";
 
@@ -42,9 +44,10 @@ function headline(game: string): Status {
  * folders-and-builds panel and `playApi` the backend of the Play panel; when a test hands the page a fake library
  * backend and no manager or play backend, that panel gets none rather than reaching for the real one. `catalogueApi` is the
  * backend of the categories and the game details, `warmApi` the one of the warm-up, `fastDriveApi` the one of the advice about the
- * fast drive, `foldersApi` the one of the folders the owner added, `newVersionApi` the one of the new versions in the details and
- * `crashesApi` the one of the crashes, treated the same way. `hours` and `covers` are the app's one controller of the hours and its
- * one store of the pictures; without them the cards say nothing about hours and have no picture.
+ * fast drive, `foldersApi` the one of the folders the owner added, `newVersionApi` the one of the new versions in the details,
+ * `storeApi` the one of what Steam's store says there and `crashesApi` the one of the crashes, treated the same way. `hours` and
+ * `covers` are the app's one controller of the hours and its one store of the pictures; without them the cards say nothing about
+ * hours and have no picture.
  */
 export default function GameLibrary({
   api,
@@ -55,6 +58,7 @@ export default function GameLibrary({
   fastDriveApi,
   foldersApi,
   newVersionApi,
+  storeApi,
   crashesApi,
   hours,
   covers,
@@ -68,6 +72,7 @@ export default function GameLibrary({
   fastDriveApi?: FastDriveApi | null;
   foldersApi?: FoldersApi | null;
   newVersionApi?: NewVersionApi | null;
+  storeApi?: StorePageApi | null;
   crashesApi?: CrashesApi | null;
   hours?: HoursController;
   covers?: Covers;
@@ -193,6 +198,7 @@ export default function GameLibrary({
                     onChooseProgram={game.present && game.steam_app_id === null ? () => controller.choose(game) : undefined}
                     crashes={<Crashes api={windows} game={game} found={crashed.get(game.id)} hours={played.get(game.id)} />}
                     newVersion={<NewVersion api={newVersionApi === undefined && api !== undefined ? null : newVersionApi} game={game} hours={played.get(game.id)} />}
+                    about={<AboutGame api={storeApi === undefined && api !== undefined ? null : storeApi} game={game} />}
                     achievements={<Achievements hours={time} gameId={game.id} tally={tallies[game.id]} />}
                     onNewPicture={() => covers?.again(game.id)}
                   />

@@ -31,7 +31,12 @@ foreach ($folder in $game, (Join-Path $root 'link')) {
     if (-not $crash.WaitForExit(30000)) { $crash.Kill(); Write-Host '::warning::the game that crashes did not end by itself' }
     Write-Host ('{0}\SoupQuest.exe ended with 0x{1:x8}' -f $folder, $crash.ExitCode)
 }
-$notes = @(Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Id = 1000; StartTime = $began } -ErrorAction SilentlyContinue)
+# Windows writes them down only some time after the end.
+foreach ($second in 1..30) {
+    $notes = @(Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Id = 1000; StartTime = $began } -ErrorAction SilentlyContinue)
+    if ($notes.Count -ge 2) { break }
+    Start-Sleep -Seconds 1
+}
 Write-Host "Windows wrote $($notes.Count) notes about it:"
 $notes | ForEach-Object { Write-Host $_.ToXml() }
 

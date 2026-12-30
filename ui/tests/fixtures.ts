@@ -1,4 +1,5 @@
 import type { Compatibility, FeatureId, FeatureRowView, GameView, LibraryApi, MatrixView } from "../src/lib/library";
+import type { StorePage } from "../src/lib/storePage";
 
 export const MB = 1024 ** 2;
 export const GB = 1024 ** 3;
@@ -47,6 +48,27 @@ export const puzzleGame: GameView = {
 };
 
 export const adultGame: GameView = { ...puzzleGame, id: "lib-grown-up-1", name: "Grown Up", install_dir: "E:\\Mine\\Cards\\GrownUp-1.0-pc", kind: "Card games", adult: true };
+
+/** What Steam's store says about a game: nothing but this. */
+export const storePage = (page: Partial<StorePage> = {}): StorePage => ({
+  about: null,
+  text: null,
+  tags: [],
+  features: [],
+  controller: null,
+  systems: [],
+  deck: null,
+  machine: null,
+  frame: null,
+  needs_internet: false,
+  languages: [],
+  developers: [],
+  publishers: [],
+  out: null,
+  reviews: null,
+  critics: null,
+  ...page,
+});
 
 /** A library that lists these games and does nothing else, for tests of other parts of the page. */
 export function aLibrary(games: GameView[]): LibraryApi {

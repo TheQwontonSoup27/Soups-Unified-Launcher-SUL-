@@ -160,6 +160,8 @@ fn handlers<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Sen
         commands::hours_forget,
         commands::achievements_view,
         commands::achievements_of,
+        commands::store_page,
+        commands::steam_tags,
         commands::folders_view,
         commands::folders_add,
         commands::folders_remove,
