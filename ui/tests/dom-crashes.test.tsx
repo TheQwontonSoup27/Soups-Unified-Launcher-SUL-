@@ -18,6 +18,8 @@ const noon = (daysAgo: number) => {
   return new Date(now.getFullYear(), now.getMonth(), now.getDate() - daysAgo, 12, 5).getTime() / 1000;
 };
 const day = (daysAgo: number) => new Date(noon(daysAgo) * 1000).toLocaleDateString("sv");
+/** That time, as this computer writes it: "12:05", "12:05 PM" or "12:05 p.m.". */
+const NOON = new Date(noon(0) * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
 const crash = (extra: Partial<Crash> = {}): Crash => ({
   at: noon(0),
@@ -61,16 +63,23 @@ describe("why a game crashed", () => {
     const { host, unmount, text, open } = await shown(crashesOf(steamGame, [crash()]));
     assert.ok(open);
     assert.match(one(host, ".crash > summary").textContent!, /^Why did it crash\? ?Experimental/);
-    assert.match(text, /SoupQuest\.exe crashed today at 12:05(\sPM)?, 42 min after it started\. It happened in the graphics driver/);
+    assert.ok(text.includes(`SoupQuest.exe crashed today at ${NOON}, 42 min after it started. It happened in the graphics driver`), text);
     assert.match(one(host, ".crash > ul").textContent!, /newest driver/);
     assert.match(text, /If you had just closed the game yourself, this does not matter/);
     unmount();
   });
 
-  test("a time that is not known is left out, and a short one is given in seconds", async () => {
-    const unknown = await shown(crashesOf(steamGame, [crash({ at: noon(1), ran: null })]));
-    assert.match(unknown.text, /crashed yesterday at 12:05(\sPM)?\. It happened/);
-    unknown.unmount();
+  test("a time that is not known is left out, and a short one is given in seconds", async (t) => {
+    for (const [time, end] of [
+      ["12:05", "12:05. It"],
+      ["12:05 p.m.", "12:05 p.m. It"],
+    ] as const) {
+      const { mock } = t.mock.method(Date.prototype, "toLocaleTimeString", () => time);
+      const { text, unmount } = await shown(crashesOf(steamGame, [crash({ at: noon(1), ran: null })]));
+      mock.restore();
+      assert.ok(text.includes(`crashed yesterday at ${end} happened`), text);
+      unmount();
+    }
     for (const [ran, words] of [
       [8, "8 s after it started"],
       [59, "59 s after it started"],
@@ -173,10 +182,7 @@ describe("why a game crashed", () => {
     const { host, unmount } = await shown(crashesOf(steamGame, [crash(), crash({ at: noon(1), ran: 8, why: "stuck", fault: null })]));
     const notes = [...one(host, ".crash details").querySelectorAll("li")].map((note) => note.textContent!);
     const newest = "SoupQuest.exe 1.2.0.0, faulting module nvwgf2umx.dll 32.0.15.6614, exception code 0xc0000005, fault offset 0x00000000003b2c1e";
-    assert.equal(notes.length, 2);
-    assert.match(notes[0]!, /^today at 12:05(\sPM)?: /);
-    assert.ok(notes[0]!.endsWith(`: ${newest}`), notes[0]);
-    assert.match(notes[1]!, /^yesterday at 12:05(\sPM)?: SoupQuest\.exe 1\.2\.0\.0, application hang$/);
+    assert.deepEqual(notes, [`today at ${NOON}: ${newest}`, `yesterday at ${NOON}: SoupQuest.exe 1.2.0.0, application hang`]);
 
     await click(withText(host, "button", "Copy crash details"));
     assert.deepEqual(copied, [newest]);

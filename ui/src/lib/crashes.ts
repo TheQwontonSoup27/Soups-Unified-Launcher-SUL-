@@ -107,7 +107,9 @@ export function describeLastCrash({ crashes: [last] }: GameCrashes, hours?: Game
 export function describeCrash(crash: Crash): string {
   const { program, ran } = crash;
   const after = ran === null ? "" : `, ${ran < 60 ? `${ran} s` : describeTime(Math.floor(ran / 60))} after it started`;
-  return `${program} crashed ${when(crash)}${after}.`;
+  const said = `${program} crashed ${when(crash)}${after}`;
+  // In some regions a time already ends with a full stop: "12:05 p.m."
+  return said.endsWith(".") ? said : `${said}.`;
 }
 
 /** Whether this happened before, and what that says. What can be tried comes after it. */
