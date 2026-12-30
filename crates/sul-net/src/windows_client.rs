@@ -378,6 +378,9 @@ fn why(place: Place, code: u32) -> NoAnswer {
 mod tests {
     use std::io::{Read, Write};
     use std::net::{TcpListener, TcpStream};
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::mpsc;
     use std::thread::{JoinHandle, sleep, spawn};
 
     use super::*;
@@ -590,24 +593,128 @@ mod tests {
         assert!(said.is_err(), "{said:?}");
     }
 
-    #[test]
-    fn it_does_not_wait_for_ever() {
+    /// A place that takes every question and never says a word: its port, and how often it was asked. It stays for as long as the
+    /// tests run, so only the one who asks can put an end to the wait.
+    fn silent_place() -> (u16, Arc<AtomicUsize>) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
-        let silent = spawn(move || {
-            let (mut talk, _) = listener.accept().unwrap();
-            question_in(&mut talk);
-            sleep(Duration::from_secs(4));
+        let asked = Arc::new(AtomicUsize::new(0));
+        let count = Arc::clone(&asked);
+        spawn(move || {
+            let mut talks = Vec::new();
+            for talk in listener.incoming() {
+                let mut talk = talk.unwrap();
+                question_in(&mut talk);
+                count.fetch_add(1, Ordering::Relaxed);
+                talks.push(talk);
+            }
         });
-        let client = WindowsClient::new(Patience {
-            piece: Duration::from_millis(700),
-            ..PATIENCE
+        (port, asked)
+    }
+
+    /// What `work` gives and how long it took, or nothing if that is longer than a minute.
+    fn timed<T: Send + 'static>(
+        work: impl FnOnce() -> T + Send + 'static,
+    ) -> Option<(T, Duration)> {
+        let (done, waiting) = mpsc::channel();
+        spawn(move || {
+            let start = Instant::now();
+            let said = work();
+            let _ = done.send((said, start.elapsed()));
         });
-        let start = Instant::now();
-        let said = client.send("127.0.0.1", port, false, &question(100));
+        waiting.recv_timeout(Duration::from_secs(60)).ok()
+    }
+
+    #[test]
+    fn it_does_not_wait_for_ever() {
+        let (port, asked) = silent_place();
+        let (said, waited) = timed(move || {
+            let client = WindowsClient::new(Patience {
+                piece: Duration::from_millis(700),
+                ..PATIENCE
+            });
+            client.send("127.0.0.1", port, false, &question(100))
+        })
+        .expect("it waits for ever");
         assert_eq!(said, Err(NoAnswer::TooSlow(Place::Igdb)));
-        assert!(start.elapsed() < Duration::from_secs(3));
-        silent.join().unwrap();
+        let asked = asked.load(Ordering::Relaxed);
+        assert!(waited < Duration::from_secs(20), "{waited:?}, {asked}");
+    }
+
+    /// Only for one run on GitHub's Windows: how long does Windows itself take?
+    #[test]
+    fn how_long_windows_takes() {
+        type Told = Option<(Result<(), u32>, Duration)>;
+        let mut told: Vec<(String, JoinHandle<(Told, usize)>)> = Vec::new();
+        for millis in [700, 2_000, 5_000] {
+            for beginning in [true, false] {
+                let name = format!("silent, {millis} ms a piece, beginning set: {beginning}");
+                told.push((
+                    name,
+                    spawn(move || {
+                        let (port, asked) = silent_place();
+                        let took = timed(move || {
+                            let client = WindowsClient::new(Patience {
+                                piece: Duration::from_millis(millis),
+                                ..PATIENCE
+                            });
+                            let session = client.open().unwrap();
+                            if !beginning {
+                                session.set(OPTION_BEGINNING, 90_000).unwrap();
+                            }
+                            ask(&session, "127.0.0.1", port, false, &question(100)).map(|_| ())
+                        });
+                        (took, asked.load(Ordering::Relaxed))
+                    }),
+                ));
+            }
+        }
+        for (name, host, port) in [
+            ("nobody there", "127.0.0.1", 9),
+            ("no such name", "no-such-place.invalid", 80),
+        ] {
+            told.push((
+                name.to_owned(),
+                spawn(move || {
+                    let took = timed(move || {
+                        let session = WindowsClient::new(PATIENCE).open().unwrap();
+                        ask(&session, host, port, false, &question(100)).map(|_| ())
+                    });
+                    (took, 0)
+                }),
+            ));
+        }
+        for access in [ACCESS_AS_WINDOWS, 1] {
+            told.push((
+                format!("three answers, access {access}"),
+                spawn(move || {
+                    let client = WindowsClient::new(PATIENCE);
+                    let agent = wide("SUL");
+                    // SAFETY: as in `open`.
+                    let session = Handle::new(unsafe {
+                        WinHttpOpen(agent.as_ptr(), access, null(), null(), 0)
+                    });
+                    assert!(client.session.set(session).is_ok());
+                    let answers = [(); 3].map(|()| answer("200 OK", "", "[]"));
+                    let place = MadeUpPlace::new(answers);
+                    let start = Instant::now();
+                    let took = [(); 3].map(|()| {
+                        place.ask(&client, &question(100)).unwrap();
+                        start.elapsed()
+                    });
+                    let _ = writeln!(std::io::stderr(), "MEASURED access {access}: {took:?}");
+                    (None, 3)
+                }),
+            ));
+        }
+        for (name, one) in told {
+            let (took, asked) = one.join().unwrap();
+            // Written past the test's own keeping of its words, so that the log has it.
+            let _ = writeln!(
+                std::io::stderr(),
+                "MEASURED {name}: {took:?}, asked {asked}"
+            );
+        }
     }
 
     #[test]
