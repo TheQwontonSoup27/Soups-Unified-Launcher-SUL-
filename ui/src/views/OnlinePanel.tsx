@@ -34,7 +34,7 @@ export function OnlinePanel({ online }: { online?: OnlineController }) {
         Looking games up online <StatusBadge status="experimental" />
       </h3>
       <p>
-        SUL can ask IGDB, a large list of games on the internet, how many can play a game, what kind of game it is, and for a few sentences and a picture. It asks once for every game you have, and
+        SUL can ask IGDB, a large list of games on the internet, how many can play a game, what kind of game it is, and for a few sentences and pictures. It asks once for every game you have, and
         again after three months.
       </p>
       <p className="muted">

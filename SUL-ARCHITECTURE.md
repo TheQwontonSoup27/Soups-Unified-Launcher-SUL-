@@ -12798,7 +12798,7 @@ Owner additions (D-149, 2026-11-21; declared before any code calls them):
 
 Owner addition (D-227, 2026-12-30; the first of these surfaces that is built):
 
-- Looking games up: Twitch's sign-in (id.twitch.tv), IGDB (api.igdb.com) and IGDB's pictures (images.igdb.com) — only with a key that the user made and gave to SUL. Sent are the key and, for each game, its number in Steam or its name; read back are details and a cover. The key is kept in Windows Credential Manager. The client is WinHTTP, in one file of `sul-net`.
+- Looking games up: Twitch's sign-in (id.twitch.tv), IGDB (api.igdb.com) and IGDB's pictures (images.igdb.com) — only with a key that the user made and gave to SUL. Sent are the key and, for each game, its number in Steam or its name; read back are details and pictures (D-228). The key is kept in Windows Credential Manager. The client is WinHTTP, in one file of `sul-net`.
 
 Nothing else. The agent, the search pipeline, the vault, the STT pipeline, the audio pipeline, the music player, the broadcast engine, the emulator pipeline, CSI, BCI, and VoiceStudio do not have their own HTTP clients.
 

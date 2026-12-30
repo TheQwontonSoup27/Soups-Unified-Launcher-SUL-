@@ -30,6 +30,7 @@ use sul_launcher::crashes::{self, GameCrashes, crash_notes};
 use sul_launcher::fast_drive::{FastDrive, advise};
 use sul_launcher::fsys::StdFs;
 use sul_launcher::hours::{Clock, HoursService, HoursView};
+use sul_launcher::own_pictures::OwnPictures;
 use sul_launcher::pictures::{self, SteamPictures};
 use sul_launcher::play::{Played, Player};
 use sul_launcher::registry::{
@@ -97,7 +98,7 @@ pub struct AppState {
     manager: Opened<ManagerService>,
     steam: SteamManager,
     /// Starts the games that no store starts.
-    player: Player,
+    pub(crate) player: Player,
     warmer: Warmer,
     /// The hours the owner played, kept beside the library file.
     hours: Opened<HoursService>,
@@ -109,6 +110,8 @@ pub struct AppState {
     store_in: StoreIn,
     /// Steam's own pictures on this PC, or why there are none.
     pictures: Opened<SteamPictures>,
+    /// The pictures that the owner gave their games, kept beside the library file.
+    pub(crate) own_pictures: OwnPictures,
     drives: Arc<Drives>,
     /// Asks Windows what it wrote down about programs that crashed.
     crash_notes: Arc<dyn Fn() -> io::Result<Vec<String>> + Send + Sync>,
@@ -165,6 +168,7 @@ impl AppState {
             .join(STATE_FOLDER);
         let hours_file = library_file.with_file_name("play-time.json");
         let achievements_file = library_file.with_file_name("achievements.json");
+        let own_pictures = OwnPictures::new(&library_file.with_file_name(""));
         let online = online(library_file, sul_net::offline);
         let library_file = library_file.to_owned();
         let library: Opened<LibraryService> = Arc::new(LazyLock::new(Box::new(move || {
@@ -202,6 +206,7 @@ impl AppState {
             pictures: Arc::new(LazyLock::new(Box::new(|| {
                 system_pictures().ok_or_else(|| NoHours::NoSteam.to_string())
             }))),
+            own_pictures,
             drives: Arc::new(Drives::system()),
             crash_notes: Arc::new(crash_notes),
             online,
@@ -312,7 +317,7 @@ impl AppState {
     }
 
     /// Waits while the manager is still being opened, so call it on the blocking pool.
-    fn manager(&self) -> Result<&ManagerService, String> {
+    pub(crate) fn manager(&self) -> Result<&ManagerService, String> {
         (**self.manager).as_ref().map_err(Clone::clone)
     }
 
@@ -436,12 +441,13 @@ impl AppState {
             Some(app) => Some(app),
             None => self.game(game_id)?.steam_app_id,
         };
-        let chosen = || {
-            let file = self.manager().ok()?.artwork_of(game_id).ok()??;
-            pictures::read(&file)
-        };
-        let of_steam = || (**self.pictures).as_ref().ok()?.of(app?);
+        let chosen = || pictures::read(&self.chosen_picture(game_id)?);
+        let of_steam = || self.steam_pictures()?.of(app?);
         Ok(chosen().or_else(of_steam))
+    }
+
+    pub(crate) fn steam_pictures(&self) -> Option<&SteamPictures> {
+        (**self.pictures).as_ref().ok()
     }
 
     fn hours(&self) -> Result<&HoursService, String> {
@@ -901,7 +907,7 @@ pub async fn folders_remove(
 }
 
 /// An error in the words made for the owner, without the core's own label in front of them.
-fn told(error: Error) -> String {
+pub(crate) fn told(error: Error) -> String {
     match error {
         Error::Invalid(why) => why,
         other => other.to_string(),
@@ -1493,24 +1499,6 @@ pub async fn catalogue_set_categories(
     .await
 }
 
-/// Point a game at an image file the owner already has (`path`), or clear the reference (`path` null). The file is
-/// checked and referenced, never copied. Returns the game's detail and the catalogue view after the change.
-#[tauri::command]
-pub async fn catalogue_set_artwork(
-    game_id: String,
-    path: Option<String>,
-    state: State<'_, AppState>,
-) -> Result<Edited, String> {
-    let app = state.inner().clone();
-    blocking(move || {
-        let game = app.game_ref(&game_id)?;
-        app.manager()?
-            .catalogue_set_artwork(&game, &app.game_refs()?, path.as_deref())
-            .map_err(told)
-    })
-    .await
-}
-
 #[cfg(test)]
 mod tests {
     use std::sync::Mutex;
@@ -1638,6 +1626,9 @@ mod tests {
             Ok(Box::new(|| {
                 std::thread::park();
             }))
+        }
+        fn show_folder(&self, _folder: &Path) -> sul_core::Result<()> {
+            Ok(())
         }
         fn running(&self, _dir: &Path, _since: SystemTime) -> Vec<Running> {
             Vec::new()

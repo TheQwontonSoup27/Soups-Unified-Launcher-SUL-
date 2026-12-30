@@ -39,6 +39,8 @@ which the operating system hands to the running Steam client or uses to start St
   adds (D-207): `folders_view`, `folders_add`, `folders_remove`; each answers with the folders as they are now.
   For the hours (D-210, D-223): `hours_view`, which also writes today's totals down, and `hours_forget`.
   For the pictures (D-212): `game_cover`, which answers with the bytes of one picture, or none. A game from Steam need not be installed for it (D-217).
+  For changing it (D-228): `pictures_of`, the pictures that a game can have and the one it has; `picture_small`, one of them for the list; `picture_use`, which gives one to the game;
+  `picture_add`, which takes the bytes of a new one; `pictures_open_folder`. The page names a picture only the way `pictures_of` did, never as a path.
   For the achievements (D-215): `achievements_view`, how far the owner is with every game, which also writes down what is new, and `achievements_of`, those of one game.
   For Play (D-216): `play_game` starts a game that is not from Steam, or answers with the programs it cannot choose between; `play_programs`,
   all programs the game can be started with; `play_now`, the games that run now, also those that were started without SUL (D-223). The page names a game by its id,

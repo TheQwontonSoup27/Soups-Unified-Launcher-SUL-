@@ -220,6 +220,11 @@ const WRITE_SITES: &[(&str, &[&str], &str)] = &[
         "saves the game library index atomically (temp file then rename)",
     ),
     (
+        "crates/sul-launcher/src/own_pictures.rs",
+        &["create a folder"],
+        "makes the folder for the pictures of one game, inside SUL's own data folder, so that it can be shown to the owner; the pictures themselves are saved through the atomic write, and none is ever deleted",
+    ),
+    (
         "crates/sul-launcher/src/service.rs",
         &["move or rename"],
         "sets an unreadable library file aside under a new name instead of deleting it",
@@ -385,7 +390,8 @@ fn only_three_files_start_another_program() {
     // that starts a game build or a registered tool: directly, with an argument list and never through a shell, after the
     // checks in that file.
     // `play.rs` opens the program of an installed game as a double-click does: only an .exe inside the folder of that game,
-    // with no arguments, and through the shell, so that Windows can ask its own questions first (D-216).
+    // with no arguments, and through the shell, so that Windows can ask its own questions first (D-216). The same way it shows
+    // the owner one of SUL's own folders in the Explorer, and nothing but a folder (D-228).
     let may_start = [
         "crates/sul-builds/src/process.rs",
         "crates/sul-launcher/src/play.rs",

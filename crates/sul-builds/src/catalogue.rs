@@ -5,9 +5,8 @@
 //! Three things live here:
 //!
 //! * **Categories and artwork** the owner chooses for each game, saved in one small file. Artwork is a
-//!   *reference* to an image file the owner already has: SUL checks it is a normal image file of a
-//!   sensible size and remembers where it is. It never copies it, bundles it or fetches it, because the
-//!   spec asks that artwork be added only after its provenance and licence are checked.
+//!   *reference* to a picture on this PC: SUL checks that the file is one and remembers where it is. How a
+//!   picture comes into the folder of a game is in `sul_launcher::own_pictures`.
 //! * **Search** over game names, ids and categories. Every word of the query must match.
 //! * **The detail view** ([`detail`]): the game's builds and which one is active in each slot, its
 //!   adapter and the weakest capability label (so the headline never says more than a row does), and
@@ -27,14 +26,12 @@ use sul_core::fsops::{self, ProtectedRoots};
 use sul_core::storage::validate_game_id;
 use sul_core::{Error, Result, error::io};
 use sul_launcher::capability::Status;
+use sul_launcher::pictures;
 use sul_trust::manifest::State;
 
 pub const CATALOGUE_SCHEMA: u32 = 1;
 pub const MAX_CATEGORIES_PER_GAME: usize = 50;
 pub const MAX_CATEGORY_LEN: usize = 40;
-/// The largest artwork file accepted: 20 MiB.
-pub const MAX_ARTWORK_BYTES: u64 = sul_launcher::pictures::MAX_BYTES;
-const ARTWORK_EXTENSIONS: [&str; 4] = ["png", "jpg", "jpeg", "webp"];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Entry {
@@ -168,7 +165,7 @@ impl Catalogue {
         })
     }
 
-    /// Point a game at an image file, or clear it with `None`. The file is checked and referenced, never copied.
+    /// Point a game at a picture, or clear it with `None`. The file is checked and referenced, never copied.
     pub fn set_artwork(
         &mut self,
         protected: &ProtectedRoots,
@@ -179,22 +176,11 @@ impl Catalogue {
             None => None,
             Some(p) => {
                 let canon = p.canonicalize().map_err(io(p))?;
-                let meta = std::fs::metadata(&canon).map_err(io(&canon))?;
-                let ext_ok = canon
-                    .extension()
-                    .and_then(|e| e.to_str())
-                    .is_some_and(|e| ARTWORK_EXTENSIONS.iter().any(|a| a.eq_ignore_ascii_case(e)));
-                if !meta.is_file() || !ext_ok {
-                    return Err(Error::Invalid(format!(
-                        "artwork must be a .png, .jpg, .jpeg or .webp file: {}",
-                        p.display()
-                    )));
-                }
-                if meta.len() == 0 || meta.len() > MAX_ARTWORK_BYTES {
-                    return Err(Error::Invalid(format!(
-                        "artwork must be between 1 byte and {MAX_ARTWORK_BYTES} bytes: {}",
-                        p.display()
-                    )));
+                if !pictures::can_be_shown(&canon) {
+                    return Err(Error::Invalid(
+                        "this is not a picture that SUL can show: a PNG, JPEG or WebP file of up to 20 MB"
+                            .into(),
+                    ));
                 }
                 Some(canon)
             }
@@ -274,7 +260,6 @@ pub struct GameDetail {
     pub game_id: String,
     pub display_name: String,
     pub categories: Vec<String>,
-    pub artwork: Option<PathBuf>,
     pub builds: Vec<BuildSummary>,
     pub adapter: Option<AdapterInfo>,
     /// The weakest capability label across the game's adapter entries; Not investigated with no adapter.
@@ -331,7 +316,6 @@ pub fn detail(
         game_id: game_id.to_owned(),
         display_name: display_name.to_owned(),
         categories: catalogue.categories_of(game_id).to_vec(),
-        artwork: catalogue.artwork_of(game_id).map(Path::to_path_buf),
         builds,
         adapter,
         capability,
@@ -426,8 +410,10 @@ mod tests {
     fn artwork_is_a_reference_to_a_checked_image_and_is_never_copied() {
         let w = World::new();
         let mut c = open(&w);
-        let img = w.base.join("pics/cover.PNG");
-        put(&img, "not really a picture but a file");
+        // As a browser on Windows names some of the pictures it saves.
+        let img = w.base.join("pics/cover.jfif");
+        std::fs::create_dir_all(img.parent().unwrap()).unwrap();
+        std::fs::write(&img, b"\xFF\xD8\xFF\xE0 a cover").unwrap();
         c.set_artwork(&w.protected, "terraria", Some(&img)).unwrap();
         assert_eq!(
             c.artwork_of("terraria").unwrap(),
@@ -447,11 +433,11 @@ mod tests {
     fn artwork_that_is_not_a_plain_image_file_of_sensible_size_is_refused() {
         let w = World::new();
         let mut c = open(&w);
-        put(&w.base.join("pics/a.txt"), "x");
+        put(&w.base.join("pics/words.png"), "only a picture's name");
         put(&w.base.join("pics/empty.png"), "");
         std::fs::create_dir_all(w.base.join("pics/dir.png")).unwrap();
         for bad in [
-            "pics/a.txt",
+            "pics/words.png",
             "pics/empty.png",
             "pics/dir.png",
             "pics/missing.png",

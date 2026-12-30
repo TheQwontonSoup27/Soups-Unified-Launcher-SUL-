@@ -43,6 +43,7 @@ pub mod hours;
 pub mod kept;
 pub mod library;
 pub mod matrix;
+pub mod own_pictures;
 pub mod pictures;
 pub mod play;
 #[cfg(windows)]

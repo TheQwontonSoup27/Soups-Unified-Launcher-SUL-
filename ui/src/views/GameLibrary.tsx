@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { MOCK_CAPABILITIES, STATUS_HELP, STATUS_ORDER, weakestStatus } from "../capabilities";
 import { AboutGame } from "../components/AboutGame";
 import { Achievements } from "../components/Achievements";
 import { CategoryChips } from "../components/CategoryChips";
+import { ChoosePicture } from "../components/ChoosePicture";
 import { Crashes } from "../components/Crashes";
 import { FastDrive } from "../components/FastDrive";
 import { FoldersPanel } from "../components/FoldersPanel";
@@ -24,10 +25,11 @@ import type { FastDriveApi } from "../lib/fastDrive";
 import type { FoldersApi } from "../lib/folders";
 import { HoursController } from "../lib/hours";
 import { ADULT, isAdult, useKind } from "../lib/kinds";
-import { LOOK_MS, LibraryController, PLAY_POLL_MS, filterGames, tauriLibraryApi, type LibraryApi } from "../lib/library";
+import { LOOK_MS, LibraryController, PLAY_POLL_MS, filterGames, tauriLibraryApi, type GameView, type LibraryApi } from "../lib/library";
 import type { ManagerApi } from "../lib/manager";
 import type { NewVersionApi } from "../lib/newVersion";
 import { OnlineController, type Cards } from "../lib/online";
+import { tauriPicturesApi, type PicturesApi } from "../lib/pictures";
 import type { PlayApi } from "../lib/playing";
 import { tauriStorePageApi, type StorePageApi } from "../lib/storePage";
 import { WARM_POLL_MS, WarmController, tauriWarmApi, type WarmApi } from "../lib/warm";
@@ -48,9 +50,10 @@ function headline(game: string): Status {
  * backend and no manager or play backend, that panel gets none rather than reaching for the real one. `catalogueApi` is the
  * backend of the categories and the game details, `warmApi` the one of the warm-up, `fastDriveApi` the one of the advice about the
  * fast drive, `foldersApi` the one of the folders the owner added, `newVersionApi` the one of the new versions in the details,
- * `storeApi` the one of what Steam's store says and `crashesApi` the one of the crashes, treated the same way. `hours`, `covers` and
- * `online` are the app's one controller of the hours, its one store of the pictures and its one controller for looking games up;
- * without them the cards say nothing about hours and have no picture, and nothing is known from the internet.
+ * `storeApi` the one of what Steam's store says, `crashesApi` the one of the crashes and `picturesApi` the one of the pictures that a
+ * game can have, treated the same way. `hours`, `covers` and `online` are the app's one controller of the hours, its one store of the
+ * pictures on the cards and its one controller for looking games up; without them the cards say nothing about hours and have no
+ * picture, and nothing is known from the internet.
  */
 export default function GameLibrary({
   api,
@@ -63,6 +66,7 @@ export default function GameLibrary({
   newVersionApi,
   storeApi,
   crashesApi,
+  picturesApi,
   hours,
   covers,
   online,
@@ -78,6 +82,7 @@ export default function GameLibrary({
   newVersionApi?: NewVersionApi | null;
   storeApi?: StorePageApi | null;
   crashesApi?: CrashesApi | null;
+  picturesApi?: PicturesApi | null;
   hours?: HoursController;
   covers?: Covers;
   online?: OnlineController;
@@ -97,6 +102,11 @@ export default function GameLibrary({
   const gameIds = state.games.map((g) => g.id).join("\n");
   const crashed = useCrashes(windows, gameIds);
   const store = useMemo(() => (storeApi === undefined ? (api === undefined ? tauriStorePageApi() : null) : storeApi), [storeApi, api]);
+  const pictures = useMemo(() => (picturesApi === undefined ? (api === undefined ? tauriPicturesApi() : null) : picturesApi), [picturesApi, api]);
+  /** The game that gets another picture. */
+  const [pictured, setPictured] = useState<GameView | null>(null);
+  const closePictures = useCallback(() => setPictured(null), []);
+  const newPicture = useCallback(() => pictured && covers?.again(pictured.id), [covers, pictured]);
   const [steam, setSteam] = useState<Record<string, string[]>>({});
   const internet = useMemo(() => online ?? new OnlineController(null), [online]);
   const { news } = useSyncExternalStore(internet.subscribe, internet.getSnapshot, internet.getSnapshot);
@@ -296,7 +306,7 @@ export default function GameLibrary({
                         onPress={(name, on) => change(game.id, name, on)}
                       />
                     }
-                    onNewPicture={() => covers?.again(game.id)}
+                    onChangePicture={pictures ? () => setPictured(game) : undefined}
                   />
                 ),
               }
@@ -305,6 +315,7 @@ export default function GameLibrary({
       />
 
       <WhichProgram controller={controller} state={state} />
+      {pictures && pictured && <ChoosePicture api={pictures} game={pictured} onNew={newPicture} onClose={closePictures} />}
 
       <section className="card">
         <p className="eyebrow">Your library, builds and mods</p>

@@ -68,7 +68,7 @@ export const SENDERS: TrustRow[] = [
     status: "experimental",
     text:
       "Off until you give SUL a key for IGDB (Settings > Online). With it, SUL sends the number that each of your games has in Steam, or its name, and gets back how many can play, " +
-      "what kind of game it is, a few sentences and a picture. IGDB belongs to Twitch, and Twitch can see for which games your key asks. Like every website that you open, it also sees " +
+      "what kind of game it is, a few sentences and pictures. IGDB belongs to Twitch, and Twitch can see for which games your key asks. Like every website that you open, it also sees " +
       "the address of your internet connection. Games marked NSFW can be left out.",
     limitation: "Tried with a made-up IGDB, never yet with the real one.",
   },

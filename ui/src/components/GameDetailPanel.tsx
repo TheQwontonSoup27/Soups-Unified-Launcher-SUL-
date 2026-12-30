@@ -1,7 +1,6 @@
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { StatusBadge } from "./StatusBadge";
 import type { CatalogueController, CatalogueState } from "../lib/catalogue";
-import { plainPath } from "../lib/catalogue";
 import { describeTime, isFromSteam, type GameHours } from "../lib/hours";
 import { BUILD_STATE_LABEL } from "../lib/manager";
 import { describeLaunchState } from "../lib/playing";
@@ -9,13 +8,10 @@ import { describeLaunchState } from "../lib/playing";
 /**
  * Everything SUL knows about one game (spec 1.1), opened from the game's card. What a player looks for comes first: whether it is
  * running, how long it was played, why it crashed, whether it got a new version since, what kind of game it is, its categories and its
- * achievements. Then, side by side, the picture, and the builds with the adapter, the weakest capability label and plain notes about
- * what is missing.
+ * achievements. Then the builds with the adapter, the weakest capability label and plain notes about what is missing.
  *
- * `onChooseProgram` asks for the program that starts it; without it, the game is one that Steam starts.
- *
- * Artwork is only the place of an image file the owner already has; SUL does not copy it. The card shows it, and `onNewPicture`
- * tells the card that there is another one.
+ * `onChooseProgram` asks for the program that starts it; without it, the game is one that Steam starts. `onChangePicture` opens the
+ * pictures that the game can have.
  */
 export function GameDetailPanel({
   controller,
@@ -29,7 +25,7 @@ export function GameDetailPanel({
   about,
   achievements,
   categories,
-  onNewPicture,
+  onChangePicture,
 }: {
   controller: CatalogueController;
   state: CatalogueState;
@@ -43,11 +39,9 @@ export function GameDetailPanel({
   about?: ReactNode;
   achievements?: ReactNode;
   categories?: ReactNode;
-  onNewPicture?: () => void;
+  onChangePicture?: () => void;
 }) {
   const d = state.detail;
-  const busy = state.busy !== null;
-  const [artwork, setArtwork] = useState("");
 
   return (
     <section className="game-detail" aria-label={`Details of ${name}`}>
@@ -75,51 +69,17 @@ export function GameDetailPanel({
                 Choose another program
               </button>
             )}
+            {onChangePicture && (
+              <button type="button" className="btn btn-ghost" onClick={onChangePicture}>
+                Change the picture
+              </button>
+            )}
           </div>
           {crashes}
           {newVersion}
           {about}
           {categories}
           {achievements}
-
-          <div aria-label="Artwork of this game">
-            <h4>Artwork</h4>
-            {d.artwork === null ? (
-              <p className="muted">No image chosen.</p>
-            ) : (
-              <p>
-                Image file: <code>{plainPath(d.artwork)}</code>
-              </p>
-            )}
-            <p className="muted">
-              The card shows the image you choose here (a .png, .jpg, .jpeg or .webp file you already have). SUL only remembers where it is and does not copy it. Without one, the card shows the
-              picture that Steam keeps on this PC, or the one SUL found online.
-            </p>
-            <form
-              className="row"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void controller.setArtwork(artwork).then((ok) => {
-                  if (!ok) return;
-                  setArtwork("");
-                  onNewPicture?.();
-                });
-              }}
-            >
-              <label className="field">
-                <span>Path of an image file</span>
-                <input type="text" value={artwork} onChange={(e) => setArtwork(e.target.value)} />
-              </label>
-              <button type="submit" className="btn" disabled={busy} aria-label="Use this image">
-                Use this image
-              </button>
-              {d.artwork !== null && (
-                <button type="button" className="btn btn-ghost" disabled={busy} aria-label="Clear artwork" onClick={() => void controller.clearArtwork().then((ok) => ok && onNewPicture?.())}>
-                  Clear
-                </button>
-              )}
-            </form>
-          </div>
 
           <div aria-label="What SUL can do with this game">
             <div aria-label="Builds of this game">
@@ -155,14 +115,14 @@ export function GameDetailPanel({
       )}
 
       <div className="row">
-        <button type="button" className="btn btn-ghost" disabled={busy} aria-label="Refresh details" onClick={() => void controller.refreshDetail()}>
+        <button type="button" className="btn btn-ghost" aria-label="Refresh details" onClick={() => void controller.refreshDetail()}>
           Refresh
         </button>
         <button type="button" className="btn btn-ghost" aria-label="Close details" onClick={() => controller.close()}>
           Close
         </button>
         <p className="muted" role="status" aria-live="polite">
-          {d === null && state.detailError === null ? "Loading details…" : busy ? "Saving…" : (state.notice ?? "")}
+          {d === null && state.detailError === null ? "Loading details…" : (state.notice ?? "")}
         </p>
       </div>
     </section>

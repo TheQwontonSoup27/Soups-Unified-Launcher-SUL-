@@ -116,6 +116,7 @@ describe("the folders-and-builds panel, clicked through", () => {
     });
     await click(one(host, "button[aria-label='Stop listing Main']"));
     assert.match(dialog(host).textContent ?? "", /The folder and everything in it stay exactly as they are/);
+    assert.equal(dialog(host).className, "dialog", "a question is not as wide as a window full of pictures");
     assert.deepEqual(fake.changes(), []);
     await click(withText(dialog(host), "button", "Cancel"));
     noDialog(host);

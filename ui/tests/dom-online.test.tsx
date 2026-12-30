@@ -99,7 +99,7 @@ describe("what IGDB says, in the details of a game", () => {
   test("without a key it says that there is one more way", async () => {
     const none: OnlineGame = { state: "not_asked", why: "no_key" };
     const own = await details(none);
-    assert.match(own.text(), /^About this game.*SUL can look this game up on the internet: how many can play it, what kind of game it is, a few sentences and a picture\. See Settings, Online\.$/);
+    assert.match(own.text(), /^About this game.*SUL can look this game up on the internet: how many can play it, what kind of game it is, a few sentences and pictures\. See Settings, Online\.$/);
     own.unmount();
     const steam = await details(none, { game: steamGame, steam: storePage({ about: "Stir." }) });
     assert.match(steam.text(), /Steam itself does not say how many can play\. SUL can look that up on the internet: see Settings, Online\./);

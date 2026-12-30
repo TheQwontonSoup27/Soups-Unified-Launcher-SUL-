@@ -32,9 +32,11 @@ use std::path::Path;
 use std::sync::Arc;
 
 pub use ask::{Answer, How, Internet, NoAnswer, Question};
-pub use igdb::{Hit, Igdb, OnlinePage, Players, Size, Trouble};
+pub use igdb::{Hit, Igdb, OnlinePage, Players, Shows, Size, Trouble};
 pub use key::{Hidden, Key, NotAKey};
-pub use online::{Cards, Library, Online, OnlineGame, OnlineView, Problem, Progress, Why};
+pub use online::{
+    Cards, Library, Online, OnlineGame, OnlinePicture, OnlineView, Problem, Progress, Why,
+};
 pub use place::Place;
 pub use vault::{Locked, Vault};
 

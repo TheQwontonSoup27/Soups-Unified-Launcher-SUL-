@@ -206,7 +206,8 @@ Calls made while building it (all inside the plan; say so if any should change):
 - **Artwork is a reference, not a copy, and it is not shown.** The service checks the path (a normal .png, .jpg, .jpeg or .webp file, not empty, not over 20 MB)
   and remembers it. It never copies, fetches or reads the file. Showing a local image in the app needs the asset protocol, which is a new Tauri permission;
   that is an owner decision (decision 0008's rule: no new plugin or permission without one), so the page says plainly that the image cannot be shown yet.
-  *Since 2026-12-29 (D-212) the card shows it: SUL reads the file and hands the picture to the page, so no permission was needed.*
+  *Since 2026-12-29 (D-212) the card shows it: SUL reads the file and hands the picture to the page, so no permission was needed. Since 2026-12-30 (D-228) the owner picks it in a window; the typed path and
+  the command `catalogue_set_artwork` are gone, and what is no picture is told by its contents.*
 - **An edit is saved before it is shown, and it returns both views.** `catalogue_set_categories` and `catalogue_set_artwork` answer with the game's detail and the
   category view as they are after the change, so the page replaces both together. A change that cannot be saved leaves the file and the screen as they were.
   The page makes one change at a time.

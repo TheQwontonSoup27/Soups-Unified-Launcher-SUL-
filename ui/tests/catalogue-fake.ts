@@ -1,6 +1,6 @@
 // A backend for the catalogue and the game details that lives in memory. It is NOT the core: it keeps the shape of the real
 // answers and mirrors the few rules a test needs (names are trimmed and a repeat that differs only in ASCII case is dropped;
-// a blank or over-long name, a path that is not an image file and a blank path are refused with the core's sentences).
+// a blank or over-long name is refused with the core's sentence).
 // What the core really enforces is tested in `crates/sul-builds/src/catalogue.rs`, `crates/sul-app/src/manager/cataloguing.rs`
 // and `src-tauri/src/ipc_tests.rs`.
 import type { CatalogueApi, CatalogueView, CategoryView, Edited, EntryView, GameDetail } from "../src/lib/catalogue";
@@ -16,7 +16,6 @@ export function aDetail(game: GameView, extra: Partial<GameDetail> = {}): GameDe
     game_id: game.id,
     display_name: game.name,
     categories: [],
-    artwork: null,
     builds: [],
     adapter: null,
     capability: "not_investigated",
@@ -35,7 +34,6 @@ export interface FakeCall {
 export function fakeCatalogue(games: GameView[], initial: Record<string, string[]> = {}) {
   const calls: FakeCall[] = [];
   const categories = new Map<string, string[]>(Object.entries(initial).map(([id, c]) => [id, [...c]]));
-  const artwork = new Map<string, string>();
   const overrides = new Map<string, Partial<GameDetail>>();
   const failures = new Map<string, string>();
   const heldDetails = new Map<string, Promise<void>>();
@@ -57,7 +55,7 @@ export function fakeCatalogue(games: GameView[], initial: Record<string, string[
   const detail = (id: string): GameDetail => {
     const g = games.find((x) => x.id === id);
     if (!g) throw `the library has no game "${id}"`;
-    return structuredClone(aDetail(g, { categories: [...(categories.get(id) ?? [])], artwork: artwork.get(id) ?? null, ...(overrides.get(id) ?? {}) }));
+    return structuredClone(aDetail(g, { categories: [...(categories.get(id) ?? [])], ...(overrides.get(id) ?? {}) }));
   };
   const enter = async (op: string, ...args: unknown[]) => {
     calls.push({ op, args });
@@ -99,25 +97,13 @@ export function fakeCatalogue(games: GameView[], initial: Record<string, string[
       else categories.set(gameId, clean);
       return edited(gameId);
     },
-    async setArtwork(gameId, path) {
-      await enter("setArtwork", gameId, path);
-      if (path === null) {
-        artwork.delete(gameId);
-        return edited(gameId);
-      }
-      if (path.trim() === "") throw "type the path of an image file, or clear the artwork";
-      if (!/\.(png|jpe?g|webp)$/i.test(path.trim()) || path.includes("missing")) throw `artwork must be a .png, .jpg, .jpeg or .webp file: ${path}`;
-      // The core stores the resolved path; on Windows that is `\\?\C:\…`.
-      artwork.set(gameId, path.trim().startsWith("C:\\") ? `\\\\?\\${path.trim()}` : path.trim());
-      return edited(gameId);
-    },
   };
 
   return {
     api,
     calls,
     /** The calls that change something. Everything else only reads. */
-    edits: () => calls.filter((c) => c.op === "setCategories" || c.op === "setArtwork"),
+    edits: () => calls.filter((c) => c.op === "setCategories"),
     /** Change what the next `detail` for a game says (a build, an adapter, a launch state, notes). */
     setDetail(gameId: string, patch: Partial<GameDetail>) {
       overrides.set(gameId, { ...(overrides.get(gameId) ?? {}), ...patch });

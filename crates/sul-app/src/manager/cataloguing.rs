@@ -6,9 +6,8 @@
 //!
 //! * **The library names the games.** Every call is given the games the library lists, as `(id, display name)`; the
 //!   page never supplies a name, so a name on the detail page is always one the library found.
-//! * **Categories and artwork are the owner's own labels.** Artwork is a *reference* to an image file the owner
-//!   already has: SUL checks it is a normal image file of a sensible size and remembers where it is. It never
-//!   copies it, fetches it or reads its pixels.
+//! * **Categories and artwork are the owner's own labels.** Artwork is a *reference* to a picture on this PC: SUL checks
+//!   that the file is one and remembers where it is.
 //! * **An edit is saved before it is shown.** A change that cannot be saved (an invalid name, a file that is not an
 //!   image, a location SUL must not write into) leaves both the saved file and the live state as they were.
 //! * **Counts and lists only cover the games the library lists.** A category kept for a game the library no longer
@@ -16,8 +15,8 @@
 //! * **Reading changes nothing.** The detail view is gathered from the builds, the adapter registry and the launch
 //!   state; it never asks a program whether it ended and never starts anything.
 //!
-//! Not here: showing the image (that needs a Tauri permission the owner has not granted), downloading artwork, any
-//! tag a program assigns by itself, or the search over names, ids and categories ([`sul_builds::catalogue::Catalogue::search`]),
+//! Not here: which pictures the owner can choose from (`src-tauri/src/pictures.rs`), any tag a program assigns by itself, or
+//! the search over names, ids and categories ([`sul_builds::catalogue::Catalogue::search`]),
 //! which exists in the library but is not connected to a page.
 
 use std::path::{Path, PathBuf};
@@ -26,7 +25,7 @@ use serde::Serialize;
 
 use super::{Inner, ManagerService};
 use sul_builds::catalogue::{self, GameDetail};
-use sul_core::{Error, Result};
+use sul_core::Result;
 
 /// A game as the library lists it: `(id, display name)`. The names come from the library, never from the page.
 pub type GameRef = (String, String);
@@ -119,8 +118,7 @@ impl ManagerService {
     }
 
     /// Everything SUL knows about one game: its builds and which is active in each slot, its adapter and the weakest
-    /// capability label, whether it is running, its categories and artwork reference, and plain notes about what is
-    /// missing. Reads only.
+    /// capability label, whether it is running, its categories, and plain notes about what is missing. Reads only.
     pub fn game_detail(&self, game: &GameRef) -> Result<GameDetail> {
         let g = self.lock()?;
         Ok(detail_of(&g, game))
@@ -147,28 +145,12 @@ impl ManagerService {
         Ok(edited_of(g, game, games))
     }
 
-    /// Point a game at an image file the owner already has, or clear the reference with `None`. The file is checked
-    /// (a normal `.png`, `.jpg`, `.jpeg` or `.webp` file, not empty, not huge) and referenced, never copied.
-    pub fn catalogue_set_artwork(
-        &self,
-        game: &GameRef,
-        games: &[GameRef],
-        image: Option<&str>,
-    ) -> Result<Edited> {
-        let image = match image {
-            None => None,
-            Some(text) if text.trim().is_empty() => {
-                return Err(Error::Invalid(
-                    "type the path of an image file, or clear the artwork".into(),
-                ));
-            }
-            Some(text) => Some(PathBuf::from(text.trim())),
-        };
+    /// Point a game at a picture on this PC, or clear the reference with `None`. The file is checked (a PNG, JPEG or WebP
+    /// picture that is not huge) and referenced, never copied.
+    pub fn set_artwork(&self, game_id: &str, image: Option<&Path>) -> Result<()> {
         let mut g = self.lock()?;
         let g = &mut *g;
-        g.catalogue
-            .set_artwork(&g.protected, &game.0, image.as_deref())?;
-        Ok(edited_of(g, game, games))
+        g.catalogue.set_artwork(&g.protected, game_id, image)
     }
 }
 
@@ -299,11 +281,7 @@ mod tests {
 
     fn picture(f: &Fx, name: &str) -> PathBuf {
         let p = f.base.join(name);
-        std::fs::write(
-            &p,
-            b"not really a picture, only a file with a picture's name",
-        )
-        .unwrap();
+        std::fs::write(&p, b"\x89PNG\r\n\x1a\n the beginning of a picture").unwrap();
         p.canonicalize().unwrap()
     }
 
@@ -449,14 +427,12 @@ mod tests {
         f.svc
             .catalogue_set_categories(&lib[1], &lib, &names(&["Racing"]))
             .unwrap();
-        f.svc
-            .catalogue_set_artwork(&lib[1], &lib, Some(art.to_str().unwrap()))
-            .unwrap();
+        f.svc.set_artwork(&lib[1].0, Some(&art)).unwrap();
         assert!(f.state.join("catalogue.json").is_file());
         let again = open_in(&f.state, false).unwrap();
         let d = again.game_detail(&lib[1]).unwrap();
         assert_eq!(d.categories, names(&["Racing"]));
-        assert_eq!(d.artwork, Some(art));
+        assert_eq!(again.artwork_of(&lib[1].0).unwrap(), Some(art));
         assert_eq!(again.catalogue_view(&lib).unwrap().categories.len(), 1);
     }
 
@@ -573,12 +549,8 @@ mod tests {
         let f = fx();
         let art = picture(&f, "cover.PNG");
         let before = std::fs::read(&art).unwrap();
-        let lib = library();
-        let e = f
-            .svc
-            .catalogue_set_artwork(&lib[0], &lib, Some(art.to_str().unwrap()))
-            .unwrap();
-        assert_eq!(e.detail.artwork.as_deref(), Some(art.as_path()));
+        f.svc.set_artwork("alpha", Some(&art)).unwrap();
+        assert_eq!(f.svc.artwork_of("alpha").unwrap().as_ref(), Some(&art));
         assert_eq!(std::fs::read(&art).unwrap(), before);
         let in_state: Vec<String> = std::fs::read_dir(&f.state)
             .unwrap()
@@ -590,13 +562,13 @@ mod tests {
             "{in_state:?}"
         );
         // Artwork alone does not make a category.
-        assert!(e.view.categories.is_empty() && e.view.entries.is_empty());
+        let view = f.svc.catalogue_view(&library()).unwrap();
+        assert!(view.categories.is_empty() && view.entries.is_empty());
     }
 
     #[test]
     fn artwork_that_is_not_a_normal_image_file_is_refused_and_the_reference_stays_unset() {
         let f = fx();
-        let lib = library();
         let text = f.base.join("notes.txt");
         std::fs::write(&text, "words").unwrap();
         let dir_named_like_image = f.base.join("folder.png");
@@ -610,49 +582,25 @@ mod tests {
             empty,
         ] {
             assert!(
-                f.svc
-                    .catalogue_set_artwork(&lib[0], &lib, Some(bad.to_str().unwrap()))
-                    .is_err(),
+                f.svc.set_artwork("alpha", Some(&bad)).is_err(),
                 "{}",
                 bad.display()
             );
         }
-        assert_eq!(f.svc.game_detail(&lib[0]).unwrap().artwork, None);
+        assert_eq!(f.svc.artwork_of("alpha").unwrap(), None);
         assert!(!f.state.join("catalogue.json").exists());
     }
 
     #[test]
-    fn a_blank_path_is_refused_and_only_an_explicit_clear_removes_the_reference() {
+    fn only_an_explicit_clear_removes_the_reference() {
         let f = fx();
         let art = picture(&f, "cover.png");
-        let lib = library();
-        f.svc
-            .catalogue_set_artwork(&lib[0], &lib, Some(art.to_str().unwrap()))
-            .unwrap();
-        // The refusal says what to do (the page shows this sentence as it is), not that some file was not found.
-        match f.svc.catalogue_set_artwork(&lib[0], &lib, Some("   ")) {
-            Err(Error::Invalid(why)) => {
-                assert_eq!(why, "type the path of an image file, or clear the artwork")
-            }
-            other => panic!("a blank path must be refused as invalid: {other:?}"),
-        }
-        assert_eq!(f.svc.game_detail(&lib[0]).unwrap().artwork, Some(art));
-        let cleared = f.svc.catalogue_set_artwork(&lib[0], &lib, None).unwrap();
-        assert_eq!(cleared.detail.artwork, None);
-        assert_eq!(f.svc.game_detail(&lib[0]).unwrap().artwork, None);
-    }
-
-    #[test]
-    fn the_typed_path_is_trimmed() {
-        let f = fx();
-        let art = picture(&f, "cover.jpg");
-        let lib = library();
-        let typed = format!("  {} \n", art.display());
-        let e = f
-            .svc
-            .catalogue_set_artwork(&lib[0], &lib, Some(&typed))
-            .unwrap();
-        assert_eq!(e.detail.artwork, Some(art));
+        f.svc.set_artwork("alpha", Some(&art)).unwrap();
+        let gone = f.base.join("gone.png");
+        assert!(f.svc.set_artwork("alpha", Some(&gone)).is_err());
+        assert_eq!(f.svc.artwork_of("alpha").unwrap(), Some(art));
+        f.svc.set_artwork("alpha", None).unwrap();
+        assert_eq!(f.svc.artwork_of("alpha").unwrap(), None);
     }
 
     #[test]

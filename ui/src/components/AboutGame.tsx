@@ -55,7 +55,7 @@ export function AboutGame({ game, api, online, onChoose }: { game: GameView; api
     why === "no_key" &&
       (steam
         ? "SUL can look that up on the internet: see Settings, Online."
-        : "SUL can look this game up on the internet: how many can play it, what kind of game it is, a few sentences and a picture. See Settings, Online."),
+        : "SUL can look this game up on the internet: how many can play it, what kind of game it is, a few sentences and pictures. See Settings, Online."),
   ].filter(Boolean);
 
   /** What there is to do about IGDB. */

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { beforeEach, describe, test } from "node:test";
+import { afterEach, beforeEach, describe, test } from "node:test";
 import { Covers } from "../src/lib/covers";
 
 /** Answers when the test says so. A picture is named by the word in its file. */
@@ -112,6 +112,22 @@ describe("the pictures of the games", () => {
     assert.equal(files.size, 1);
   });
 
+  test("pictures that nobody looks at any longer are given back, and each can be wanted again", async () => {
+    const api = new FakeCovers();
+    const covers = new Covers(api);
+    for (const id of ["a", "b", "c", "d", "e", "f"]) covers.want(id);
+    await api.answer("a", "A");
+    covers.drop();
+    assert.equal(covers.of("a"), undefined);
+    await api.answer("b", "too late");
+    assert.equal(covers.of("b"), undefined);
+    assert.equal(files.size, 0);
+    assert.deepEqual(api.asked, ["a", "b", "c", "d", "e"], "the last one still waited");
+    covers.want("a");
+    await api.answer("a", "again");
+    assert.equal(await wordOf(covers.of("a")), "again");
+  });
+
   test("one that nobody wanted yet is not asked for because it changed", () => {
     const api = new FakeCovers();
     new Covers(api).again("a");
@@ -130,5 +146,79 @@ describe("the pictures of the games", () => {
     await api.answer("b", "B");
     assert.equal(await wordOf(covers.of("a")), "A");
     assert.equal(await wordOf(covers.of("b")), "B");
+  });
+});
+
+describe("a very large picture", () => {
+  const LARGE = "x".repeat(512 * 1024 + 1);
+  /** What the browser was asked to draw, and with which wishes. */
+  let drawn: Array<{ bytes: number; wishes: unknown }>;
+  let draw: () => Promise<void>;
+  const browser = globalThis as unknown as Record<string, unknown>;
+  beforeEach(() => {
+    drawn = [];
+    draw = async () => {};
+    browser.createImageBitmap = async (file: Blob, wishes: unknown) => {
+      drawn.push({ bytes: file.size, wishes });
+      await draw();
+      return { width: 768, height: 432 };
+    };
+    browser.OffscreenCanvas = class {
+      private readonly size: string;
+      private shown = "nothing";
+      constructor(width: number, height: number) {
+        this.size = `${width}x${height}`;
+      }
+      getContext = (kind: string) => ({ transferFromImageBitmap: () => (this.shown = `a picture by ${kind}`) });
+      convertToBlob = async ({ type, quality }: ImageEncodeOptions) => new Blob([`${this.shown}, ${this.size}, ${type} ${quality}`]);
+    };
+  });
+  afterEach(() => {
+    delete browser.createImageBitmap;
+    delete browser.OffscreenCanvas;
+  });
+
+  test("is kept only as large as a card needs it", async () => {
+    const api = new FakeCovers();
+    const covers = new Covers(api);
+    covers.want("a");
+    await api.answer("a", LARGE);
+    assert.equal(await wordOf(covers.of("a")), "a picture by bitmaprenderer, 768x432, image/webp 0.9");
+    assert.deepEqual(drawn, [{ bytes: LARGE.length, wishes: { resizeHeight: 432, resizeQuality: "high" } }]);
+  });
+
+  test("stays as it is when the browser cannot make it smaller", async () => {
+    draw = async () => {
+      throw new Error("this is no picture");
+    };
+    const api = new FakeCovers();
+    const covers = new Covers(api);
+    covers.want("a");
+    await api.answer("a", LARGE);
+    assert.equal(await wordOf(covers.of("a")), LARGE);
+  });
+
+  test("others are left alone", async () => {
+    const api = new FakeCovers();
+    const covers = new Covers(api);
+    covers.want("a");
+    await api.answer("a", LARGE.slice(1));
+    assert.equal(await wordOf(covers.of("a")), LARGE.slice(1));
+    assert.deepEqual(drawn, []);
+  });
+
+  test("holds its place among the four until it is small", async () => {
+    let ready = () => {};
+    draw = () => new Promise((resolve) => (ready = resolve));
+    const api = new FakeCovers();
+    const covers = new Covers(api);
+    for (const id of ["a", "b", "c", "d", "e"]) covers.want(id);
+    await api.answer("a", LARGE);
+    assert.deepEqual(api.asked, ["a", "b", "c", "d"]);
+    assert.equal(covers.of("a"), undefined);
+    ready();
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(api.asked, ["a", "b", "c", "d", "e"]);
+    assert.match((await wordOf(covers.of("a")))!, /^a picture/);
   });
 });

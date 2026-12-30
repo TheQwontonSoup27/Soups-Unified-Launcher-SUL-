@@ -18,6 +18,7 @@ sul-core.workspace = true
 sul-stats.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 tracing.workspace = true
 steamworks = { version = "0.13", optional = true }
 

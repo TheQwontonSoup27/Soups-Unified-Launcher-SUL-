@@ -6,7 +6,6 @@ import {
   findCategory,
   isCatalogueView,
   isGameDetail,
-  plainPath,
   sameCategory,
   type CatalogueView,
 } from "../src/lib/catalogue";
@@ -57,23 +56,16 @@ test("a game's categories come from the view's entries", () => {
   assert.deepEqual(categoriesOf(null, GOG), []);
 });
 
-test("a resolved Windows path is shown the way it was typed, and other paths are left alone", () => {
-  assert.equal(plainPath("\\\\?\\C:\\Users\\me\\cover.png"), "C:\\Users\\me\\cover.png");
-  assert.equal(plainPath("\\\\?\\UNC\\server\\share\\cover.png"), "\\\\?\\UNC\\server\\share\\cover.png");
-  assert.equal(plainPath("D:\\Art\\cover.png"), "D:\\Art\\cover.png");
-  assert.equal(plainPath("/home/me/cover.png"), "/home/me/cover.png");
-});
-
 test("data in the wrong shape is not accepted as a view or a detail", () => {
   const fake = fakeCatalogue(GAMES, { [GOG]: ["RPG"] });
   assert.equal(isCatalogueView(fake.view()), true);
   assert.equal(isGameDetail(fake.detail(GOG)), true);
-  assert.equal(isGameDetail(aDetail(gogGame, { artwork: "a.png", adapter: { id: "gog-1", version: "1" } })), true);
+  assert.equal(isGameDetail(aDetail(gogGame, { adapter: { id: "gog-1", version: "1" } })), true);
   for (const bad of [null, 3, {}, { categories: [] }, { entries: [] }, { categories: [{ name: "x", count: "1", game_ids: [] }], entries: [] }, { categories: [{ name: "x", count: 1, game_ids: [3] }], entries: [] }, { categories: [], entries: [{ game_id: "x", categories: "RPG" }] }]) {
     assert.equal(isCatalogueView(bad), false, JSON.stringify(bad));
   }
   const good = aDetail(gogGame);
-  for (const bad of [null, {}, { ...good, notes: undefined }, { ...good, artwork: undefined }, { ...good, categories: "RPG" }, { ...good, launch: {} }, { ...good, builds: [{}] }, { ...good, adapter: {} }, { ...good, capability_label: 3 }]) {
+  for (const bad of [null, {}, { ...good, notes: undefined }, { ...good, categories: "RPG" }, { ...good, launch: {} }, { ...good, builds: [{}] }, { ...good, adapter: {} }, { ...good, capability_label: 3 }]) {
     assert.equal(isGameDetail(bad), false, JSON.stringify(bad));
   }
 });
@@ -93,7 +85,6 @@ test("with no backend nothing is asked, nothing is shown and nothing can be chan
   assert.equal(c.getSnapshot().openId, null);
   assert.equal(await c.add(["RPG"]), false);
   assert.equal(await c.tag(GOG, ["RPG"], true), false);
-  assert.equal(await c.setArtwork("a.png"), false);
 });
 
 test("loading gets the categories, and a failed load is shown without a view", async () => {
@@ -172,20 +163,12 @@ test("details that cannot be read are shown as an error and refreshing tries aga
   assert.equal(c.getSnapshot().detail?.game_id, GOG);
 });
 
-test("refreshing picks up what changed behind the page, and is skipped while a change is being saved", async () => {
+test("refreshing picks up what changed behind the page", async () => {
   const { fake, c } = await opened();
   assert.deepEqual(c.getSnapshot().detail?.launch, { state: "not_running" });
   fake.setDetail(GOG, { launch: { state: "running", pid: 7, build_id: "gog-1-experimental-1", since_unix: 1_700_000_000 } });
   await c.refreshDetail();
   assert.equal(c.getSnapshot().detail?.launch.state, "running");
-
-  const before = fake.calls.filter((x) => x.op === "detail").length;
-  const release = fake.hold();
-  const saving = c.setArtwork("a.png");
-  await c.refreshDetail();
-  assert.equal(fake.calls.filter((x) => x.op === "detail").length, before, "no second read while a change is in flight");
-  release();
-  await saving;
 });
 
 test("adding categories sends the game's list with the new ones last, and shows the detail and the view after it", async () => {
@@ -288,50 +271,7 @@ test("while it is not known what a game has, nothing is sent, because that would
 test("without an open game there is nothing to add to", async () => {
   const { fake, c } = await loaded({ [GOG]: ["RPG"] });
   assert.equal(await c.add(["Co-op"]), false);
-  assert.equal(await c.setArtwork("C:\\a.png"), false);
-  assert.equal(await c.clearArtwork(), false);
   assert.deepEqual(fake.edits(), []);
-});
-
-test("an artwork path is trimmed and sent, and the reference shown comes back from the core", async () => {
-  const { fake, c } = await opened();
-  assert.equal(await c.setArtwork("  C:\\Art\\cover.png "), true);
-  assert.deepEqual(fake.edits(), [{ op: "setArtwork", args: [GOG, "C:\\Art\\cover.png"] }]);
-  assert.equal(c.getSnapshot().detail?.artwork, "\\\\?\\C:\\Art\\cover.png");
-  assert.equal(c.getSnapshot().notice, "Artwork reference saved. The image is not copied.");
-});
-
-test("a blank artwork path is turned away on the page and clearing sends null", async () => {
-  const { fake, c } = await opened();
-  assert.equal(await c.setArtwork("   "), false);
-  assert.equal(c.getSnapshot().detailError, "Type the path of an image file first.");
-  assert.deepEqual(fake.edits(), []);
-  await c.setArtwork("a.png");
-  assert.equal(await c.clearArtwork(), true);
-  assert.deepEqual(fake.edits().at(-1), { op: "setArtwork", args: [GOG, null] });
-  assert.equal(c.getSnapshot().detail?.artwork, null);
-  assert.equal(c.getSnapshot().notice, "Artwork reference cleared.");
-});
-
-test("a file the core will not use as artwork is shown in the core's words and the reference stays", async () => {
-  const { c } = await opened();
-  await c.setArtwork("good.png");
-  assert.equal(await c.setArtwork("notes.txt"), false);
-  assert.match(c.getSnapshot().detailError ?? "", /artwork must be a \.png, \.jpg, \.jpeg or \.webp file: notes\.txt/);
-  assert.equal(c.getSnapshot().detail?.artwork, "good.png");
-});
-
-test("only one picture is set at a time", async () => {
-  const { fake, c } = await opened(GOG, { [GOG]: ["RPG"] });
-  const release = fake.hold();
-  const first = c.setArtwork("a.png");
-  assert.equal(c.getSnapshot().busy, "artwork");
-  assert.equal(await c.setArtwork("b.png"), false);
-  assert.equal(await c.clearArtwork(), false);
-  assert.equal(fake.edits().length, 1);
-  release();
-  assert.equal(await first, true);
-  assert.equal(c.getSnapshot().busy, null);
 });
 
 test("an error is cleared by the next change, and a notice by the next thing done", async () => {

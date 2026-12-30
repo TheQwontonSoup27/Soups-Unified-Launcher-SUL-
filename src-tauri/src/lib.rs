@@ -7,6 +7,7 @@ mod asks;
 mod commands;
 mod one_window;
 mod online;
+mod pictures;
 mod rest;
 mod unseen;
 
@@ -219,7 +220,11 @@ fn handlers<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Sen
         commands::catalogue_view,
         commands::game_detail,
         commands::catalogue_set_categories,
-        commands::catalogue_set_artwork,
+        pictures::pictures_of,
+        pictures::picture_small,
+        pictures::picture_use,
+        pictures::picture_add,
+        pictures::pictures_open_folder,
     ]
 }
 

@@ -19,6 +19,7 @@ use sul_launcher::registry::{
 };
 use sul_launcher::service::LibraryService;
 use sul_launcher::steam::{ClientProbe, SteamManager, UrlOpener};
+use tauri::http::HeaderMap;
 use tauri::ipc::{CallbackFn, InvokeBody, InvokeResponseBody};
 use tauri::test::{
     INVOKE_KEY, MockRuntime, get_ipc_response, mock_builder, mock_context, noop_assets,
@@ -156,6 +157,8 @@ struct Pretends {
     /// The programs that show a window.
     shows: Arc<Mutex<Vec<Shown>>>,
     awake: Arc<Mutex<Duration>>,
+    /// The folders it was asked to show.
+    folders: Arc<Mutex<Vec<PathBuf>>>,
 }
 
 impl Pretends {
@@ -181,6 +184,10 @@ impl Computer for Pretends {
         Ok(Box::new(move || {
             let _ = let_go.recv();
         }))
+    }
+    fn show_folder(&self, folder: &Path) -> sul_core::Result<()> {
+        self.folders.lock().unwrap().push(folder.to_owned());
+        Ok(())
     }
     fn running(&self, _dir: &Path, _since: SystemTime) -> Vec<Running> {
         Vec::new()
@@ -362,10 +369,36 @@ impl Shell {
         }
     }
 
-    /// The owner chooses the file `own` as the picture of a game.
-    fn choose_picture(&self, id: &str, own: &Path) {
-        let args = json!({ "gameId": id, "path": own });
-        self.call("catalogue_set_artwork", args).unwrap();
+    /// The owner adds a picture of their own to a game.
+    fn add_picture(&self, id: &str, bytes: &[u8]) -> Result<Value, Value> {
+        let body = InvokeBody::Raw(bytes.to_vec());
+        let headers = [("game-id", id.parse().unwrap())];
+        let headers = headers.map(|(name, value)| (name.parse().unwrap(), value));
+        ask_with(
+            &self.webview,
+            "picture_add",
+            body,
+            headers.into_iter().collect(),
+        )
+        .map(|body| body.deserialize().unwrap())
+    }
+
+    /// The owner picks one of the pictures of a game, or with null none.
+    fn use_picture(&self, id: &str, which: Value) -> Result<Value, Value> {
+        self.call("picture_use", json!({ "gameId": id, "which": which }))
+    }
+
+    /// One of the pictures of a game in the list to choose from, as text.
+    fn small_picture(&self, id: &str, which: Value) -> Result<String, Value> {
+        let args = json!({ "gameId": id, "which": which });
+        match ask(&self.webview, "picture_small", args)? {
+            InvokeResponseBody::Raw(bytes) => Ok(String::from_utf8_lossy(&bytes).into_owned()),
+            other => panic!("{id}: {other:?}"),
+        }
+    }
+
+    fn pictures(&self, id: &str) -> Value {
+        self.call("pictures_of", json!({ "gameId": id })).unwrap()
     }
 
     /// Give SUL the owner's key, and wait until all games are looked up with it.
@@ -402,6 +435,15 @@ fn ask(
     cmd: &str,
     args: Value,
 ) -> Result<InvokeResponseBody, Value> {
+    ask_with(webview, cmd, InvokeBody::Json(args), HeaderMap::new())
+}
+
+fn ask_with(
+    webview: &tauri::WebviewWindow<MockRuntime>,
+    cmd: &str,
+    body: InvokeBody,
+    headers: HeaderMap,
+) -> Result<InvokeResponseBody, Value> {
     let request = InvokeRequest {
         cmd: cmd.into(),
         callback: CallbackFn(0),
@@ -413,8 +455,8 @@ fn ask(
         }
         .parse()
         .unwrap(),
-        body: InvokeBody::Json(args),
-        headers: Default::default(),
+        body,
+        headers,
         invoke_key: INVOKE_KEY.to_string(),
     };
     get_ipc_response(webview, request)
@@ -602,10 +644,11 @@ fn every_command_the_page_knows_is_reachable_and_its_refusals_are_in_the_log() {
             "catalogue_set_categories",
             json!({ "gameId": "x", "categories": [] }),
         ),
-        (
-            "catalogue_set_artwork",
-            json!({ "gameId": "x", "path": null }),
-        ),
+        ("pictures_of", json!({ "gameId": "x" })),
+        ("picture_small", json!({ "gameId": "x", "which": null })),
+        ("picture_use", json!({ "gameId": "x", "which": null })),
+        ("picture_add", json!({})),
+        ("pictures_open_folder", json!({ "gameId": "x" })),
     ] {
         // Whatever the answer is, it must not be Tauri's "not registered" refusal.
         let Err(refusal) = shell.call(cmd, args) else {
@@ -1521,6 +1564,9 @@ fn the_page_gets_what_steams_store_says_about_a_game() {
     );
 }
 
+/// A picture that the owner adds.
+const BY_THE_OWNER: &[u8] = b"\x89PNG\r\n\x1a\n by the owner";
+
 /// Which picture Steam has is tested where that is written (`sul_launcher::pictures`).
 #[test]
 fn the_page_gets_the_picture_of_a_game_as_it_is() {
@@ -1530,19 +1576,19 @@ fn the_page_gets_the_picture_of_a_game_as_it_is() {
         std::fs::create_dir_all(&kept).unwrap();
         std::fs::write(kept.join("header.jpg"), b"\xFF\xD8\xFF by Steam").unwrap();
     }
-    let own = dir.path().join("own.png");
-    std::fs::write(&own, b"\x89PNG\r\n\x1a\n by the owner").unwrap();
 
     let shell = shell_in(dir, steam_and_gog());
     let cover = |id: &str| shell.cover(id);
     assert!(cover("steam-553850").ends_with("by Steam"));
     assert_eq!(cover("gog-1"), "", "there is none");
-    shell.choose_picture("steam-553850", &own);
-    shell.choose_picture("gog-1", &own);
-    assert!(cover("steam-553850").ends_with("by the owner"));
-    assert!(cover("gog-1").ends_with("by the owner"));
-    // The owner moved the file.
-    std::fs::rename(&own, own.with_file_name("moved.png")).unwrap();
+    for id in ["steam-553850", "gog-1"] {
+        shell.add_picture(id, BY_THE_OWNER).unwrap();
+        assert!(cover(id).ends_with("by the owner"));
+        // The owner moves everything out of the folder.
+        let folder = shell._dir.path().join("pictures").join(id);
+        std::fs::rename(&folder, folder.with_file_name(format!("moved-{id}"))).unwrap();
+        assert!(!cover(id).ends_with("by the owner"));
+    }
     assert!(cover("steam-553850").ends_with("by Steam"));
     assert_eq!(cover("gog-1"), "");
 
@@ -1624,11 +1670,8 @@ fn games_are_looked_up_online_once_the_owner_gave_a_key() {
 
 #[test]
 fn a_picture_that_is_here_already_is_not_fetched() {
-    let dir = tempfile::tempdir().unwrap();
-    let own = dir.path().join("own.png");
-    std::fs::write(&own, b"\x89PNG\r\n\x1a\n by the owner").unwrap();
-    let shell = shell_in(dir, steam_and_gog());
-    shell.choose_picture("gog-1", &own);
+    let shell = shell(steam_and_gog());
+    shell.add_picture("gog-1", BY_THE_OWNER).unwrap();
     shell.take_the_key();
     let heard = shell.internet.heard();
     assert!(heard.len() > 1);
@@ -1637,13 +1680,329 @@ fn a_picture_that_is_here_already_is_not_fetched() {
 
 #[test]
 fn the_picture_that_the_owner_chooses_counts_more_than_the_one_that_was_fetched() {
-    let dir = tempfile::tempdir().unwrap();
-    let own = dir.path().join("own.png");
-    std::fs::write(&own, b"\x89PNG\r\n\x1a\n by the owner").unwrap();
-    let shell = shell_in(dir, steam_and_gog());
+    let shell = shell(steam_and_gog());
     shell.take_the_key();
     assert!(shell.cover("gog-1").ends_with("/co7.jpg"));
-    shell.choose_picture("gog-1", &own);
+    shell.add_picture("gog-1", BY_THE_OWNER).unwrap();
+    assert!(shell.cover("gog-1").ends_with("by the owner"));
+}
+
+/// What makes a picture, and which ones Steam and IGDB have, is tested where that is written (`sul_launcher`, `sul_net`).
+#[test]
+fn the_owner_chooses_among_official_pictures_and_their_own() {
+    let dir = tempfile::tempdir().unwrap();
+    let kept = dir.path().join("Steam/appcache/librarycache/553850");
+    std::fs::create_dir_all(&kept).unwrap();
+    for name in ["library_600x900.jpg", "header.jpg"] {
+        let bytes = [b"\xFF\xD8\xFF ", name.as_bytes()].concat();
+        std::fs::write(kept.join(name), bytes).unwrap();
+    }
+    let shell = shell_in(dir, steam_and_gog());
+    let id = "steam-553850";
+    let upright = json!({ "from": "steam", "file": "library_600x900.jpg" });
+    let wide = json!({ "from": "steam", "file": "header.jpg" });
+    let mut view = json!({
+        "chosen": null, "automatic": "steam", "others": 0, "online": "no_key",
+        "tiles": [{ "which": upright, "shows": "upright" }, { "which": wide, "shows": "wide" }],
+    });
+    assert_eq!(shell.pictures(id), view);
+    assert!(
+        shell
+            .small_picture(id, Value::Null)
+            .unwrap()
+            .ends_with("library_600x900.jpg")
+    );
+    assert!(
+        shell
+            .small_picture(id, wide.clone())
+            .unwrap()
+            .ends_with("header.jpg")
+    );
+
+    view["chosen"] = wide.clone();
+    assert_eq!(shell.use_picture(id, wide).unwrap(), view);
+    assert!(shell.cover(id).ends_with("header.jpg"));
+    // SUL has its own copy, so it stays when Steam throws the picture away.
+    std::fs::rename(kept.join("header.jpg"), kept.join("logo.png")).unwrap();
+    assert!(shell.cover(id).ends_with("header.jpg"));
+    let copy = json!({ "from": "own", "file": "steam-header.jpg" });
+    assert_eq!(shell.pictures(id)["chosen"], copy);
+
+    let added = shell.add_picture(id, BY_THE_OWNER).unwrap();
+    assert!(shell.cover(id).ends_with("by the owner"));
+    let own = added["chosen"].clone();
+    assert_eq!(own["from"], "own");
+    let tiles = json!([
+        { "which": own, "shows": null },
+        { "which": copy, "shows": null },
+        { "which": upright, "shows": "upright" },
+    ]);
+    assert_eq!(added["tiles"], tiles);
+    assert!(
+        shell
+            .small_picture(id, own)
+            .unwrap()
+            .ends_with("by the owner")
+    );
+
+    let none = shell.use_picture(id, Value::Null).unwrap();
+    assert_eq!((&none["chosen"], &none["tiles"]), (&Value::Null, &tiles));
+    assert!(shell.cover(id).ends_with("library_600x900.jpg"));
+    // Of another game nothing changed.
+    assert_eq!(shell.pictures("gog-1")["tiles"], json!([]));
+}
+
+#[test]
+fn a_picture_from_igdb_is_fetched_when_the_owner_picks_it() {
+    let shell = shell(steam_and_gog());
+    let art = json!([{ "id": 1, "image_id": "ar7" }]);
+    let alpha = json!({ "id": 7, "name": "Alpha", "cover": { "id": 1, "image_id": "co7" }, "artworks": art });
+    shell.internet.has([alpha]);
+    shell.take_the_key();
+    let (cover, art) = (
+        json!({ "from": "igdb", "id": "co7" }),
+        json!({ "from": "igdb", "id": "ar7" }),
+    );
+    let mut view = json!({
+        "chosen": null, "automatic": "igdb", "others": 0, "online": "here",
+        "tiles": [{ "which": cover, "shows": "cover" }, { "which": art, "shows": "artwork" }],
+    });
+    assert_eq!(shell.pictures("gog-1"), view);
+    shell.internet.heard();
+    assert!(
+        shell
+            .small_picture("gog-1", art.clone())
+            .unwrap()
+            .contains("screenshot_med/ar7")
+    );
+
+    view["chosen"] = art.clone();
+    assert_eq!(shell.use_picture("gog-1", art.clone()).unwrap(), view);
+    assert!(shell.cover("gog-1").contains("1080p/ar7"));
+    assert_eq!(shell.internet.heard().len(), 2);
+    // The next time it is here already.
+    shell.use_picture("gog-1", Value::Null).unwrap();
+    assert!(shell.cover("gog-1").contains("cover_big_2x/co7"));
+    shell.use_picture("gog-1", art).unwrap();
+    assert!(shell.cover("gog-1").contains("1080p/ar7"));
+    assert_eq!(shell.internet.heard().len(), 0);
+
+    // What the owner picked stays theirs, also when SUL is to forget what it found.
+    shell
+        .call("online_remove_key", json!({ "forget": true }))
+        .unwrap();
+    let view = shell.pictures("gog-1");
+    let kept = json!({ "from": "own", "file": "igdb-ar7.jpg" });
+    assert_eq!(
+        (&view["chosen"], &view["online"]),
+        (&kept, &json!("no_key"))
+    );
+    assert_eq!(view["automatic"], Value::Null);
+}
+
+#[test]
+fn the_page_learns_why_there_are_no_pictures_from_igdb() {
+    let shell = shell(steam_and_gog());
+    let online = |id: &str| shell.pictures(id)["online"].clone();
+    shell
+        .internet
+        .has([json!({ "id": 8, "name": "Alpha Zero" })]);
+    shell.take_the_key();
+    assert_eq!(
+        (online("steam-553850"), online("gog-1")),
+        (json!("nothing"), json!("unclear"))
+    );
+    // SUL still knows what it found, but without a key it does not go there.
+    shell
+        .call("online_choose", json!({ "gameId": "gog-1", "igdbId": 8 }))
+        .unwrap();
+    assert_eq!(online("gog-1"), "nothing");
+    shell
+        .call("online_remove_key", json!({ "forget": false }))
+        .unwrap();
+    assert_eq!(online("gog-1"), "no_key");
+}
+
+#[test]
+fn a_game_that_is_left_out_online_shows_nothing_from_there() {
+    let shell = shell(steam_and_gog());
+    shell.take_the_key();
+    assert_eq!(shell.pictures("steam-553850")["online"], "nothing");
+    assert_eq!(shell.pictures("gog-1")["online"], "here");
+    let adult = json!({ "gameId": "gog-1", "adult": true });
+    shell.call("library_mark_adult", adult).unwrap();
+    shell
+        .call("online_adult_too", json!({ "too": false }))
+        .unwrap();
+    shell.internet.heard();
+    let view = shell.pictures("gog-1");
+    assert_eq!(
+        (&view["online"], &view["tiles"]),
+        (&json!("left_out"), &json!([]))
+    );
+    let cover = json!({ "from": "igdb", "id": "co7" });
+    for said in [
+        shell.small_picture("gog-1", cover.clone()).map(Value::from),
+        shell.use_picture("gog-1", cover),
+    ] {
+        assert_eq!(said, Err(json!("SUL leaves games for adults out")));
+    }
+    assert_eq!(shell.internet.heard().len(), 0);
+}
+
+#[test]
+fn the_page_can_ask_only_for_pictures_that_sul_offered() {
+    let shell = shell(steam_and_gog());
+    shell.take_the_key();
+    shell.add_picture("steam-553850", BY_THE_OWNER).unwrap();
+    std::fs::write(shell._dir.path().join("secret.png"), BY_THE_OWNER).unwrap();
+    for which in [
+        json!({ "from": "own", "file": "../../secret.png" }),
+        json!({ "from": "own", "file": "gone.png" }),
+        json!({ "from": "steam", "file": "header.jpg" }),
+        json!({ "from": "steam", "file": "../../../../secret.png" }),
+        json!({ "from": "igdb", "id": "co8" }),
+        json!({ "from": "elsewhere" }),
+    ] {
+        for said in [
+            shell.small_picture("gog-1", which.clone()).map(Value::from),
+            shell.use_picture("gog-1", which.clone()),
+        ] {
+            let why = said.unwrap_err();
+            assert!(text_of(&why).contains("picture"), "{which}: {why}");
+        }
+    }
+    assert!(
+        shell
+            .use_picture("gog-1", json!({ "from": "nowhere" }))
+            .is_err()
+    );
+    assert_eq!(shell.pictures("gog-1")["chosen"], Value::Null);
+}
+
+#[test]
+fn only_a_picture_can_be_added_and_only_to_a_game_of_the_library() {
+    let shell = shell(steam_and_gog());
+    for (id, bytes, word) in [
+        ("gog-1", &b"GIF89a"[..], "PNG"),
+        ("gog-1", b"", "PNG"),
+        ("gog-2", BY_THE_OWNER, "the library has no game"),
+        ("../gog-1", BY_THE_OWNER, "the library has no game"),
+    ] {
+        let why = shell.add_picture(id, bytes).unwrap_err();
+        assert!(text_of(&why).contains(word), "{id}: {why}");
+    }
+    assert!(!shell._dir.path().join("pictures").exists());
+    // Without the picture, or without the game.
+    let raw = InvokeBody::Raw(BY_THE_OWNER.to_vec());
+    let no_game = ask_with(&shell.webview, "picture_add", raw, HeaderMap::new());
+    assert!(no_game.is_err());
+    assert!(
+        shell
+            .call("picture_add", json!({ "gameId": "gog-1" }))
+            .is_err()
+    );
+}
+
+/// The folder is named after the game, so an error that names it would put the game into SUL's log.
+#[test]
+fn an_error_of_the_disk_does_not_say_which_game_it_was() {
+    let shell = shell(steam_and_gog());
+    // A file lies where the folder belongs.
+    std::fs::write(shell._dir.path().join("pictures"), "").unwrap();
+    let folder = shell.call("pictures_open_folder", json!({ "gameId": "gog-1" }));
+    for said in [folder, shell.add_picture("gog-1", BY_THE_OWNER)] {
+        let why = said.unwrap_err();
+        let why = text_of(&why);
+        assert!(why.starts_with("SUL cannot get at the pictures of this game: "));
+        assert!(!why.contains("gog-1"), "{why}");
+    }
+}
+
+#[test]
+fn the_folder_for_the_pictures_of_a_game_is_shown() {
+    let shell = shell(steam_and_gog());
+    let folder = shell._dir.path().join("pictures").join("gog-1");
+    let show = |id: &str| shell.call("pictures_open_folder", json!({ "gameId": id }));
+    assert_eq!(show("gog-1"), Ok(Value::Null));
+    assert!(folder.is_dir());
+    assert!(show("gog-2").is_err());
+    assert_eq!(
+        *shell.computer.folders.lock().unwrap(),
+        std::slice::from_ref(&folder)
+    );
+
+    // What the owner puts there can be chosen, and what is no picture is counted.
+    std::fs::write(folder.join("fan art.png"), BY_THE_OWNER).unwrap();
+    std::fs::write(folder.join("moving.gif"), b"GIF89a").unwrap();
+    let fan_art = json!({ "from": "own", "file": "fan art.png" });
+    let view = shell.pictures("gog-1");
+    assert_eq!(view["tiles"], json!([{ "which": fan_art, "shows": null }]));
+    assert_eq!(
+        (&view["chosen"], &view["others"]),
+        (&Value::Null, &json!(1))
+    );
+    shell.use_picture("gog-1", fan_art.clone()).unwrap();
+    assert!(shell.cover("gog-1").ends_with("by the owner"));
+    assert_eq!(shell.pictures("gog-1")["chosen"], fan_art);
+
+    // It counts for as long as it lies there.
+    std::fs::rename(folder.join("fan art.png"), folder.join("other.png")).unwrap();
+    assert_eq!(shell.pictures("gog-1")["chosen"], Value::Null);
+    assert_eq!(shell.cover("gog-1"), "");
+}
+
+/// Older versions of SUL took the path of any file.
+#[test]
+fn a_picture_that_lies_elsewhere_stays_until_the_owner_picks_another() {
+    let dir = tempfile::tempdir().unwrap();
+    let own = dir.path().join("own.png");
+    std::fs::write(&own, BY_THE_OWNER).unwrap();
+    let state = dir.path().join("managed");
+    let manager = sul_app::manager::ManagerService::open(&state).unwrap();
+    manager.set_artwork("gog-1", Some(&own)).unwrap();
+    drop(manager);
+    let shell = shell_in(dir, steam_and_gog());
+    let elsewhere = json!({ "from": "elsewhere" });
+    let view = shell.pictures("gog-1");
+    assert_eq!(view["chosen"], elsewhere);
+    assert_eq!(
+        view["tiles"],
+        json!([{ "which": elsewhere, "shows": null }])
+    );
+    assert!(
+        shell
+            .small_picture("gog-1", elsewhere.clone())
+            .unwrap()
+            .ends_with("by the owner")
+    );
+    assert_eq!(shell.use_picture("gog-1", elsewhere).unwrap(), view);
+
+    let none = shell.use_picture("gog-1", Value::Null).unwrap();
+    assert_eq!(
+        (&none["chosen"], &none["tiles"]),
+        (&Value::Null, &json!([]))
+    );
+    assert!(own.is_file(), "the owner's file is never touched");
+}
+
+/// SUL remembers where a picture lies, and the folder with everything of SUL can go to another drive.
+#[test]
+fn a_picture_is_still_the_one_that_was_picked_when_the_folder_of_sul_moved() {
+    let dir = tempfile::tempdir().unwrap();
+    let before = dir.path().join("before").join("pictures");
+    std::fs::create_dir_all(before.join("gog-1")).unwrap();
+    let own = before.join("gog-1").join("own.png");
+    std::fs::write(&own, BY_THE_OWNER).unwrap();
+    let state = dir.path().join("managed");
+    let manager = sul_app::manager::ManagerService::open(&state).unwrap();
+    manager.set_artwork("gog-1", Some(&own)).unwrap();
+    drop(manager);
+    std::fs::rename(before, dir.path().join("pictures")).unwrap();
+
+    let shell = shell_in(dir, steam_and_gog());
+    let own = json!({ "from": "own", "file": "own.png" });
+    assert_eq!(shell.pictures("gog-1")["chosen"], own);
     assert!(shell.cover("gog-1").ends_with("by the owner"));
 }
 
@@ -3496,11 +3855,10 @@ fn launch_refusals_reach_the_page_as_text_and_the_arguments_must_be_camel_case()
     );
 }
 
-// ---- Slice D2: the catalogue and the game detail (catalogue_view, game_detail, catalogue_set_categories, catalogue_set_artwork) ----
+// ---- Slice D2: the catalogue and the game detail (catalogue_view, game_detail, catalogue_set_categories) ----
 
-const DETAIL_KEYS: [&str; 10] = [
+const DETAIL_KEYS: [&str; 9] = [
     "adapter",
-    "artwork",
     "builds",
     "capability",
     "capability_label",
@@ -3531,7 +3889,6 @@ fn the_catalogue_view_and_the_detail_have_exactly_the_fields_the_page_reads() {
     assert_eq!(d["game_id"], json!("gog-1"));
     assert_eq!(d["display_name"], json!("Alpha"));
     assert_eq!(d["categories"], json!([]));
-    assert_eq!(d["artwork"], Value::Null);
     assert_eq!(d["adapter"], Value::Null);
     assert_eq!(d["builds"], json!([]));
     assert_eq!(d["capability"], json!("not_investigated"));
@@ -3635,10 +3992,10 @@ fn a_game_the_library_does_not_list_is_refused_by_every_command_that_names_one()
             "catalogue_set_categories",
             json!({ "gameId": "ghost", "categories": ["x"] }),
         ),
-        (
-            "catalogue_set_artwork",
-            json!({ "gameId": "ghost", "path": null }),
-        ),
+        ("pictures_of", json!({ "gameId": "ghost" })),
+        ("picture_small", json!({ "gameId": "ghost", "which": null })),
+        ("picture_use", json!({ "gameId": "ghost", "which": null })),
+        ("pictures_open_folder", json!({ "gameId": "ghost" })),
         ("newest_version", json!({ "gameId": "ghost" })),
         ("online_of", json!({ "gameId": "ghost" })),
         (
@@ -3673,63 +4030,6 @@ fn a_game_the_last_scan_did_not_find_can_still_be_labelled() {
 }
 
 #[test]
-fn artwork_is_referenced_from_a_real_image_file_and_cleared_with_null() {
-    let (shell, _install, _build, src) = mods_shell(AdapterRegistry::new());
-    let base = src.parent().unwrap();
-    let image = base.join("cover.png");
-    std::fs::write(&image, b"only a file with a picture's name").unwrap();
-    let canonical = image.canonicalize().unwrap();
-    let e = shell
-        .call(
-            "catalogue_set_artwork",
-            json!({ "gameId": "gog-1", "path": image.to_str().unwrap() }),
-        )
-        .unwrap();
-    assert_eq!(
-        e["detail"]["artwork"],
-        json!(canonical.to_str().unwrap()),
-        "the detail names the file the reference points at"
-    );
-    assert_eq!(
-        shell
-            .call("game_detail", json!({ "gameId": "gog-1" }))
-            .unwrap()["artwork"],
-        e["detail"]["artwork"]
-    );
-    // Not an image, not there, or blank: refused in words, the reference stays.
-    let text = base.join("notes.txt");
-    std::fs::write(&text, "words").unwrap();
-    for bad in [
-        text.to_str().unwrap(),
-        "   ",
-        base.join("nope.png").to_str().unwrap(),
-    ] {
-        let e = shell
-            .call(
-                "catalogue_set_artwork",
-                json!({ "gameId": "gog-1", "path": bad }),
-            )
-            .unwrap_err();
-        assert!(!text_of(&e).is_empty(), "{bad}: {e}");
-        assert!(!text_of(&e).contains("invalid argument"), "{bad}: {e}");
-    }
-    assert_eq!(
-        shell
-            .call("game_detail", json!({ "gameId": "gog-1" }))
-            .unwrap()["artwork"],
-        e["detail"]["artwork"]
-    );
-    let cleared = shell
-        .call(
-            "catalogue_set_artwork",
-            json!({ "gameId": "gog-1", "path": null }),
-        )
-        .unwrap();
-    assert_eq!(cleared["detail"]["artwork"], Value::Null);
-    assert!(image.is_file(), "the owner's image is never touched");
-}
-
-#[test]
 fn the_catalogue_arguments_must_be_camel_case_and_the_refusals_are_text() {
     let shell = shell(steam_and_gog());
     let refused = |cmd: &str, args: Value, needle: &str| {
@@ -3748,8 +4048,8 @@ fn the_catalogue_arguments_must_be_camel_case_and_the_refusals_are_text() {
         "categories",
     );
     refused(
-        "catalogue_set_artwork",
-        json!({ "game_id": "gog-1", "path": null }),
+        "picture_use",
+        json!({ "game_id": "gog-1", "which": null }),
         "gameId",
     );
     assert_eq!(

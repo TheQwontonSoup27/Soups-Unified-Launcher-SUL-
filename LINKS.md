@@ -39,7 +39,7 @@ A row is not proof that a thing works or is safe: read its current documentation
 ## Services on the internet that SUL asks
 | Service | Used for | Terms |
 |---|---|---|
-| IGDB (`api.igdb.com`, pictures from `images.igdb.com`), signed in to at Twitch (`id.twitch.tv`) | Details and covers of games, with the owner's own key (D-227) | Free as long as nothing is earned with it; answers may be kept. Twitch Developer Services Agreement. Read 2026-12-30 |
+| IGDB (`api.igdb.com`, pictures from `images.igdb.com`), signed in to at Twitch (`id.twitch.tv`) | Details and pictures of games, with the owner's own key (D-227, D-228) | Free as long as nothing is earned with it; answers may be kept. Twitch Developer Services Agreement. Read 2026-12-30 |
 
 ## Test runs on GitHub (used there only, nothing of them is in SUL; licences read 2026-12-29)
 | Building block | Used for | Licence |

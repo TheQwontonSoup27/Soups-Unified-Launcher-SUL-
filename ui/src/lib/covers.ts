@@ -13,6 +13,26 @@ export function tauriCoversApi(): CoversApi | null {
 /** How many pictures are read at the same time, so that a long list does not keep the app from other work. */
 const AT_ONCE = 4;
 
+/** A larger file is made smaller first: drawn as it is, a picture of a whole screen takes tens of megabytes of memory. */
+const LARGE = 512 * 1024;
+
+/** Three times the height that a card gives a picture, for a screen that shows everything that much larger. */
+const HEIGHT = 432;
+
+/** A picture for a card, null when there is none. */
+async function forCard(file: ArrayBuffer): Promise<Blob | null> {
+  const whole = new Blob([file]);
+  if (whole.size <= LARGE) return whole.size > 0 ? whole : null;
+  try {
+    const small = await createImageBitmap(whole, { resizeHeight: HEIGHT, resizeQuality: "high" });
+    const canvas = new OffscreenCanvas(small.width, small.height);
+    canvas.getContext("bitmaprenderer")!.transferFromImageBitmap(small);
+    return await canvas.convertToBlob({ type: "image/webp", quality: 0.9 });
+  } catch {
+    return whole;
+  }
+}
+
 /** The pictures of the games. There is one for the whole app, so each picture is read once. */
 export class Covers {
   /** The address of each picture that was read, null for a game that has none. */
@@ -53,6 +73,14 @@ export class Covers {
     this.set(gameId, null);
   }
 
+  /** Nobody looks at these pictures any longer: give them back, and read none that still waits. */
+  drop(): void {
+    this.waiting.length = 0;
+    this.asked.clear();
+    for (const url of this.found.values()) if (url) URL.revokeObjectURL(url);
+    this.found.clear();
+  }
+
   private ask(gameId: string): void {
     this.asked.set(gameId, (this.asked.get(gameId) ?? 0) + 1);
     this.waiting.push(gameId);
@@ -66,9 +94,9 @@ export class Covers {
   private async read(gameId: string): Promise<void> {
     const question = this.asked.get(gameId);
     this.open++;
-    const file = await this.api.cover(gameId).catch(() => new ArrayBuffer(0));
+    const picture = await this.api.cover(gameId).then(forCard, () => null);
     this.open--;
-    if (this.asked.get(gameId) === question) this.set(gameId, file.byteLength > 0 ? URL.createObjectURL(new Blob([file])) : null);
+    if (this.asked.get(gameId) === question) this.set(gameId, picture && URL.createObjectURL(picture));
     this.next();
   }
 

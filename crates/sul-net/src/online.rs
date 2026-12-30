@@ -17,7 +17,7 @@ use sul_launcher::service::GameView;
 
 use crate::ask::Internet;
 use crate::choose::{self, Choice};
-use crate::igdb::{Hit, Igdb, OnlinePage, Size, Trouble};
+use crate::igdb::{Hit, Igdb, OnlinePage, Shows, Size, Trouble};
 use crate::key::{Key, NotAKey};
 use crate::vault::{Locked, Vault};
 
@@ -82,6 +82,13 @@ pub enum OnlineGame {
     NoneOfThese,
 }
 
+/// A picture of a game on IGDB.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct OnlinePicture {
+    pub id: String,
+    pub shows: Shows,
+}
+
 /// What the cards of the library show, by the ids of the games.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct Cards {
@@ -117,6 +124,8 @@ pub enum Problem {
     LeftOut,
     #[error("IGDB does not know this game")]
     Gone,
+    #[error("IGDB does not show this picture for the game any more")]
+    NoPicture,
     #[error("SUL stopped looking")]
     Stopped,
     #[error(transparent)]
@@ -564,7 +573,7 @@ impl Online {
 
     /// Without its cover a game is still found, so only a line that is dead is a problem here.
     fn fetch_cover(&self, id: &str, cover: &str, stopped: impl Fn() -> bool) -> Result<()> {
-        let bytes = match self.0.igdb.picture(cover, Size::Cover) {
+        let bytes = match self.0.igdb.picture(cover, Shows::Cover, Size::Large) {
             Ok(bytes) => bytes,
             Err(trouble @ Trouble::NoAnswer(_)) => return Err(trouble.into()),
             Err(trouble) => {
@@ -641,7 +650,30 @@ impl Online {
     /// The cover of a game that IGDB found, small.
     pub fn small_cover(&self, cover: &str) -> Result<Vec<u8>> {
         self.key()?;
-        Ok(self.0.igdb.picture(cover, Size::Small)?)
+        Ok(self.0.igdb.picture(cover, Shows::Cover, Size::Small)?)
+    }
+
+    /// The pictures that IGDB has of a game, for the owner to choose from.
+    pub fn pictures(&self, game: &GameView) -> Result<Vec<OnlinePicture>> {
+        if !self.may_ask(game) {
+            return Err(Problem::LeftOut);
+        }
+        self.key()?;
+        let OnlineGame::Known { page, .. } = self.of(game) else {
+            return Ok(Vec::new());
+        };
+        let shows = |shows| move |id| OnlinePicture { id, shows };
+        let covers = page.cover.into_iter().map(shows(Shows::Cover));
+        let artworks = page.artworks.into_iter().map(shows(Shows::Artwork));
+        let screenshots = page.screenshots.into_iter().map(shows(Shows::Screenshot));
+        Ok(covers.chain(artworks).chain(screenshots).collect())
+    }
+
+    /// One of these pictures.
+    pub fn picture(&self, game: &GameView, id: &str, size: Size) -> Result<Vec<u8>> {
+        let mut all = self.pictures(game)?.into_iter();
+        let one = all.find(|one| one.id == id).ok_or(Problem::NoPicture)?;
+        Ok(self.0.igdb.picture(&one.id, one.shows, size)?)
     }
 
     /// The owner says which game on IGDB a game of `library` is, or with `None` that it is not there.
@@ -951,6 +983,76 @@ mod tests {
         desk.online.small_cover("co3").unwrap();
         let path = desk.net.heard().remove(0).path;
         assert_eq!(path, "/igdb/image/upload/t_cover_small_2x/co3.jpg");
+    }
+
+    /// A game with every kind of picture that IGDB has.
+    fn with_pictures(id: u64, name: &str) -> Value {
+        let mut game = igdb_game(id, name);
+        game["artworks"] = json!([{ "id": 1, "image_id": format!("ar{id}") }]);
+        game["screenshots"] =
+            json!([{ "id": 1, "image_id": "sc1" }, { "id": 2, "image_id": "sc2" }]);
+        game
+    }
+
+    #[test]
+    fn the_official_pictures_of_a_game_can_be_chosen_from() {
+        let desk = Desk::with_key(MadeUp::new([with_pictures(3, "Stew")]));
+        let stew = game("a", "Stew");
+        assert_eq!(desk.online.pictures(&stew).unwrap(), []);
+        desk.look_up(std::slice::from_ref(&stew));
+        let offered = desk.online.pictures(&stew).unwrap();
+        let offered: Vec<_> = offered.iter().map(|p| (p.id.as_str(), p.shows)).collect();
+        assert_eq!(
+            offered,
+            [
+                ("co3", Shows::Cover),
+                ("ar3", Shows::Artwork),
+                ("sc1", Shows::Screenshot),
+                ("sc2", Shows::Screenshot),
+            ]
+        );
+        desk.net.heard();
+        for (id, small, large) in [
+            ("co3", "cover_small_2x", "cover_big_2x"),
+            ("ar3", "screenshot_med", "1080p"),
+            ("sc2", "screenshot_med", "1080p"),
+        ] {
+            for (size, name) in [(Size::Small, small), (Size::Large, large)] {
+                let bytes = desk.online.picture(&stew, id, size).unwrap();
+                assert!(pictures::is_picture(&bytes));
+                let path = desk.net.heard().remove(0).path;
+                assert_eq!(path, format!("/igdb/image/upload/t_{name}/{id}.jpg"));
+            }
+        }
+    }
+
+    #[test]
+    fn a_picture_is_asked_for_only_when_it_is_one_of_the_game() {
+        let net = MadeUp::new([with_pictures(3, "Stew"), with_pictures(4, "Broth")]);
+        let desk = Desk::with_key(net);
+        let games = [game("a", "Stew"), adult("b", "Broth")];
+        desk.look_up(&games);
+        desk.net.heard();
+        for id in ["co4", "", "../co3"] {
+            let said = desk.online.picture(&games[0], id, Size::Small);
+            assert!(matches!(said, Err(Problem::NoPicture)), "{id}: {said:?}");
+        }
+        assert_eq!(desk.online.pictures(&games[1]).unwrap().len(), 4);
+
+        desk.online.adult_too(false, &games).unwrap();
+        let said = desk.online.pictures(&games[1]);
+        assert!(matches!(said, Err(Problem::LeftOut)), "{said:?}");
+        let said = desk.online.picture(&games[1], "co4", Size::Large);
+        assert!(matches!(said, Err(Problem::LeftOut)), "{said:?}");
+
+        // Without a key SUL does not go there, although it still knows the game.
+        desk.online.remove_key(false).unwrap();
+        assert_eq!(desk.found(&games[0]), "Stew");
+        let said = desk.online.pictures(&games[0]);
+        assert!(matches!(said, Err(Problem::NoKey)), "{said:?}");
+        let said = desk.online.picture(&games[0], "co3", Size::Small);
+        assert!(matches!(said, Err(Problem::NoKey)), "{said:?}");
+        assert_eq!(desk.asked(), []);
     }
 
     #[test]
@@ -1329,13 +1431,17 @@ mod tests {
         assert_eq!(desk.online.cover("a"), None);
         assert!(desk.online.cover("b").is_some());
         let pictures = |desk: &Desk| {
-            let heard = desk.net.heard();
-            heard.iter().filter(|h| h.to == Place::IgdbPictures).count()
+            let heard = desk.net.heard().into_iter();
+            let pictures = heard.filter(|h| h.to == Place::IgdbPictures);
+            pictures.map(|h| h.path).collect::<Vec<_>>()
         };
-        assert_eq!(pictures(&desk), 1);
+        assert_eq!(
+            pictures(&desk),
+            ["/igdb/image/upload/t_cover_big_2x/co4.jpg"]
+        );
         // The same one is not fetched twice.
         desk.look_up_at(&[game("b", "Broth")], true, NOW);
-        assert_eq!(pictures(&desk), 0);
+        assert_eq!(pictures(&desk), [""; 0]);
     }
 
     #[test]

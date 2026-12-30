@@ -144,6 +144,8 @@ export function withText<T extends Element = HTMLElement>(root: ParentNode, sele
 export interface Call {
   cmd: string;
   args: Record<string, unknown>;
+  /** Only when the page gives any. */
+  options?: unknown;
 }
 
 /**
@@ -157,8 +159,8 @@ export function installTauri(handler: (cmd: string, args: Record<string, unknown
   const w = window as unknown as Record<string, unknown>;
   g.isTauri = true;
   w.__TAURI_INTERNALS__ = {
-    invoke: async (cmd: string, args: Record<string, unknown> = {}) => {
-      calls.push({ cmd, args });
+    invoke: async (cmd: string, args: Record<string, unknown> = {}, options?: unknown) => {
+      calls.push({ cmd, args, ...(options !== undefined && { options }) });
       return handler(cmd, args);
     },
     metadata: { currentWindow: { label: "main" }, currentWebview: { windowLabel: "main", label: "main" } },

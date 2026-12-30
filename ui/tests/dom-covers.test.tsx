@@ -1,4 +1,4 @@
-import { absent, act, click, installTauri, mount, one, resetBrowser, settle, submit, type, withText, type Mounted } from "./dom";
+import { absent, act, click, installTauri, mount, one, resetBrowser, settle, withText, type Mounted } from "./dom";
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { App } from "../src/App";
@@ -82,37 +82,6 @@ describe("the pictures on the cards", () => {
     assert.equal(cover(host, steamGame).getAttribute("aria-hidden"), "true");
   });
 
-  test("when the owner chooses another picture, or none, the card follows", async () => {
-    const { covers, asked, sizes } = fakeCovers({ [gogGame.id]: 7 });
-    const host = await show(covers);
-    await comesNear(host, gogGame);
-    await click(withText(card(host, gogGame), "button", "Details"));
-    assert.deepEqual(asked, [gogGame.id]);
-    const src = () => one(cover(host, gogGame), "img").getAttribute("src");
-
-    sizes[gogGame.id] = 8;
-    await type(one<HTMLInputElement>(card(host, gogGame), "[aria-label='Artwork of this game'] input"), "C:\\Pictures\\alpha.png");
-    await submit(one<HTMLFormElement>(card(host, gogGame), "[aria-label='Artwork of this game'] form"));
-    await settle();
-    assert.equal(src(), "blob:8");
-
-    sizes[gogGame.id] = 9;
-    await click(withText(card(host, gogGame), "button", "Clear"));
-    await settle();
-    assert.equal(src(), "blob:9");
-  });
-
-  test("a picture that is refused changes nothing", async () => {
-    const { covers, asked } = fakeCovers({ [gogGame.id]: 7 });
-    const host = await show(covers);
-    await comesNear(host, gogGame);
-    await click(withText(card(host, gogGame), "button", "Details"));
-    await type(one<HTMLInputElement>(card(host, gogGame), "[aria-label='Artwork of this game'] input"), "C:\\Games\\alpha.exe");
-    await submit(one<HTMLFormElement>(card(host, gogGame), "[aria-label='Artwork of this game'] form"));
-    await settle();
-    assert.deepEqual(asked, [gogGame.id]);
-  });
-
   test("without a store of pictures the cards keep no room for one", async () => {
     const host = await show(undefined);
     absent(host.querySelector(".cover"));
@@ -127,6 +96,7 @@ describe("the pictures on the cards", () => {
     const page = await mount(<App splashMs={0} />);
     pages.push(page);
     await settle();
+    assert.ok(watcherOf(cover(page.host, steamGame)).options.root === one(page.host, ".content"), "what scrolls is the page");
     await comesNear(page.host, steamGame);
     assert.equal(one(cover(page.host, steamGame), "img").getAttribute("src"), "blob:7");
     await click(withText(page.host, "nav button", "Settings"));

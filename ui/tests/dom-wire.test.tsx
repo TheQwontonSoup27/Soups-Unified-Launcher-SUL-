@@ -17,18 +17,20 @@ import { tauriHoursApi } from "../src/lib/hours";
 import { tauriLibraryApi } from "../src/lib/library";
 import { tauriNewVersionApi } from "../src/lib/newVersion";
 import { tauriOnlineApi } from "../src/lib/online";
+import { tauriPicturesApi } from "../src/lib/pictures";
 import { tauriWarmApi } from "../src/lib/warm";
 import { view as onlineView } from "./online-fake";
+import { picturesView } from "./pictures-fake";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const text = (rel: string) => readFileSync(join(ROOT, rel), "utf8");
-const rustSources = () => ["lib.rs", "commands.rs", "online.rs"].map((file) => text(`src-tauri/src/${file}`)).join("\n");
+const rustSources = () => ["lib.rs", "commands.rs", "online.rs", "pictures.rs"].map((file) => text(`src-tauri/src/${file}`)).join("\n");
 
 /** Command names inside `tauri::generate_handler![ ... ]`. */
 function registeredCommands(): string[] {
   const body = /generate_handler!\[([\s\S]*?)\]/.exec(text("src-tauri/src/lib.rs"))?.[1];
   assert.ok(body, "no generate_handler! list found in lib.rs");
-  return body.split(",").map((s) => s.trim().replace(/^(commands|online)::/, "")).filter(Boolean);
+  return body.split(",").map((s) => s.trim().replace(/^(commands|online|pictures)::/, "")).filter(Boolean);
 }
 
 /** Split on commas that are not inside <...> or (...), so `State<'_, AppState>` stays one parameter. */
@@ -50,12 +52,15 @@ function topLevelSplit(s: string): string[] {
 
 const camel = (snake: string) => snake.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase());
 
-/** The argument names the webview must send for a Rust command: its parameters, camelCased, minus `State`. */
+/**
+ * The argument names the webview must send for a Rust command: its parameters, camelCased, minus `State`. A command that takes the whole
+ * `Request` reads the body itself, so it has none.
+ */
 function expectedArgs(command: string): string[] {
   const m = new RegExp(`fn\\s+${command}\\s*\\(([\\s\\S]*?)\\)\\s*(?:->|\\{)`).exec(rustSources());
   assert.ok(m, `no fn ${command} in src-tauri`);
   return topLevelSplit(m[1]!)
-    .filter((p) => !/State\s*</.test(p))
+    .filter((p) => !/(State|Request)\s*</.test(p))
     .map((p) => camel(p.split(":")[0]!.trim()))
     .sort();
 }
@@ -69,6 +74,7 @@ function answer(cmd: string): unknown {
   if (/^online_(view|save_key|remove_key|adult_too|look_up|stop)$/.test(cmd)) return onlineView();
   if (/^online_(of|choose)$/.test(cmd)) return { state: "unknown" };
   if (cmd === "online_cards") return { kinds: {}, unclear: [] };
+  if (/^picture(s_of|_use|_add)$/.test(cmd)) return picturesView();
   return [];
 }
 beforeEach(() => {
@@ -126,6 +132,12 @@ describe("commands the UI sends", () => {
     await online.smallCover("co1");
     await online.choose("g", null);
     await online.cards();
+    const pictures = tauriPicturesApi()!;
+    await pictures.of("g");
+    await pictures.small("g", null);
+    await pictures.use("g", { from: "igdb", id: "co1" });
+    await pictures.add("g", new ArrayBuffer(3));
+    await pictures.openFolder("g");
     await getAppInfo();
     await setPresence(true, getInvoker(), "corner");
     const { host, unmount } = await mount(<TitleBar />);
@@ -140,7 +152,7 @@ describe("commands the UI sends", () => {
   test("every app command the UI sends is registered in src-tauri", async () => {
     const registered = new Set(registeredCommands());
     const sent = (await everythingTheUiSends()).map((c) => c.cmd).filter((c) => !c.startsWith("plugin:"));
-    assert.deepEqual([...new Set(sent)].sort(), ["achievements_of", "achievements_view", "app_info", "crashes_view", "discord_set_enabled", "fast_drive", "folders_add", "folders_remove", "folders_view", "game_cover", "get_game_matrix", "hours_forget", "hours_view", "launch_game_command", "library_mark_adult", "list_games", "newest_version", "online_adult_too", "online_cards", "online_choose", "online_look_up", "online_of", "online_remove_key", "online_save_key", "online_search", "online_small_cover", "online_stop", "online_view", "play_game", "play_now", "play_programs", "scan_games_command", "show_in_steam", "update_feature_tick", "warm_games", "warm_start", "warm_stop", "warm_view"]);
+    assert.deepEqual([...new Set(sent)].sort(), ["achievements_of", "achievements_view", "app_info", "crashes_view", "discord_set_enabled", "fast_drive", "folders_add", "folders_remove", "folders_view", "game_cover", "get_game_matrix", "hours_forget", "hours_view", "launch_game_command", "library_mark_adult", "list_games", "newest_version", "online_adult_too", "online_cards", "online_choose", "online_look_up", "online_of", "online_remove_key", "online_save_key", "online_search", "online_small_cover", "online_stop", "online_view", "picture_add", "picture_small", "picture_use", "pictures_of", "pictures_open_folder", "play_game", "play_now", "play_programs", "scan_games_command", "show_in_steam", "update_feature_tick", "warm_games", "warm_start", "warm_stop", "warm_view"]);
     for (const cmd of new Set(sent)) assert.ok(registered.has(cmd), `${cmd} is sent by the UI but not registered`);
   });
 
@@ -157,6 +169,24 @@ describe("commands the UI sends", () => {
     await tauriNewVersionApi()!.show(480, "properties");
     await tauriCrashesApi()!.show(480);
     assert.deepEqual(tauri.calls.map((c) => c.args.page), ["properties", "news", "properties", "properties"]);
+  });
+
+  test("a picture goes over as it is, with the game in a header, and what comes back is looked at first", async () => {
+    const pictures = tauriPicturesApi()!;
+    const picture = new ArrayBuffer(3);
+    await pictures.add("gog-1", picture);
+    assert.deepEqual(tauri.calls, [{ cmd: "picture_add", args: picture, options: { headers: { "game-id": "gog-1" } } }]);
+    assert.ok((tauri.calls[0]!.args as unknown) === picture);
+    const view = picturesView();
+    const without = Object.keys(view).map((gone) => Object.fromEntries(Object.entries(view).filter(([name]) => name !== gone)));
+    for (const junk of [null, "text", ...without, { ...view, tiles: 3 }, { ...view, tiles: [{ which: null, shows: null }] }]) {
+      tauri.remove();
+      tauri = installTauri(() => junk);
+      const api = tauriPicturesApi()!;
+      for (const answer of [api.of("g"), api.use("g", null), api.add("g", picture)]) await assert.rejects(answer, /does not understand/);
+    }
+    tauri.remove();
+    assert.equal(tauriPicturesApi(), null, "in a plain browser there is no backend");
   });
 
   test("the parser really reads the Rust signatures (guards this test against going blind)", () => {

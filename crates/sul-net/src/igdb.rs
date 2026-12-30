@@ -93,13 +93,34 @@ pub struct Hit {
     pub cover: Option<String>,
 }
 
+/// What a picture of a game is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Shows {
+    Cover,
+    Artwork,
+    Screenshot,
+}
+
 /// How large a picture is to be.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Size {
-    /// A cover beside a name, 180 by 256.
+    /// One of several, or beside a name.
     Small,
-    /// A cover for the library, 528 by 748.
-    Cover,
+    /// For the library.
+    Large,
+}
+
+/// What IGDB calls a picture of this size.
+fn size_name(shows: Shows, size: Size) -> &'static str {
+    match (shows, size) {
+        // 180 by 256, and 528 by 748.
+        (Shows::Cover, Size::Small) => "cover_small_2x",
+        (Shows::Cover, Size::Large) => "cover_big_2x",
+        // 569 by 320, and 1920 by 1080.
+        (_, Size::Small) => "screenshot_med",
+        (_, Size::Large) => "1080p",
+    }
 }
 
 /// What went wrong, in words for the page. None of them repeats anything of the key.
@@ -170,15 +191,12 @@ impl Igdb {
 
     /// The pass that is there for this key, or a new one.
     fn pass(&self, key: &Key) -> Result<Hidden, Trouble> {
-        let kept = || match &lock(&self.talk).pass {
+        let _others_wait = lock(&self.signing_in);
+        let kept = match &lock(&self.talk).pass {
             Some((of, pass)) if of == key => Some(pass.clone()),
             _ => None,
         };
-        if let Some(pass) = kept() {
-            return Ok(pass);
-        }
-        let _others_wait = lock(&self.signing_in);
-        kept().map_or_else(|| self.new_pass(key), Ok)
+        kept.map_or_else(|| self.new_pass(key), Ok)
     }
 
     /// Forget a pass that IGDB refused. One that came meanwhile stays.
@@ -339,15 +357,12 @@ impl Igdb {
     }
 
     /// One picture. IGDB gives it to everyone, without a key.
-    pub fn picture(&self, id: &str, size: Size) -> Result<Vec<u8>, Trouble> {
+    pub fn picture(&self, id: &str, shows: Shows, size: Size) -> Result<Vec<u8>, Trouble> {
         let place = Place::IgdbPictures;
         if !is_a_name(id) {
             return Err(Trouble::Nonsense(place));
         }
-        let size = match size {
-            Size::Small => "cover_small_2x",
-            Size::Cover => "cover_big_2x",
-        };
+        let size = size_name(shows, size);
         let said = self.net.ask(&Question {
             to: place,
             path: &format!("/igdb/image/upload/t_{size}/{id}.jpg"),
@@ -902,7 +917,7 @@ mod tests {
         let net = Arc::new(MadeUp::new([soup_quest()]));
         let (igdb, _) = igdb(&net);
         igdb.pages(&key(), &[7]).unwrap();
-        igdb.picture("co1abc", Size::Cover).unwrap();
+        igdb.picture("co1abc", Shows::Cover, Size::Large).unwrap();
         let most: Vec<usize> = net.heard().iter().map(|heard| heard.most).collect();
         assert_eq!(most, [100_000, 10 << 20, 5 << 20]);
     }
@@ -1092,7 +1107,7 @@ mod tests {
     fn a_picture_needs_no_key_and_has_to_be_one() {
         let net = Arc::new(MadeUp::default());
         let (igdb, _) = igdb(&net);
-        let bytes = igdb.picture("co1abc", Size::Cover).unwrap();
+        let bytes = igdb.picture("co1abc", Shows::Cover, Size::Large).unwrap();
         assert!(bytes.starts_with(b"\xFF\xD8\xFF"));
         let heard = net.heard();
         assert_eq!(heard.len(), 1);
@@ -1101,22 +1116,22 @@ mod tests {
             "/igdb/image/upload/t_cover_big_2x/co1abc.jpg"
         );
         assert_eq!(heard[0].headers, []);
-        igdb.picture("co1abc", Size::Small).unwrap();
+        igdb.picture("co1abc", Shows::Cover, Size::Small).unwrap();
         assert_eq!(
             net.heard()[0].path,
             "/igdb/image/upload/t_cover_small_2x/co1abc.jpg"
         );
 
         for id in ["", "../x", "a/b", "a b", "CO1", &"x".repeat(65)] {
-            let said = igdb.picture(id, Size::Small);
+            let said = igdb.picture(id, Shows::Cover, Size::Small);
             assert_eq!(said, Err(Trouble::Nonsense(Place::IgdbPictures)), "{id:?}");
         }
         assert_eq!(net.heard().len(), 0);
         net.answers(Ok(answer(200, "<html>")));
-        let said = igdb.picture("co1abc", Size::Small);
+        let said = igdb.picture("co1abc", Shows::Cover, Size::Small);
         assert_eq!(said, Err(Trouble::Nonsense(Place::IgdbPictures)));
         net.answers(Ok(answer(404, "")));
-        let said = igdb.picture("co1abc", Size::Small);
+        let said = igdb.picture("co1abc", Shows::Cover, Size::Small);
         assert_eq!(
             said,
             Err(Trouble::Unusual {

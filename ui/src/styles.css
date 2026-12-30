@@ -159,6 +159,7 @@ button.tag { background:var(--button); color:var(--button-text); cursor:pointer;
 /* A long preview scrolls inside the dialog, so its buttons are always on screen. The page's muted green is too faint on the green pop-up. */
 .dialog > h3 + div { overflow-y:auto; min-height:0; }
 .dialog .muted { color:var(--popup-text); }
+.dialog.wide { max-width:760px; } .dialog.wide > h3 + div { margin:0 -6px; padding:0 6px; }
 .program-list { list-style:none; margin:12px 0 0; padding:0; display:grid; gap:8px; } .program-list .btn { text-align:left; overflow-wrap:anywhere; }
 
 @media (max-width:760px){ .shell{grid-template-columns:1fr; grid-template-rows:40px auto 1fr;} .titlebar{grid-column:1;} .sidebar{flex-direction:column;max-height:50vh;} .legend div{grid-template-columns:1fr;} .titlebar-note{display:none;} }
@@ -206,9 +207,8 @@ button.tag { background:var(--button); color:var(--button-text); cursor:pointer;
 .btn-ghost[aria-pressed="true"] { background:var(--button); color:var(--button-text); border-color:#000; }
 /* A button that something is open below looks like the page you are on in the sidebar. */
 .btn-ghost[aria-expanded="true"] { background:var(--accent); color:var(--on-accent); border-color:var(--accent); }
-/* Every part of the details has a row of its own, but the last two stand side by side where there is room for them. */
-.game-detail { display:grid; grid-template-columns:repeat(auto-fit,minmax(max(240px,33.33% - 22px),1fr)); gap:16px 32px; align-items:start; min-width:0; }
-.game-detail > * { grid-column:1/-1; } .game-detail > [aria-label]:not(.achievements,.game-categories) { grid-column:auto; } .game-detail > [aria-label]:not(.achievements), .game-detail > * > [aria-label^=Builds] { display:flex; flex-direction:column; gap:10px; min-width:0; }
+.game-detail { display:grid; gap:16px; min-width:0; }
+.game-detail > [aria-label]:not(.achievements), .game-detail > * > [aria-label^=Builds] { display:flex; flex-direction:column; gap:10px; min-width:0; }
 .game-detail h4 { margin:0; } .game-detail p { margin:0; } .game-detail code { overflow-wrap:anywhere; } .game-detail ul[aria-label=Notes] { margin:0; padding-left:20px; }
 .game-detail .field { display:flex; flex-direction:column; gap:4px; font-size:13px; flex:1 1 180px; min-width:0; }
 .game-detail .row { gap:8px 24px; } .game-detail form.row { align-items:flex-end; gap:12px; }
@@ -221,6 +221,11 @@ button.tag { background:var(--button); color:var(--button-text); cursor:pointer;
 .about-game > .btn { justify-self:start; } .which-game { display:grid; gap:10px; }
 .hits { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:8px; list-style:none; margin:0; padding:0; }
 .hits .btn { display:flex; align-items:center; gap:12px; width:100%; height:100%; padding:6px; text-align:left; } .hits .cover { width:48px; height:68px; border-radius:4px; }
+/* The pictures that a game can have, each cut as the card cuts it. Small groups stand side by side. */
+.pictures { display:flex; flex-wrap:wrap; gap:14px 24px; } .pictures > :not([role=group]) { flex-basis:100%; } .pictures :is(h4,p) { margin:0; }
+.pictures [role=group] > div { display:flex; flex-wrap:wrap; gap:10px; margin:6px 0 0 -4px; }
+.picture { display:grid; justify-items:center; gap:4px; padding:4px; border:2px solid transparent; border-radius:12px; background:transparent; color:inherit; font:inherit; cursor:pointer; }
+.picture:hover:enabled { border-color:var(--border); } .picture[aria-pressed="true"] { border-color:var(--accent); box-shadow:0 0 0 2px var(--accent); } .picture:disabled { opacity:.7; cursor:progress; }
 .crash summary { font-weight:700; cursor:pointer; } .crash > :not(summary) { margin-top:10px; } .crash ul { margin-bottom:0; padding-left:20px; } .crash li { overflow-wrap:anywhere; }
 /* What is unlocked and what is still to get stand side by side where there is room. */
 .achievements { display:grid; grid-template-columns:repeat(auto-fit,minmax(max(300px,50% - 16px),1fr)); gap:10px 32px; } .achievements > :not(div) { grid-column:1/-1; } .achievements .btn { justify-self:start; }

@@ -45,8 +45,6 @@ export interface GameDetail {
   game_id: string;
   display_name: string;
   categories: string[];
-  /** Where the owner's image file is. A reference only: SUL never copies it. */
-  artwork: string | null;
   builds: BuildSummary[];
   adapter: AdapterInfo | null;
   /** The weakest capability label across the game's adapter entries; Not investigated with no adapter. */
@@ -67,8 +65,6 @@ export interface CatalogueApi {
   detail(gameId: string): Promise<GameDetail>;
   /** Replaces the whole list. */
   setCategories(gameId: string, categories: string[]): Promise<Edited>;
-  /** A path to an image file, or null to clear the reference. */
-  setArtwork(gameId: string, path: string | null): Promise<Edited>;
 }
 
 const UNEXPECTED = "The app sent catalogue data in a shape this page does not understand, so it was not used.";
@@ -92,7 +88,6 @@ export const isGameDetail = (v: unknown): v is GameDetail =>
   typeof v.game_id === "string" &&
   typeof v.display_name === "string" &&
   isStrings(v.categories) &&
-  (v.artwork === null || typeof v.artwork === "string") &&
   Array.isArray(v.builds) &&
   v.builds.every((b) => isObject(b) && typeof b.build_id === "string" && typeof b.state === "string") &&
   (v.adapter === null || (isObject(v.adapter) && typeof v.adapter.id === "string")) &&
@@ -124,7 +119,6 @@ export function tauriCatalogueApi(): CatalogueApi | null {
     view: async () => expectView(await invoke<unknown>("catalogue_view")),
     detail: async (gameId) => expectDetail(await invoke<unknown>("game_detail", { gameId })),
     setCategories: async (gameId, categories) => expectEdited(await invoke<unknown>("catalogue_set_categories", { gameId, categories })),
-    setArtwork: async (gameId, path) => expectEdited(await invoke<unknown>("catalogue_set_artwork", { gameId, path })),
   };
 }
 
@@ -152,11 +146,6 @@ export function listed(words: string[]): string {
 
 const quoted = (names: string[]): string => listed(names.map((name) => `“${name}”`));
 
-/** Windows gives a local path as `\\?\C:\…` after it is resolved; the owner typed `C:\…`, so that is what is shown. */
-export function plainPath(path: string): string {
-  return path.replace(/^\\\\\?\\(?=[A-Za-z]:\\)/, "");
-}
-
 // ---------------------------------------------------------------------------
 // The controller
 // ---------------------------------------------------------------------------
@@ -168,8 +157,6 @@ export interface CatalogueState {
   openId: string | null;
   /** The detail of `openId`, once it has arrived. */
   detail: GameDetail | null;
-  /** What is running, or null. */
-  busy: string | null;
   /** A problem with the category list itself. */
   error: string | null;
   /** A problem with the open game's details or an edit of them. */
@@ -177,7 +164,7 @@ export interface CatalogueState {
   notice: string | null;
 }
 
-export const EMPTY_CATALOGUE: CatalogueState = { loaded: false, view: null, openId: null, detail: null, busy: null, error: null, detailError: null, notice: null };
+export const EMPTY_CATALOGUE: CatalogueState = { loaded: false, view: null, openId: null, detail: null, error: null, detailError: null, notice: null };
 
 export class CatalogueController {
   private state: CatalogueState = EMPTY_CATALOGUE;
@@ -232,7 +219,7 @@ export class CatalogueController {
   async refreshDetail(): Promise<void> {
     const api = this.api;
     const id = this.state.openId;
-    if (!api || id === null || this.state.busy !== null) return;
+    if (!api || id === null) return;
     this.set({ detailError: null, notice: null });
     await this.fetchDetail(api, id);
   }
@@ -266,20 +253,6 @@ export class CatalogueController {
     return this.tag(detail.game_id, more, true);
   }
 
-  /** Point the open game at an image file. A blank path is turned away here and nothing is sent. */
-  async setArtwork(path: string): Promise<boolean> {
-    const p = path.trim();
-    if (p === "") {
-      this.set({ detailError: "Type the path of an image file first.", notice: null });
-      return false;
-    }
-    return this.edit("artwork", (api, id) => api.setArtwork(id, p), "Artwork reference saved. The image is not copied.");
-  }
-
-  async clearArtwork(): Promise<boolean> {
-    return this.edit("artwork", (api, id) => api.setArtwork(id, null), "Artwork reference cleared.");
-  }
-
   /**
    * Put categories on a game or take them off, whether its details are open or not. The game keeps its others. Each change waits
    * for the one before and starts from what that left, so quick ones all count.
@@ -308,21 +281,5 @@ export class CatalogueController {
     const done = this.last.then(change);
     this.last = done.catch(() => {});
     return done;
-  }
-
-  /** One picture at a time. The answer carries the detail and the category view after it, so both are replaced together. */
-  private async edit(what: string, run: (api: CatalogueApi, gameId: string) => Promise<Edited>, done: string): Promise<boolean> {
-    const api = this.api;
-    const id = this.state.openId;
-    if (!api || id === null || this.state.busy !== null) return false;
-    this.set({ busy: what, detailError: null, notice: null });
-    try {
-      const edited = await this.next(() => run(api, id));
-      this.set({ view: edited.view, detail: this.state.openId === id ? edited.detail : this.state.detail, busy: null, notice: done });
-      return true;
-    } catch (error) {
-      this.set({ busy: null, detailError: messageOf(error) });
-      return false;
-    }
   }
 }

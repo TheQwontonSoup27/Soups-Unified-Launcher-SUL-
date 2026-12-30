@@ -1,4 +1,4 @@
-import { absent, click, installTauri, mount, one, resetBrowser, settle, submit, type, waitFor, withText } from "./dom";
+import { absent, click, installTauri, mount, one, resetBrowser, settle, waitFor, withText } from "./dom";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -54,7 +54,7 @@ describe("a game's details, opened from its card", () => {
 
     const [first, ...parts] = panel(host, ALPHA).children;
     assert.match(first!.textContent ?? "", /^Now: Not running/, "what a player looks for comes first");
-    assert.deepEqual(parts.slice(0, 3).map((el) => el.getAttribute("aria-label")), ["Categories of this game", "Artwork of this game", "What SUL can do with this game"]);
+    assert.deepEqual(parts.slice(0, 2).map((el) => el.getAttribute("aria-label")), ["Categories of this game", "What SUL can do with this game"]);
 
     const text = panel(host, ALPHA).textContent ?? "";
     assert.match(text, /Adapter:\s*none registered/);
@@ -209,70 +209,6 @@ describe("a game's details, opened from its card", () => {
   });
 });
 
-describe("a game's artwork reference", () => {
-  test("it says what is and is not done: only the place of the file is kept, nothing is copied, and the card shows it", async () => {
-    const { host, unmount } = await page();
-    await openDetails(host, ALPHA);
-    const art = one(panel(host, ALPHA), "div[aria-label='Artwork of this game']");
-    assert.match(art.textContent ?? "", /No image chosen\./);
-    assert.match(art.textContent ?? "", /The card shows the image you choose here/);
-    assert.match(art.textContent ?? "", /SUL only remembers where it is and does not copy it/);
-    assert.match(art.textContent ?? "", /the picture that Steam keeps on this PC, or the one SUL found online/);
-    absent(art.querySelector("button[aria-label='Clear artwork']"), "nothing to clear yet");
-    unmount();
-  });
-
-  test("a path is sent trimmed, shown the way it was typed (without the \\\\?\\ prefix), and can be cleared", async () => {
-    const { fake, host, unmount } = await page();
-    await openDetails(host, ALPHA);
-    const art = () => one(panel(host, ALPHA), "div[aria-label='Artwork of this game']");
-    await type(one<HTMLInputElement>(art(), "input[type=text]"), "  C:\\Pictures\\alpha.png ");
-    await submit(one<HTMLFormElement>(art(), "form"));
-    await waitFor(() => /Artwork reference saved\. The image is not copied\./.test(statusOf(host, ALPHA)), "the notice");
-    assert.deepEqual(fake.edits(), [{ op: "setArtwork", args: [gogGame.id, "C:\\Pictures\\alpha.png"] }]);
-    assert.equal(one(art(), "code").textContent, "C:\\Pictures\\alpha.png");
-    assert.equal(one<HTMLInputElement>(art(), "input[type=text]").value, "");
-
-    await click(one(art(), "button[aria-label='Clear artwork']"));
-    await waitFor(() => /Artwork reference cleared\./.test(statusOf(host, ALPHA)), "the notice");
-    assert.deepEqual(fake.edits()[1], { op: "setArtwork", args: [gogGame.id, null] });
-    assert.match(art().textContent ?? "", /No image chosen\./);
-    unmount();
-  });
-
-  test("while it is being saved the buttons are held and the page says so", async () => {
-    const { fake, host, unmount } = await page();
-    await openDetails(host, ALPHA);
-    const art = one(panel(host, ALPHA), "div[aria-label='Artwork of this game']");
-    await type(one<HTMLInputElement>(art, "input[type=text]"), "C:\\Pictures\\alpha.png");
-    const release = fake.hold();
-    await submit(one<HTMLFormElement>(art, "form"));
-    assert.equal(statusOf(host, ALPHA), "Saving…");
-    for (const label of ["Use this image", "Refresh details"]) {
-      assert.equal(one<HTMLButtonElement>(panel(host, ALPHA), `button[aria-label='${label}']`).disabled, true, label);
-    }
-    release();
-    await waitFor(() => statusOf(host, ALPHA) !== "Saving…", "the save to finish");
-    unmount();
-  });
-
-  test("a blank path is turned away on the page; a file the core will not use is shown in the core's words and the typed path stays", async () => {
-    const { fake, host, unmount } = await page();
-    await openDetails(host, ALPHA);
-    const art = () => one(panel(host, ALPHA), "div[aria-label='Artwork of this game']");
-    await submit(one<HTMLFormElement>(art(), "form"));
-    assert.match(alertText(host), /Type the path of an image file first\./);
-    assert.deepEqual(fake.edits(), []);
-
-    await type(one<HTMLInputElement>(art(), "input[type=text]"), "C:\\Games\\alpha.exe");
-    await submit(one<HTMLFormElement>(art(), "form"));
-    await waitFor(() => /must be a \.png, \.jpg, \.jpeg or \.webp file/.test(alertText(host)), "the refusal");
-    assert.equal(one<HTMLInputElement>(art(), "input[type=text]").value, "C:\\Games\\alpha.exe");
-    assert.match(art().textContent ?? "", /No image chosen\./);
-    unmount();
-  });
-});
-
 describe("the real wiring", () => {
   const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
   const rust = (rel: string) => readFileSync(join(ROOT, rel), "utf8");
@@ -301,14 +237,10 @@ describe("the real wiring", () => {
     await api.view();
     await api.detail(gogGame.id);
     await api.setCategories(gogGame.id, ["RPG"]);
-    await api.setArtwork(gogGame.id, "C:\\a.png");
-    await api.setArtwork(gogGame.id, null);
     assert.deepEqual(tauri.calls, [
       { cmd: "catalogue_view", args: {} },
       { cmd: "game_detail", args: { gameId: gogGame.id } },
       { cmd: "catalogue_set_categories", args: { gameId: gogGame.id, categories: ["RPG"] } },
-      { cmd: "catalogue_set_artwork", args: { gameId: gogGame.id, path: "C:\\a.png" } },
-      { cmd: "catalogue_set_artwork", args: { gameId: gogGame.id, path: null } },
     ]);
     tauri.remove();
   });
@@ -319,13 +251,12 @@ describe("the real wiring", () => {
     await api.view();
     await api.detail(gogGame.id);
     await api.setCategories(gogGame.id, []);
-    await api.setArtwork(gogGame.id, null);
     const names = registered();
     for (const c of tauri.calls) {
       assert.ok(names.includes(c.cmd), `${c.cmd} is sent by the page but not registered`);
       assert.deepEqual(Object.keys(c.args).sort(), expectedArgs(c.cmd), c.cmd);
     }
-    assert.equal(tauri.calls.length, 4);
+    assert.equal(tauri.calls.length, 3);
     assert.deepEqual(expectedArgs("catalogue_set_categories"), ["categories", "gameId"], "the parser really reads the Rust signature");
     tauri.remove();
   });
@@ -341,7 +272,6 @@ describe("the real wiring", () => {
       await assert.rejects(api.view(), /does not understand/);
       await assert.rejects(api.detail(gogGame.id), /does not understand/);
       await assert.rejects(api.setCategories(gogGame.id, []), /does not understand/);
-      await assert.rejects(api.setArtwork(gogGame.id, null), /does not understand/);
       tauri.remove();
     }
   });

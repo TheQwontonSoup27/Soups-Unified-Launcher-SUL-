@@ -58,6 +58,9 @@ pub trait Computer: Send + Sync {
     /// Starts a program as a double-click does.
     fn start(&self, program: &Path) -> Result<End>;
 
+    /// Shows a folder in the window that Windows has for folders.
+    fn show_folder(&self, folder: &Path) -> Result<()>;
+
     /// The programs from this folder that run now and were begun since then.
     fn running(&self, dir: &Path, since: SystemTime) -> Vec<Running>;
 
@@ -77,6 +80,12 @@ impl Computer for ThisComputer {
     fn start(&self, _program: &Path) -> Result<End> {
         Err(Error::Unsupported(
             "starting a game is only implemented for Windows",
+        ))
+    }
+
+    fn show_folder(&self, _folder: &Path) -> Result<()> {
+        Err(Error::Unsupported(
+            "showing a folder is only implemented for Windows",
         ))
     }
 
@@ -178,18 +187,25 @@ mod windows_impl {
 
     impl Computer for ThisComputer {
         fn start(&self, program: &Path) -> Result<End> {
-            let program = program.to_owned();
-            let started = std::thread::spawn(move || {
-                let _parts = Parts::new();
-                order(&program)
-            });
-            let started = started.join();
-            let process = started.unwrap_or_else(|panic| std::panic::resume_unwind(panic))?;
+            let process = order(program, None).map_err(|error| {
+                let name = program.file_name().unwrap_or_default().to_string_lossy();
+                Error::Invalid(if error.raw_os_error() == Some(ERROR_CANCELLED) {
+                    format!("{name} was not started: Windows asked, and the answer was no")
+                } else {
+                    format!("Windows could not start {name}: {error}")
+                })
+            })?;
             Ok(Box::new(move || {
                 if let Some(process) = process {
                     process.wait();
                 }
             }))
+        }
+
+        fn show_folder(&self, folder: &Path) -> Result<()> {
+            order(folder, Some("open")).map(drop).map_err(|error| {
+                Error::Invalid(format!("Windows could not show the folder: {error}"))
+            })
         }
 
         fn running(&self, dir: &Path, since: SystemTime) -> Vec<Running> {
@@ -237,17 +253,29 @@ mod windows_impl {
         shown.collect()
     }
 
-    /// Ask the shell to open the program. It is not told to keep its questions to itself (`SEE_MASK_FLAG_NO_UI`): then Windows
-    /// would run an unknown program from the internet without asking.
-    fn order(program: &Path) -> Result<Option<Process>> {
-        let name = program.file_name().unwrap_or_default().to_string_lossy();
-        let file = wide(program.as_os_str());
-        let folder = wide(program.parent().unwrap_or(program).as_os_str());
+    /// Ask the shell to open a program or a folder: as a double-click does, or as `verb` says. This takes a thread of its own, because
+    /// the parts of Windows that the shell uses belong to one thread.
+    fn order(what: &Path, verb: Option<&'static str>) -> io::Result<Option<Process>> {
+        let what = what.to_owned();
+        let asked = std::thread::spawn(move || {
+            let _parts = Parts::new();
+            ask_the_shell(&what, verb)
+        });
+        let asked = asked.join();
+        asked.unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+    }
+
+    /// The shell is not told to keep its questions to itself (`SEE_MASK_FLAG_NO_UI`): then Windows would run an unknown program from
+    /// the internet without asking.
+    fn ask_the_shell(what: &Path, verb: Option<&str>) -> io::Result<Option<Process>> {
+        let file = wide(what.as_os_str());
+        let folder = wide(what.parent().unwrap_or(what).as_os_str());
+        let verb = verb.map(|verb| wide(verb.as_ref()));
         let mut order = Order {
             size: size_of::<Order>() as u32,
             how: SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC,
             window: own_window(),
-            verb: null(),
+            verb: verb.as_ref().map_or(null(), |verb| verb.as_ptr()),
             file: file.as_ptr(),
             arguments: null(),
             folder: folder.as_ptr(),
@@ -260,16 +288,9 @@ mod windows_impl {
             icon: null_mut(),
             process: null_mut(),
         };
-        // SAFETY: `order` has the layout and says the size that Windows expects; both texts end with a zero and outlive the call.
+        // SAFETY: `order` has the layout and says the size that Windows expects; its texts end with a zero and outlive the call.
         if unsafe { ShellExecuteExW(&mut order) } == 0 {
-            let error = io::Error::last_os_error();
-            return Err(Error::Invalid(
-                if error.raw_os_error() == Some(ERROR_CANCELLED) {
-                    format!("{name} was not started: Windows asked, and the answer was no")
-                } else {
-                    format!("Windows could not start {name}: {error}")
-                },
-            ));
+            return Err(io::Error::last_os_error());
         }
         if order.process.is_null() {
             return Ok(None);
@@ -384,6 +405,15 @@ impl Player {
             lock(&player.runs).end(&game.id, player.computer.awake());
         });
         Ok(())
+    }
+
+    /// Show a folder of SUL's own to the owner.
+    pub fn show_folder(&self, folder: &Path) -> Result<()> {
+        if !folder.is_dir() {
+            return Err(Error::Invalid("this folder is not there".into()));
+        }
+        // It ends with a backslash. Without that, Windows starts `name.exe` when that lies beside the folder `name`.
+        self.computer.show_folder(&folder.join(""))
     }
 
     /// The end of another program of the game. It may only be about to begin, so SUL looks more than once.
@@ -526,6 +556,8 @@ mod tests {
         awake: Duration,
         /// How long Windows asks the owner before it starts a program.
         asks: Duration,
+        /// The folders it was asked to show.
+        folders: Vec<PathBuf>,
     }
 
     #[derive(Clone, Default)]
@@ -549,6 +581,11 @@ mod tests {
             Ok(until(
                 script.starts.pop_front().unwrap_or_else(|| channel().1),
             ))
+        }
+
+        fn show_folder(&self, folder: &Path) -> Result<()> {
+            lock(&self.0).folders.push(folder.to_owned());
+            Ok(())
         }
 
         fn running(&self, _dir: &Path, since: SystemTime) -> Vec<Running> {
@@ -1092,6 +1129,21 @@ mod tests {
         );
         assert!(mine(ThisComputer.shown()).is_none());
         assert!(ThisComputer.awake() > Duration::ZERO);
+    }
+
+    #[test]
+    fn a_folder_is_shown_and_can_be_taken_for_nothing_else() {
+        let setting = Setting::with(&["SomeGame.exe"]);
+        let shown = || std::mem::take(&mut lock(&setting.computer.0).folders);
+        setting.player.show_folder(&setting.dir).unwrap();
+        // Without the last sign, Windows would start `Some Game.exe` if that lay beside the folder.
+        let expected = format!("{}{}", setting.dir.display(), std::path::MAIN_SEPARATOR);
+        assert_eq!(shown()[0].to_str(), Some(expected.as_str()));
+        for no_folder in ["gone", "SomeGame.exe"] {
+            let no_folder = setting.dir.join(no_folder);
+            assert!(setting.player.show_folder(&no_folder).is_err());
+        }
+        assert!(shown().is_empty() && setting.started().is_empty());
     }
 
     #[test]
