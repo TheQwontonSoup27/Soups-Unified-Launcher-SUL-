@@ -84,6 +84,8 @@ export interface ProgramsView {
 
 /** How often SUL is asked whether a game still runs. */
 export const PLAY_POLL_MS = 2000;
+/** How often SUL is asked whether a game was started without it. */
+export const LOOK_MS = 15_000;
 
 /** The commands of `src-tauri/src/commands.rs`. */
 export interface LibraryApi {
@@ -96,7 +98,7 @@ export interface LibraryApi {
   /** Starts a game that no store starts. With no `program`, SUL takes the one it knows, or answers with those to pick from. */
   start(gameId: string, program: string | null): Promise<Played>;
   programs(gameId: string): Promise<ProgramsView>;
-  /** The ids of the games that were started with `start` and still run. */
+  /** The ids of the games that run, also those that were started without SUL. The games of Steam are not among them. */
   running(): Promise<string[]>;
 }
 
@@ -315,11 +317,12 @@ export class LibraryController implements LibraryActions {
     await this.poll();
   }
 
-  /** Ask which games run. The page calls this on a timer while one does. */
+  /** Ask which games run. */
   async poll(): Promise<void> {
     if (!this.api) return;
     try {
-      this.set({ running: await this.api.running() });
+      const running = await this.api.running();
+      if (running.join("\n") !== this.state.running.join("\n")) this.set({ running });
     } catch {
       // Then the page keeps what it knew.
     }

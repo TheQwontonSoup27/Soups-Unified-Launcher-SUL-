@@ -1,6 +1,9 @@
 //! The programs that run on this PC (Windows only). SUL looks at them and waits for them; it never changes or stops one.
 
+use std::collections::BTreeSet;
+use std::ffi::c_void;
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle, RawHandle};
+use std::ptr::from_mut;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 #[link(name = "kernel32")]
@@ -21,6 +24,16 @@ unsafe extern "system" {
     ) -> i32;
     fn K32EnumProcesses(ids: *mut u32, size: u32, used: *mut u32) -> i32;
     fn WaitForSingleObject(handle: RawHandle, milliseconds: u32) -> u32;
+}
+
+#[link(name = "user32")]
+unsafe extern "system" {
+    fn EnumWindows(
+        each: extern "system" fn(RawHandle, *mut c_void) -> i32,
+        given: *mut c_void,
+    ) -> i32;
+    fn IsWindowVisible(window: RawHandle) -> i32;
+    fn GetWindowThreadProcessId(window: RawHandle, process_id: *mut u32) -> u32;
 }
 
 /// The least a program can ask for. Windows grants it for programs with more rights too.
@@ -119,9 +132,117 @@ fn ids_in(mut ids: Vec<u32>) -> Vec<u32> {
     }
 }
 
+/// The numbers of the programs that show a window now. One that is minimised counts as shown.
+pub fn with_a_window() -> BTreeSet<u32> {
+    extern "system" fn note(window: RawHandle, programs: *mut c_void) -> i32 {
+        const GO_ON: i32 = 1;
+        let mut id = 0;
+        // SAFETY: a window that is gone by now is allowed, and `id` outlives the call.
+        if unsafe { IsWindowVisible(window) != 0 && GetWindowThreadProcessId(window, &mut id) != 0 }
+        {
+            // SAFETY: this is the set below. Nothing else uses it until all windows were gone through.
+            unsafe { &mut *programs.cast::<BTreeSet<u32>>() }.insert(id);
+        }
+        GO_ON
+    }
+
+    let mut programs = BTreeSet::new();
+    // SAFETY: Windows calls `note` before this returns, on this thread, with the set, which outlives the call.
+    unsafe { EnumWindows(note, from_mut(&mut programs).cast()) };
+    programs
+}
+
+/// A window that nobody can see: it lies far outside of every screen, takes no keyboard and is not in the taskbar.
+#[cfg(test)]
+pub mod window {
+    use std::os::windows::io::RawHandle;
+    use std::ptr::null_mut;
+    use std::sync::{Mutex, MutexGuard};
+
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn CreateWindowExW(
+            more: u32,
+            class: *const u16,
+            title: *const u16,
+            style: u32,
+            x: i32,
+            y: i32,
+            width: i32,
+            height: i32,
+            parent: RawHandle,
+            menu: RawHandle,
+            instance: RawHandle,
+            given: RawHandle,
+        ) -> RawHandle;
+        fn DestroyWindow(window: RawHandle) -> i32;
+    }
+
+    const WS_POPUP: u32 = 0x8000_0000;
+    const WS_VISIBLE: u32 = 0x1000_0000;
+    const WS_DISABLED: u32 = 0x0800_0000;
+    const WS_EX_TOOLWINDOW: u32 = 0x80;
+    const WS_EX_NOACTIVATE: u32 = 0x0800_0000;
+
+    /// All tests are one program. While one of them holds this, no other shows a window.
+    pub fn alone() -> MutexGuard<'static, ()> {
+        static ALONE: Mutex<()> = Mutex::new(());
+        crate::steam::lock(&ALONE)
+    }
+
+    pub struct Window(RawHandle);
+
+    impl Window {
+        pub fn new(is_shown: bool) -> Self {
+            let class: Vec<u16> = "STATIC\0".encode_utf16().collect();
+            let shown = if is_shown { WS_VISIBLE } else { 0 };
+            // SAFETY: the class is one of Windows' own, its name ends with a zero and outlives the call; the rest may be null.
+            let window = unsafe {
+                CreateWindowExW(
+                    WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+                    class.as_ptr(),
+                    null_mut(),
+                    WS_POPUP | WS_DISABLED | shown,
+                    -32_000,
+                    -32_000,
+                    1,
+                    1,
+                    null_mut(),
+                    null_mut(),
+                    null_mut(),
+                    null_mut(),
+                )
+            };
+            assert!(!window.is_null());
+            Self(window)
+        }
+    }
+
+    impl Drop for Window {
+        fn drop(&mut self) {
+            // SAFETY: the thread that made the window destroys it, because a raw handle cannot be sent to another one.
+            unsafe { DestroyWindow(self.0) };
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    use super::window::{Window, alone};
     use super::*;
+
+    #[test]
+    fn a_program_that_shows_a_window_is_told_from_one_that_does_not() {
+        let _alone = alone();
+        let me = std::process::id();
+        let hidden = Window::new(false);
+        assert!(!with_a_window().contains(&me));
+        let shown = Window::new(true);
+        assert!(with_a_window().contains(&me));
+        drop(shown);
+        assert!(!with_a_window().contains(&me));
+        drop(hidden);
+    }
 
     #[test]
     fn this_very_program_is_among_those_that_run() {

@@ -9,7 +9,7 @@ import GameLibrary from "../src/views/GameLibrary";
 import PlaytimeTracker from "../src/views/PlaytimeTracker";
 import { fakeCatalogue } from "./catalogue-fake";
 import { fakeCovers, fakePictures, watcherOf } from "./covers-fake";
-import { aLibrary, gogGame, steamGame } from "./fixtures";
+import { aLibrary, adultGame, gogGame, steamGame } from "./fixtures";
 import { fakeHours, hoursView, months2026, played } from "./hours-fake";
 
 beforeEach(() => resetBrowser());
@@ -122,15 +122,24 @@ describe("the page with the hours", () => {
 
   test("when Steam cannot be asked it says why, and still shows what it knows", async () => {
     const { host, unmount } = await page({ problem: "Steam was not found on this PC.", account: null });
-    assert.match(one(host, "[role=alert]").textContent ?? "", /Steam was not found on this PC\. These are the last hours SUL knows\./);
-    assert.match(section(host, "Your hours").textContent ?? "", /Counted by Steam and read from its files/);
+    assert.match(one(host, "[role=alert]").textContent ?? "", /Steam was not found on this PC\. Of the games from Steam, these are the last hours SUL knows\./);
+    assert.match(section(host, "Your hours").textContent ?? "", /Steam counts its own games, and SUL reads that/);
     assert.equal(names(host).length, 3);
     unmount();
 
     const nothing = await page({ problem: "Steam was not found on this PC.", account: null, since: null, games: [], months: months2026() });
     assert.equal(one(nothing.host, "[role=alert]").textContent, "Steam was not found on this PC.");
+    assert.match(nothing.host.textContent ?? "", /Nothing is counted yet/, "it can still count the others");
     absent(nothing.host.querySelector("table, dl, li, button"), "there is nothing to show and nothing to delete");
     nothing.unmount();
+  });
+
+  test("games that are not from Steam are counted by SUL, so they need no Steam", async () => {
+    const { host, unmount } = await page({ problem: "Steam was not found on this PC.", account: null, games: [played("folder-1", 150, { name: "Alpha" })] });
+    assert.equal(one(host, "[role=alert]").textContent, "Steam was not found on this PC.", "these hours are not old");
+    assert.match(section(host, "Your hours").textContent ?? "", /SUL counts all other games itself, while it is open\./);
+    assert.deepEqual(names(host), ["Alpha"]);
+    unmount();
   });
 
   test("a failure of SUL's own is said too", async () => {
@@ -143,16 +152,17 @@ describe("the page with the hours", () => {
 
   test("before anything was played it says so", async () => {
     const { host, unmount } = await page({ games: [] });
-    assert.match(host.textContent ?? "", /has not counted any play yet/);
+    assert.match(host.textContent ?? "", /Nothing is counted yet\. Your hours show here after you played a game/);
     absent(host.querySelector("table"));
     unmount();
   });
 
   test("games for adults are not counted here, and the page says so", async () => {
-    const one_ = await page({ left_out: 1 });
+    const [a, b] = [played("folder-1", 60), played("steam-7", 600)];
+    const one_ = await page({ marked: [a] });
     assert.match(section(one_.host, "Games").textContent ?? "", /1 game marked 18\+ is not counted here\./);
     one_.unmount();
-    const two = await page({ left_out: 2 });
+    const two = await page({ marked: [a, b] });
     assert.match(section(two.host, "Games").textContent ?? "", /2 games marked 18\+ are not counted here\./);
     two.unmount();
     const none = await page();
@@ -180,6 +190,7 @@ describe("the page with the hours", () => {
     await press("Delete what SUL counted");
     await press("Keep it");
     await press("Delete what SUL counted");
+    assert.match(kept().textContent ?? "", /Steam's own files stays.* not from Steam are kept only here, so they are gone for good/);
     assert.ok(!fake.calls.includes("forget"));
     await press("Yes, delete it");
     await settle();
@@ -250,6 +261,29 @@ describe("the hours in the library", () => {
     const { host, unmount } = await mount(<GameLibrary api={library()} catalogueApi={fakeCatalogue([steamGame]).api} hours={new HoursController(fake.api)} />);
     await settle();
     assert.match(card(host, steamGame.name).textContent ?? "", /100 h played/);
+    unmount();
+  });
+
+  test("a game that SUL counts itself says that nothing from before is known", async () => {
+    const fake = fakeHours(hoursView({ games: [played(gogGame.id, 90, { two_weeks: 30, this_month: 60, this_year: 90 })] }));
+    const { host, unmount } = await mount(<GameLibrary api={aLibrary([steamGame, gogGame])} catalogueApi={fakeCatalogue([steamGame, gogGame]).api} hours={new HoursController(fake.api)} />);
+    await settle();
+    const line = [...card(host, gogGame.name).querySelectorAll("p")].find((p) => p.textContent?.startsWith("1 h 30 min played"));
+    assert.match(line?.title ?? "", /SUL counts this game itself.* before .*not known/);
+    await click(withText(card(host, gogGame.name), "button", "Details"));
+    await settle();
+    assert.match(one(host, ".game-detail").textContent ?? "", /Played since SUL counts: 1 h 30 min in all, 30 min in the last two weeks, 1 h this month, 1 h 30 min this year\./);
+    unmount();
+  });
+
+  test("the card of a game marked 18+ says how long it was played, once the owner shows it", async () => {
+    const marked = [played(adultGame.id, 90)];
+    const fake = fakeHours(hoursView({ marked }));
+    const { host, unmount } = await mount(<GameLibrary api={aLibrary([steamGame, adultGame])} hours={new HoursController(fake.api)} />);
+    await settle();
+    assert.doesNotMatch(host.textContent ?? "", /played/);
+    await click(withText(host, "button", "Card games 18+ (1)"));
+    assert.match(card(host, adultGame.name).textContent ?? "", /1 h 30 min played/);
     unmount();
   });
 

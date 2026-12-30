@@ -5,7 +5,7 @@ import { PageHeader } from "../components/PageHeader";
 import { YearRecap } from "../components/YearRecap";
 import { describeTally, shareOf, type Tallies } from "../lib/achievements";
 import type { Covers } from "../lib/covers";
-import { describeDay, describeTime, nameOf, sortGames, writeDate, type GameHours, type HoursController, type HoursView, type SortBy } from "../lib/hours";
+import { describeDay, describeTime, isFromSteam, nameOf, sortGames, writeDate, type GameHours, type HoursController, type HoursView, type SortBy } from "../lib/hours";
 import { share } from "../lib/share";
 
 const FEW = 10;
@@ -39,12 +39,12 @@ export default function PlaytimeTracker({ hours, covers }: { hours: HoursControl
       {problem !== null && (
         <p className="card matrix-error" role="alert">
           {problem}
-          {some && " These are the last hours SUL knows."}
+          {view?.games.some(isFromSteam) && " Of the games from Steam, these are the last hours SUL knows."}
         </p>
       )}
-      {view !== null && !some && problem === null && (
+      {view !== null && !some && (
         <section className="card">
-          <p className="muted">Steam has not counted any play yet. Your hours show here after you played a game from Steam.</p>
+          <p className="muted">Nothing is counted yet. Your hours show here after you played a game: Steam counts its own games, and SUL counts all others while it is open.</p>
         </section>
       )}
       {some && (
@@ -81,7 +81,7 @@ function Totals({ view }: { view: HoursView }) {
         ))}
       </dl>
       <p className="muted">
-        Counted by Steam{view.account !== null && ` for the account ${view.account}`} and read from its files on this PC. Games that do not come from Steam are not counted yet.
+        Steam counts its own games{view.account !== null && ` for the account ${view.account}`}, and SUL reads that from Steam's files on this PC. SUL counts all other games itself, while it is open.
       </p>
     </section>
   );
@@ -99,7 +99,7 @@ function Months({ view: { months, since } }: { view: HoursView }) {
   );
 }
 
-function Games({ view: { games, programs, left_out: leftOut }, tallies, covers }: { view: HoursView; tallies: Tallies; covers?: Covers }) {
+function Games({ view: { games, programs, marked }, tallies, covers }: { view: HoursView; tallies: Tallies; covers?: Covers }) {
   const [by, setBy] = useState<SortBy>("minutes");
   const [all, setAll] = useState(false);
   // A date has no length, so then the bars stay those of all the time.
@@ -148,9 +148,9 @@ function Games({ view: { games, programs, left_out: leftOut }, tallies, covers }
         </button>
       )}
       {programs.length > 0 && <p className="muted">Programs are not counted as games: {programs.map((p) => `${nameOf(p)} (${describeTime(p.minutes)})`).join(", ")}.</p>}
-      {leftOut > 0 && (
+      {marked.length > 0 && (
         <p className="muted">
-          {leftOut} {leftOut === 1 ? "game marked 18+ is" : "games marked 18+ are"} not counted here.
+          {marked.length} {marked.length === 1 ? "game marked 18+ is" : "games marked 18+ are"} not counted here.
         </p>
       )}
     </section>
@@ -168,7 +168,9 @@ function Kept({ onDelete }: { onDelete: () => void }) {
       </p>
       {asking ? (
         <div className="row">
-          <p>Delete it? The months begin anew today. What is in Steam's own files stays, and SUL reads it again.</p>
+          <p>
+            Delete it? The months begin anew today. What is in Steam's own files stays, and SUL reads it again. The hours of games that are not from Steam are kept only here, so they are gone for good.
+          </p>
           <button
             type="button"
             className="btn"

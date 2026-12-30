@@ -28,7 +28,7 @@ export const hoursView = (extra: Partial<HoursView> = {}): HoursView => ({
   programs: [],
   months: months2026(0),
   years: [{ year: 2026, games: {} }],
-  left_out: 0,
+  marked: [],
   ...extra,
 });
 

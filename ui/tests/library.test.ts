@@ -361,6 +361,22 @@ test("a page that opens while a game runs shows that, and one that cannot ask ke
   assert.equal(lib.getSnapshot().error, null);
 });
 
+test("as long as the same games run, asking for them changes nothing", async () => {
+  const { api, lib } = await listed();
+  const [none, one] = [[], ["gog-1"]];
+  for (const runs of [none, one]) {
+    api.runs = runs;
+    await lib.poll();
+    const before = lib.getSnapshot();
+    api.runs = [...runs];
+    await lib.poll();
+    assert.equal(lib.getSnapshot(), before, "so the page is not drawn anew");
+  }
+  api.runs = ["steam-1"];
+  await lib.poll();
+  assert.deepEqual(lib.getSnapshot().running, ["steam-1"], "one ended while another began");
+});
+
 test("a game that was started runs, also when something went wrong after that", async () => {
   const { api, lib } = await listed();
   api.failNext["start"] = "Alpha was started, but SUL cannot remember your choice: the drive is full";

@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import { StatusBadge } from "./StatusBadge";
 import type { CatalogueController, CatalogueState } from "../lib/catalogue";
 import { plainPath } from "../lib/catalogue";
-import { describeTime, type GameHours } from "../lib/hours";
+import { describeTime, isFromSteam, type GameHours } from "../lib/hours";
 import { BUILD_STATE_LABEL } from "../lib/manager";
 import { describeLaunchState } from "../lib/playing";
 
@@ -34,7 +34,7 @@ export function GameDetailPanel({
   state: CatalogueState;
   name: string;
   hours?: GameHours;
-  /** It was started from its card, and still runs. */
+  /** It runs now, and is not a game of Steam. */
   running?: boolean;
   onChooseProgram?: () => void;
   crashes?: ReactNode;
@@ -63,7 +63,9 @@ export function GameDetailPanel({
             </p>
             {hours && (
               <p>
-                <strong>Played:</strong> {describeTime(hours.minutes)} in all, {describeTime(hours.two_weeks)} in the last two weeks. Since SUL counts: {describeTime(hours.this_month)} this month, {describeTime(hours.this_year)} this year.
+                <strong>{isFromSteam(hours) ? "Played:" : "Played since SUL counts:"}</strong> {describeTime(hours.minutes)} in all, {describeTime(hours.two_weeks)} in the last two weeks
+                {isFromSteam(hours) ? ". Since SUL counts: " : ", "}
+                {describeTime(hours.this_month)} this month, {describeTime(hours.this_year)} this year.
               </p>
             )}
             {onChooseProgram && (

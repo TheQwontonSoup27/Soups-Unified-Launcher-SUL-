@@ -1,4 +1,4 @@
-//! Playing the games that no store starts, and knowing which of them run (D-216).
+//! Playing the games that no store starts, and knowing which of them run and for how long (D-216, D-223).
 //!
 //! * **Like a double-click.** The Windows shell starts the program, so Windows puts the questions it always puts: about a program
 //!   from the internet, and about one that wants the rights of an administrator. SUL neither hides nor answers them.
@@ -6,10 +6,12 @@
 //!   folder, where it looks for its files.
 //! * **It ends with its last program.** Some programs only start the game and end at once. So SUL then looks for another program
 //!   from the folder of the game that was begun since. One that only helps the game does not count.
+//! * **Also without SUL.** A game that was started elsewhere is known by the folder of a program that shows a window. The rules of
+//!   what counts then are in `runs`.
 //!
 //! SUL never stops a game, and a game goes on when SUL is closed.
 
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
@@ -18,7 +20,8 @@ use serde::Serialize;
 use sul_core::{Error, Result, safepath};
 
 use crate::fsys::StdFs;
-use crate::registry::{GameSource, only_helps, program_name};
+use crate::registry::{GameSource, only_helps, path_key, program_name};
+use crate::runs::{Runs, Seen};
 use crate::service::{GameView, LibraryService};
 use crate::steam::lock;
 
@@ -42,6 +45,14 @@ pub struct Running {
     pub end: End,
 }
 
+/// A program that shows a window.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Shown {
+    pub program: PathBuf,
+    /// Since the PC last woke up at most.
+    pub runs_for: Duration,
+}
+
 /// The computer, as far as playing needs it.
 pub trait Computer: Send + Sync {
     /// Starts a program as a double-click does.
@@ -49,6 +60,12 @@ pub trait Computer: Send + Sync {
 
     /// The programs from this folder that run now and were begun since then.
     fn running(&self, dir: &Path, since: SystemTime) -> Vec<Running>;
+
+    /// The programs that show a window now, without SUL itself.
+    fn shown(&self) -> Vec<Shown>;
+
+    /// How long the computer has been awake since it was started. While it sleeps this stands still.
+    fn awake(&self) -> Duration;
 }
 
 /// The PC that SUL runs on.
@@ -66,6 +83,14 @@ impl Computer for ThisComputer {
     fn running(&self, _dir: &Path, _since: SystemTime) -> Vec<Running> {
         Vec::new()
     }
+
+    fn shown(&self) -> Vec<Shown> {
+        Vec::new()
+    }
+
+    fn awake(&self) -> Duration {
+        Duration::ZERO
+    }
 }
 
 #[cfg(windows)]
@@ -76,11 +101,12 @@ mod windows_impl {
     use std::os::windows::io::{FromRawHandle, OwnedHandle, RawHandle};
     use std::path::Path;
     use std::ptr::{null, null_mut};
-    use std::time::SystemTime;
+    use std::time::{Duration, SystemTime};
 
     use sul_core::{Error, Result, safepath};
 
-    use super::{Computer, End, Running, ThisComputer};
+    use super::{Computer, End, Running, Shown, ThisComputer};
+    use crate::clocks;
     use crate::processes::{self, Process};
     use crate::registry::path_key;
 
@@ -184,6 +210,31 @@ mod windows_impl {
             });
             running.collect()
         }
+
+        fn shown(&self) -> Vec<Shown> {
+            shown_without(std::process::id())
+        }
+
+        fn awake(&self) -> Duration {
+            clocks::awake()
+        }
+    }
+
+    /// The programs that show a window, without the one with the number `sul`.
+    pub fn shown_without(sul: u32) -> Vec<Shown> {
+        let awake = clocks::since_it_woke_up();
+        let others = processes::with_a_window()
+            .into_iter()
+            .filter(|id| *id != sul);
+        let shown = others.filter_map(|id| {
+            let process = Process::open(id)?;
+            Some(Shown {
+                program: process.path()?.into(),
+                // Nothing when the clock was set back since.
+                runs_for: process.began()?.elapsed().unwrap_or_default().min(awake),
+            })
+        });
+        shown.collect()
     }
 
     /// Ask the shell to open the program. It is not told to keep its questions to itself (`SEE_MASK_FLAG_NO_UI`): then Windows
@@ -253,8 +304,9 @@ pub struct Player {
     computer: Arc<dyn Computer>,
     /// How long it waits before each look for another program of a game.
     looks: [Duration; 2],
-    /// The ids of the games that run.
-    now: Arc<Mutex<BTreeSet<String>>>,
+    runs: Arc<Mutex<Runs>>,
+    /// Where the folders of the games really are, as far as that was looked up.
+    folders: Arc<Mutex<BTreeMap<String, String>>>,
 }
 
 impl Player {
@@ -268,7 +320,8 @@ impl Player {
         Self {
             computer: Arc::new(computer),
             looks,
-            now: Arc::default(),
+            runs: Arc::default(),
+            folders: Arc::default(),
         }
     }
 
@@ -307,17 +360,18 @@ impl Player {
     fn start(&self, game: &GameView, program: &str) -> Result<()> {
         let dir = PathBuf::from(&game.install_dir);
         let file = file_of(&dir, program)?;
-        if !lock(&self.now).insert(game.id.clone()) {
+        if !lock(&self.runs).begin(&game.id) {
             return Err(Error::Invalid(format!("{} is running already", game.name)));
         }
         let since = SystemTime::now();
         let mut end = match self.computer.start(&file) {
             Ok(end) => end,
             Err(error) => {
-                lock(&self.now).remove(&game.id);
+                lock(&self.runs).did_not_start(&game.id);
                 return Err(error);
             }
         };
+        lock(&self.runs).started(&game.id, self.computer.awake());
         let (player, game) = (self.clone(), game.clone());
         std::thread::spawn(move || {
             loop {
@@ -327,7 +381,7 @@ impl Player {
                     None => break,
                 }
             }
-            lock(&player.now).remove(&game.id);
+            lock(&player.runs).end(&game.id, player.computer.awake());
         });
         Ok(())
     }
@@ -344,9 +398,93 @@ impl Player {
         })
     }
 
-    /// The ids of the games that SUL started and that still run.
+    /// The ids of the games that run. Those that Steam starts are not among them.
     pub fn now(&self) -> Vec<String> {
-        lock(&self.now).iter().cloned().collect()
+        lock(&self.runs).ids()
+    }
+
+    /// Find out where the folders of these games really are. Before that, a game that is known by a link is not noticed. It can wait
+    /// seconds for a drive that sleeps, but does so only once for each folder.
+    pub fn find_folders(&self, games: &[GameView]) {
+        for GameView { install_dir, .. } in games.iter().filter(|game| game.present) {
+            if !lock(&self.folders).contains_key(install_dir) {
+                let folder = path_key(&real(Path::new(install_dir)));
+                lock(&self.folders).insert(install_dir.clone(), folder);
+            }
+        }
+    }
+
+    /// Look which games run, and count their time. `counted` is how long ago the time of a game was written down last, if ever:
+    /// an earlier SUL may have done it. This wakes no drive.
+    pub fn look(&self, library: &LibraryService, counted: impl Fn(&str) -> Option<Duration>) {
+        let games = library.games();
+        let folders = self.by_folder(&games);
+        let mut seen = BTreeMap::new();
+        for Shown { program, runs_for } in self.computer.shown() {
+            let program = real(&program);
+            // The innermost folder that belongs to a game.
+            let mut around = program.ancestors().skip(1);
+            let game = around.find_map(|dir| Some((dir, *folders.get(&path_key(dir))?)));
+            let Some((dir, game)) = game.filter(|(_, game)| game.source != GameSource::Steam)
+            else {
+                continue;
+            };
+            let program = program.strip_prefix(dir).unwrap_or(&program);
+            let program = program.to_string_lossy().replace('\\', "/");
+            if only_helps(Path::new(&game.install_dir), &game.name, &program) {
+                continue;
+            }
+            let starts = library.program(&StdFs, &game.id).ok().flatten();
+            let uncounted = counted(&game.id).map_or(runs_for, |ago| ago.min(runs_for));
+            let game = seen.entry(game.id.clone()).or_insert(Seen {
+                surely: false,
+                uncounted,
+            });
+            game.surely |= starts.is_some_and(|starts| starts.eq_ignore_ascii_case(&program));
+            game.uncounted = game.uncounted.max(uncounted);
+        }
+        lock(&self.runs).look(&seen, self.computer.awake());
+    }
+
+    fn by_folder<'a>(&self, games: &'a [GameView]) -> BTreeMap<String, &'a GameView> {
+        let found = lock(&self.folders);
+        let here = games.iter().filter(|game| game.present);
+        let by_folder = here.map(|game| {
+            let real = found.get(&game.install_dir).cloned();
+            let folder = real.unwrap_or_else(|| path_key(Path::new(&game.install_dir)));
+            (folder, game)
+        });
+        by_folder.collect()
+    }
+
+    /// Hands over how long the games were played since the last time: all of it, or only when it is time to write it down.
+    pub fn played(&self, all: bool) -> BTreeMap<String, Duration> {
+        let mut runs = lock(&self.runs);
+        if all || runs.is_due() {
+            runs.take()
+        } else {
+            BTreeMap::new()
+        }
+    }
+
+    /// It could not be written down, so it is handed over again the next time.
+    pub fn give_back(&self, played: BTreeMap<String, Duration>) {
+        lock(&self.runs).give_back(played);
+    }
+}
+
+/// Where a path leads when links are followed.
+fn real(path: &Path) -> PathBuf {
+    plain(&safepath::resolve_lenient(path))
+}
+
+/// A path without the `\\?\` that Windows puts in front of it when it says where a path leads. The library writes none.
+fn plain(path: &Path) -> PathBuf {
+    let text = path.to_string_lossy();
+    let share = text.strip_prefix(r"\\?\UNC\");
+    match share.map(|share| format!(r"\\{share}")) {
+        Some(share) => share.into(),
+        None => text.strip_prefix(r"\\?\").unwrap_or(&text).into(),
     }
 }
 
@@ -383,6 +521,11 @@ mod tests {
         /// What each look finds: programs of the game with what they run on. After them, nothing.
         looks: VecDeque<Vec<(&'static str, Receiver<()>)>>,
         looked: usize,
+        /// The programs that show a window, and how long they have been running.
+        shows: Vec<(PathBuf, Duration)>,
+        awake: Duration,
+        /// How long Windows asks the owner before it starts a program.
+        asks: Duration,
     }
 
     #[derive(Clone, Default)]
@@ -400,6 +543,8 @@ mod tests {
             if script.refuses {
                 return Err(Error::Invalid("Windows says no".into()));
             }
+            let asks = script.asks;
+            script.awake += asks;
             script.started.push(program.to_owned());
             Ok(until(
                 script.starts.pop_front().unwrap_or_else(|| channel().1),
@@ -417,13 +562,39 @@ mod tests {
             });
             found.collect()
         }
+
+        fn shown(&self) -> Vec<Shown> {
+            let shows = lock(&self.0).shows.clone();
+            let shown = |(program, runs_for)| Shown { program, runs_for };
+            shows.into_iter().map(shown).collect()
+        }
+
+        fn awake(&self) -> Duration {
+            lock(&self.0).awake
+        }
     }
 
-    struct Fixed(InstalledGame);
+    const fn minutes(minutes: u64) -> Duration {
+        Duration::from_secs(minutes * 60)
+    }
+
+    struct Fixed(Vec<InstalledGame>);
 
     impl GameScanner for Fixed {
         fn scan(&self) -> Result<Vec<InstalledGame>> {
-            Ok(vec![self.0.clone()])
+            Ok(self.0.clone())
+        }
+    }
+
+    fn installed(id: &str, name: &str, install_dir: &Path, source: GameSource) -> InstalledGame {
+        InstalledGame {
+            id: id.into(),
+            name: name.into(),
+            install_dir: install_dir.to_owned(),
+            source,
+            store_id: None,
+            publisher: None,
+            steam: None,
         }
     }
 
@@ -451,16 +622,8 @@ mod tests {
                 fs::write(file, "").unwrap();
             }
             let library = LibraryService::open(temp.path().join("library.json")).unwrap();
-            let game = InstalledGame {
-                id: "some-game".into(),
-                name: "Some Game".into(),
-                install_dir: dir.clone(),
-                source,
-                store_id: None,
-                publisher: None,
-                steam: None,
-            };
-            library.scan(&Fixed(game)).unwrap();
+            let game = installed("some-game", "Some Game", &dir, source);
+            library.scan(&Fixed(vec![game])).unwrap();
             let computer = MadeUp::default();
             Self {
                 _temp: temp,
@@ -524,6 +687,30 @@ mod tests {
         fn runs(&self) {
             assert_eq!(self.player.now(), ["some-game"]);
         }
+
+        /// SUL looks when the computer has been awake for so many minutes. These programs, by their paths below the folder of the
+        /// game, show a window then, and have been running for so many minutes.
+        fn look(&self, awake: u64, shows: &[(&str, u64)]) {
+            let shows = shows
+                .iter()
+                .map(|(program, n)| (self.dir.join(program), minutes(*n)));
+            {
+                let mut script = lock(&self.computer.0);
+                script.awake = minutes(awake);
+                script.shows = shows.collect();
+            }
+            self.player.find_folders(&self.library.games());
+            self.player.look(&self.library, |_| None);
+        }
+
+        /// How long the games were played since this was asked last.
+        fn played(&self) -> Vec<(String, Duration)> {
+            self.player.played(true).into_iter().collect()
+        }
+    }
+
+    fn some_game(played: u64) -> Vec<(String, Duration)> {
+        vec![("some-game".to_owned(), minutes(played))]
     }
 
     fn with(program: &str) -> Played {
@@ -604,12 +791,139 @@ mod tests {
     }
 
     #[test]
+    fn the_time_of_a_game_counts_from_when_it_was_started_to_its_end() {
+        let setting = Setting::with(&["SomeGame.exe"]);
+        lock(&setting.computer.0).asks = minutes(2);
+        let program = setting.starts_one();
+        setting.play(None).unwrap();
+        setting.look(12, &[("SomeGame.exe", 10)]);
+        assert_eq!(setting.played(), some_game(10));
+        lock(&setting.computer.0).awake = minutes(13);
+        drop(program);
+        setting.ended();
+        let played = setting.player.played(false);
+        assert_eq!(played, some_game(1).into_iter().collect());
+        assert!(setting.played().is_empty());
+        setting.player.give_back(played);
+        assert_eq!(setting.played(), some_game(1));
+    }
+
+    #[test]
+    fn it_is_not_written_down_all_the_time() {
+        let setting = Setting::with(&["SomeGame.exe"]);
+        setting.look(0, &[("SomeGame.exe", 0)]);
+        setting.look(4, &[("SomeGame.exe", 4)]);
+        assert!(setting.player.played(false).is_empty());
+        setting.look(5, &[("SomeGame.exe", 5)]);
+        assert_eq!(setting.player.played(false).len(), 1);
+    }
+
+    #[test]
+    fn a_game_that_was_started_without_sul_runs_too() {
+        let setting = Setting::with(&["SomeGame.exe", "editor.exe"]);
+        setting.look(100, &[("SomeGame.exe", 40)]);
+        setting.runs();
+        let again = setting.play(None).unwrap_err().to_string();
+        assert!(again.contains("Some Game is running already"), "{again}");
+        setting.look(101, &[("SomeGame.exe", 41)]);
+        setting.look(102, &[]);
+        assert!(setting.player.now().is_empty());
+        assert_eq!(setting.played(), some_game(41));
+        assert_eq!(setting.play(None).unwrap(), with("SomeGame.exe"));
+    }
+
+    #[test]
+    fn what_an_earlier_sul_counted_is_not_counted_again() {
+        for (runs_for, counted_before, not_yet) in [(40, 3, 3), (2, 100, 2)] {
+            let setting = Setting::with(&["SomeGame.exe"]);
+            let shown = (setting.dir.join("SomeGame.exe"), minutes(runs_for));
+            lock(&setting.computer.0).shows = vec![shown];
+            setting.player.find_folders(&setting.library.games());
+            setting.player.look(&setting.library, |game| {
+                assert_eq!(game, "some-game");
+                Some(minutes(counted_before))
+            });
+            assert_eq!(setting.played(), some_game(not_yet));
+        }
+    }
+
+    #[test]
+    fn a_game_and_a_tool_of_it_can_show_windows_at_the_same_time() {
+        let setting = Setting::with(&["SomeGame.exe", "editor.exe"]);
+        let mut both = [("SomeGame.exe", 10), ("editor.exe", 40)];
+        for at in [100, 200] {
+            setting.look(at, &both);
+            setting.runs();
+            assert_eq!(setting.played(), some_game(40));
+            setting.look(at + 50, &[]);
+            both.reverse();
+        }
+    }
+
+    /// Windows does not tell upper from lower case in the names of files.
+    #[test]
+    fn a_program_is_the_same_in_capitals() {
+        let setting = Setting::with(&["SomeGame.exe"]);
+        let remember = |program| setting.library.remember_program("some-game", program);
+        remember("SOMEGAME.EXE").unwrap();
+        setting.look(100, &[("SOMEGAME.EXE", 5)]);
+        setting.runs();
+    }
+
+    #[test]
+    fn a_tool_from_the_folder_of_a_game_is_not_taken_for_the_game() {
+        let setting = Setting::with(&["SomeGame.exe", "editor.exe"]);
+        setting.look(100, &[("editor.exe", 5)]);
+        assert!(setting.player.now().is_empty());
+        setting.look(101, &[("editor.exe", 6), ("SomeGame.exe", 1)]);
+        setting.runs();
+        setting.look(102, &[("editor.exe", 7)]);
+        assert!(setting.player.now().is_empty());
+        let _program = setting.starts_one();
+        assert_eq!(setting.play(None).unwrap(), with("SomeGame.exe"));
+        setting.runs();
+    }
+
+    #[test]
+    fn a_program_belongs_to_the_game_in_whose_folder_it_lies() {
+        let setting = Setting::with(&["SomeGame.exe", "bin/x64/real.exe", "Inner/x.exe"]);
+        let (dir, inner) = (&setting.dir, setting.dir.join("Inner"));
+        let games = vec![
+            installed("some-game", "Some Game", dir, GameSource::DriveScan),
+            installed("inner", "Inner", &inner, GameSource::DriveScan),
+        ];
+        setting.library.scan(&Fixed(games)).unwrap();
+        let whose = [
+            ("SomeGame.exe", Some("some-game")),
+            ("bin/x64/real.exe", Some("some-game")),
+            ("Inner/x.exe", Some("inner")),
+            ("UnityCrashHandler64.exe", None),
+            ("../outside.exe", None),
+            ("../Some Game 2/SomeGame.exe", None),
+        ];
+        for ((program, game), at) in whose.into_iter().zip((100..).step_by(100)) {
+            setting.look(at, &[(program, 5)]);
+            let played = setting.played();
+            let played = played.first().map(|(game, _)| game.as_str());
+            assert_eq!(played, game, "{program}");
+            setting.look(at + 50, &[]);
+        }
+    }
+
+    #[test]
+    fn steam_counts_its_own_games() {
+        let setting = Setting::from(GameSource::Steam, &["SomeGame.exe"]);
+        setting.look(100, &[("SomeGame.exe", 40)]);
+        assert!(setting.player.now().is_empty() && setting.played().is_empty());
+    }
+
+    #[test]
     fn a_game_that_windows_did_not_start_does_not_run() {
         let setting = Setting::with(&["SomeGame.exe"]);
         lock(&setting.computer.0).refuses = true;
         let why = setting.play(None).unwrap_err().to_string();
         assert!(why.contains("Windows says no"), "{why}");
-        assert!(setting.player.now().is_empty());
+        assert!(setting.player.now().is_empty() && setting.played().is_empty());
         lock(&setting.computer.0).refuses = false;
         assert_eq!(setting.play(None).unwrap(), with("SomeGame.exe"));
     }
@@ -666,24 +980,76 @@ mod tests {
         assert!(setting.started().is_empty() && setting.player.now().is_empty());
     }
 
+    /// A junction: the kind of folder link that Windows lets anyone create.
     #[cfg(windows)]
-    #[test]
-    fn a_link_that_leads_out_of_the_folder_is_not_followed() {
+    fn link(from: &Path, to: &Path) {
         use std::os::windows::process::CommandExt;
 
-        let setting = Setting::with(&["SomeGame.exe"]);
-        let elsewhere = tempfile::tempdir().unwrap();
-        fs::write(elsewhere.path().join("other.exe"), "").unwrap();
-        // A junction: the kind of folder link that Windows lets anyone create.
+        let (from, to) = (from.display(), to.display());
         let made = std::process::Command::new("cmd")
-            .raw_arg(format!(
-                r#"/C mklink /J "{}" "{}""#,
-                setting.dir.join("bin").display(),
-                elsewhere.path().display()
-            ))
+            .raw_arg(format!(r#"/C mklink /J "{from}" "{to}""#))
             .output()
             .unwrap();
         assert!(made.status.success(), "mklink failed");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_game_is_found_behind_a_link() {
+        let setting = Setting::with(&["SomeGame.exe"]);
+        let linked = setting.dir.with_file_name("Linked");
+        link(&linked, &setting.dir);
+        setting.look(100, &[("../Linked/SomeGame.exe", 5)]);
+        setting.runs();
+        setting.look(200, &[]);
+
+        let game = installed("some-game", "Some Game", &linked, GameSource::DriveScan);
+        setting.library.scan(&Fixed(vec![game])).unwrap();
+        lock(&setting.computer.0).shows = vec![(setting.dir.join("SomeGame.exe"), minutes(5))];
+        setting.player.look(&setting.library, |_| None);
+        let now = setting.player.now();
+        assert!(now.is_empty(), "a look never waits for the drive of a game");
+        setting.look(300, &[("SomeGame.exe", 5)]);
+        setting.runs();
+        assert_eq!(setting.played(), some_game(10));
+    }
+
+    #[test]
+    fn a_path_is_written_as_the_library_writes_it() {
+        for (path, written) in [
+            (r"\\?\D:\Games\Foo", r"D:\Games\Foo"),
+            (r"\\?\UNC\NAS\Games\Foo", r"\\NAS\Games\Foo"),
+            (r"D:\Games\Foo", r"D:\Games\Foo"),
+            (r"\\NAS\Games\Foo", r"\\NAS\Games\Foo"),
+        ] {
+            assert_eq!(plain(Path::new(path)), Path::new(written));
+        }
+    }
+
+    #[test]
+    fn a_game_that_is_not_behind_a_link_is_known_at_once() {
+        let setting = Setting::with(&["SomeGame.exe"]);
+        let dir = setting.dir.canonicalize().unwrap();
+        let program = dir.join("SomeGame.exe");
+        let game = installed(
+            "some-game",
+            "Some Game",
+            &plain(&dir),
+            GameSource::DriveScan,
+        );
+        setting.library.scan(&Fixed(vec![game])).unwrap();
+        lock(&setting.computer.0).shows = vec![(program, minutes(5))];
+        setting.player.look(&setting.library, |_| None);
+        setting.runs();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_link_that_leads_out_of_the_folder_is_not_followed() {
+        let setting = Setting::with(&["SomeGame.exe"]);
+        let elsewhere = tempfile::tempdir().unwrap();
+        fs::write(elsewhere.path().join("other.exe"), "").unwrap();
+        link(&setting.dir.join("bin"), elsewhere.path());
         assert!(setting.dir.join("bin").join("other.exe").is_file());
         assert!(setting.play(Some("bin/other.exe")).is_err());
         assert!(setting.started().is_empty());
@@ -707,6 +1073,25 @@ mod tests {
         let mut shorter = folder.to_str().unwrap().to_owned();
         shorter.pop();
         assert!(!runs(Path::new(&shorter), long_ago), "{shorter}");
+    }
+
+    /// It can show a window, too, but SUL's own do not count.
+    #[cfg(windows)]
+    #[test]
+    fn the_programs_that_show_a_window_are_found_but_not_sul_itself() {
+        use crate::processes::window::{Window, alone};
+
+        let _alone = alone();
+        let _window = Window::new(true);
+        let me = std::env::current_exe().unwrap();
+        let mine = |shown: Vec<Shown>| shown.into_iter().find(|other| other.program == me);
+        let runs_for = mine(windows_impl::shown_without(0)).unwrap().runs_for;
+        assert!(
+            Duration::ZERO < runs_for && runs_for < minutes(60),
+            "{runs_for:?}"
+        );
+        assert!(mine(ThisComputer.shown()).is_none());
+        assert!(ThisComputer.awake() > Duration::ZERO);
     }
 
     #[test]

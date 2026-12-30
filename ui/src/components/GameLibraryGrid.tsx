@@ -6,7 +6,7 @@ import { WarmUp } from "./WarmUp";
 import { describeTally, type Tallies, type Tally } from "../lib/achievements";
 import type { Covers } from "../lib/covers";
 import { describeLastCrash, type GameCrashes } from "../lib/crashes";
-import { describeDay, describeNewVersion, describeTime, type GameHours } from "../lib/hours";
+import { describeDay, describeNewVersion, describeTime, isFromSteam, type GameHours } from "../lib/hours";
 import { kindOf } from "../lib/kinds";
 import {
   pendingKey,
@@ -136,7 +136,7 @@ function GameCard({ game, state, actions, catalogue, warm, played, tally, crashe
               {game.install_dir}
             </p>
             {played && (
-              <p className="game-hint muted">
+              <p className="game-hint muted" title={isFromSteam(played) ? undefined : "SUL counts this game itself, while SUL is open. What you played before SUL counted is not known."}>
                 {describeTime(played.minutes)} played · last played {describeDay(played.last_day)}
               </p>
             )}

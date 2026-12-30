@@ -38,6 +38,10 @@ impl<T: Clone + Default + PartialEq + Serialize + DeserializeOwned> Kept<T> {
         })
     }
 
+    pub fn read<R>(&self, look: impl FnOnce(&T) -> R) -> R {
+        look(&lock(&self.value))
+    }
+
     /// Lets `work` change it, and writes it down if it did. What could not be written down is not kept either, so the next change
     /// tries again.
     pub fn change<R>(&self, work: impl FnOnce(&mut T) -> R) -> (R, Result<()>) {

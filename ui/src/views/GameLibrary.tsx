@@ -21,7 +21,7 @@ import type { FastDriveApi } from "../lib/fastDrive";
 import type { FoldersApi } from "../lib/folders";
 import { HoursController } from "../lib/hours";
 import { useKind } from "../lib/kinds";
-import { LibraryController, PLAY_POLL_MS, filterGames, tauriLibraryApi, type LibraryApi } from "../lib/library";
+import { LOOK_MS, LibraryController, PLAY_POLL_MS, filterGames, tauriLibraryApi, type LibraryApi } from "../lib/library";
 import type { ManagerApi } from "../lib/manager";
 import type { NewVersionApi } from "../lib/newVersion";
 import type { PlayApi } from "../lib/playing";
@@ -81,7 +81,7 @@ export default function GameLibrary({
   const warmState = useSyncExternalStore(warm.subscribe, warm.getSnapshot, warm.getSnapshot);
   const time = useMemo(() => hours ?? new HoursController(null), [hours]);
   const { view: timeView, tallies } = useSyncExternalStore(time.subscribe, time.getSnapshot, time.getSnapshot);
-  const played = useMemo(() => new Map(timeView && [...timeView.games, ...timeView.programs].map((g) => [g.id, g])), [timeView]);
+  const played = useMemo(() => new Map(timeView && [...timeView.games, ...timeView.programs, ...timeView.marked].map((g) => [g.id, g])), [timeView]);
   const windows = useMemo(() => (crashesApi === undefined ? (api === undefined ? tauriCrashesApi() : null) : crashesApi), [crashesApi, api]);
   const crashed = useCrashes(windows, state.games);
   const kinds = useKind(state.games);
@@ -102,16 +102,21 @@ export default function GameLibrary({
     void warm.load();
   }, [catalogue, warm, gameIds]);
 
-  // A scan can also have changed what a game is called and whether it is for adults.
+  // A scan can also have changed what a game is called and whether it is for adults. And a game that has ended was played.
   useEffect(() => {
     if (state.loaded) void time.load();
-  }, [time, state.loaded, state.games]);
+  }, [time, state.loaded, state.games, state.running]);
 
+  // A game can also be started without SUL.
   const playing = state.running.length > 0;
   useEffect(() => {
-    if (!playing) return;
-    const timer = setInterval(() => void controller.poll(), PLAY_POLL_MS);
-    return () => clearInterval(timer);
+    const look = () => void controller.poll();
+    const timer = setInterval(look, playing ? PLAY_POLL_MS : LOOK_MS);
+    window.addEventListener("focus", look);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", look);
+    };
   }, [controller, playing]);
 
   const warming = warmState.now.state === "reading";

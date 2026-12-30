@@ -12,7 +12,7 @@ use std::time::{Duration, SystemTime};
 
 use serde_json::{Value, json};
 use sul_launcher::pictures::SteamPictures;
-use sul_launcher::play::{Computer, End, Player, Running};
+use sul_launcher::play::{Computer, End, Player, Running, Shown};
 use sul_launcher::registry::{
     GameScanner, GameSource, InstalledGame, NoHours, SteamAchievements, SteamApps, SteamHours,
     SteamLibrary,
@@ -149,18 +149,45 @@ type Started = (PathBuf, Sender<()>);
 
 /// A computer that starts no game: it remembers what it was asked to start, and that "runs" until the test lets go of it.
 #[derive(Clone, Default)]
-struct Pretends(Arc<Mutex<Vec<Started>>>);
+struct Pretends {
+    started: Arc<Mutex<Vec<Started>>>,
+    /// The programs that show a window.
+    shows: Arc<Mutex<Vec<Shown>>>,
+    awake: Arc<Mutex<Duration>>,
+}
+
+impl Pretends {
+    /// From now on, this program shows a window.
+    fn shows(&self, program: PathBuf, runs_for: Duration) {
+        *self.shows.lock().unwrap() = vec![Shown { program, runs_for }];
+    }
+
+    fn has_been_awake_for(&self, time: Duration) {
+        *self.awake.lock().unwrap() = time;
+    }
+}
+
+fn minutes(minutes: u64) -> Duration {
+    Duration::from_secs(minutes * 60)
+}
 
 impl Computer for Pretends {
     fn start(&self, program: &Path) -> sul_core::Result<End> {
         let (hold, let_go) = channel();
-        self.0.lock().unwrap().push((program.to_owned(), hold));
+        let started = (program.to_owned(), hold);
+        self.started.lock().unwrap().push(started);
         Ok(Box::new(move || {
             let _ = let_go.recv();
         }))
     }
     fn running(&self, _dir: &Path, _since: SystemTime) -> Vec<Running> {
         Vec::new()
+    }
+    fn shown(&self) -> Vec<Shown> {
+        self.shows.lock().unwrap().clone()
+    }
+    fn awake(&self) -> Duration {
+        *self.awake.lock().unwrap()
     }
 }
 
@@ -304,6 +331,11 @@ fn window(state: AppState) -> (tauri::App<MockRuntime>, tauri::WebviewWindow<Moc
 impl Shell {
     fn call(&self, cmd: &str, args: Value) -> Result<Value, Value> {
         call(&self.webview, cmd, args)
+    }
+
+    fn hours(&self) -> Value {
+        let clock = json!({ "utcOffsetMinutes": 0 });
+        self.call("hours_view", clock).unwrap()
     }
 }
 
@@ -1061,7 +1093,7 @@ fn the_page_can_play_a_game_that_no_store_starts() {
     };
     let now = || shell.call("play_now", json!({})).unwrap();
     let ends = || {
-        let (program, hold) = shell.computer.0.lock().unwrap().pop().unwrap();
+        let (program, hold) = shell.computer.started.lock().unwrap().pop().unwrap();
         assert_eq!(now(), json!(["gog-1"]));
         drop(hold);
         while now() != json!([]) {
@@ -1251,7 +1283,7 @@ fn the_page_gets_the_hours_and_can_delete_them() {
     assert_eq!(
         keys(&view),
         [
-            "account", "games", "left_out", "months", "problem", "programs", "since", "years"
+            "account", "games", "marked", "months", "problem", "programs", "since", "years"
         ]
     );
     assert_eq!(
@@ -1274,7 +1306,7 @@ fn the_page_gets_the_hours_and_can_delete_them() {
             },
         ])
     );
-    assert_eq!(view["programs"], json!([]));
+    assert_eq!([&view["programs"], &view["marked"]], [&json!([]); 2]);
     let kept = || std::fs::read_to_string(shell._dir.path().join("play-time.json")).unwrap();
     assert!(kept().contains("steam-480"));
     assert_eq!(shell.call("hours_forget", json!({})).unwrap(), json!(null));
@@ -1282,6 +1314,49 @@ fn the_page_gets_the_hours_and_can_delete_them() {
 
     // Nine hours further west it was still the evening before.
     assert_eq!(at(-540).unwrap()["games"][0]["last_day"], "2025-10-08");
+}
+
+/// Which time counts is tested where that is written (`sul_launcher::runs`).
+#[test]
+fn the_page_gets_the_hours_of_a_game_that_was_started_without_sul() {
+    let (shell, install, _) = real_game_shell(true);
+    let awake = |n| shell.computer.has_been_awake_for(minutes(n));
+    let now = || shell.call("play_now", json!({})).unwrap();
+    let played = || {
+        let games = shell.hours()["games"].take();
+        let games: Vec<Value> = serde_json::from_value(games).unwrap();
+        let game = games.into_iter().find(|game| game["id"] == "gog-1");
+        game.map(|game| (game["name"].clone(), game["minutes"].clone()))
+    };
+    let made_up = |minutes: u32| Some((json!("Made-up Game"), json!(minutes)));
+
+    assert_eq!((now(), played()), (json!([]), None));
+    shell.computer.shows(install.join("game.exe"), minutes(30));
+    awake(100);
+    assert_eq!((now(), played()), (json!(["gog-1"]), made_up(30)));
+    awake(102);
+    assert_eq!(played(), made_up(32), "nothing is held back from the page");
+
+    awake(103);
+    shell.call("hours_forget", json!({})).unwrap();
+    assert_eq!(played(), None, "the last minute is forgotten as well");
+    awake(107);
+    assert_eq!(played(), made_up(4), "it still runs");
+}
+
+#[test]
+fn the_page_is_told_when_the_hours_cannot_be_saved() {
+    let (shell, install, _) = real_game_shell(true);
+    shell.call("play_now", json!({})).unwrap(); // SUL finds the folders of the games.
+    assert_eq!(shell.hours()["problem"], json!(null));
+    // From now on a folder has the name of the file, so it cannot be written.
+    let file = shell._dir.path().join("play-time.json");
+    std::fs::rename(&file, file.with_extension("old")).unwrap();
+    std::fs::create_dir(&file).unwrap();
+    shell.computer.shows(install.join("game.exe"), minutes(30));
+    shell.computer.has_been_awake_for(minutes(30));
+    let problem = shell.hours()["problem"].to_string();
+    assert!(problem.contains("could not be saved"), "{problem}");
 }
 
 /// How Steam's files are read is tested where that is written (`sul_launcher::registry`).

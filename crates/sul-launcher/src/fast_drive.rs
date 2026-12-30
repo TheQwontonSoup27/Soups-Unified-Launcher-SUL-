@@ -224,7 +224,7 @@ mod tests {
                 programs: Vec::new(),
                 months: Vec::new(),
                 years: Vec::new(),
-                left_out: 0,
+                marked: vec![],
             };
             let libraries: Vec<_> = self
                 .libraries

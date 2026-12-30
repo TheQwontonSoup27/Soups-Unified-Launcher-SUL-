@@ -59,7 +59,7 @@ Series 01 to 07 and 10 to 18 come from `docs/SESSION_STATE.md`.
 | `15-front-page-2026-12-19.md` | 1068 | # Front page entries moved on 2026-12-23 (word... | ...he source-code list, the invisible mark. |
 | `16-front-page-2026-12-23.md` | 949 | # Front page entries moved on 2026-12-24 (wo... | ...cards T-026 to T-030 wait on the board). |
 | `17-front-page-2026-12-24.md` | 692 | # Front page entries moved on 2026-12-29... | ...cards T-031 to T-036 wait on the board). |
-| `18-front-page-2026-12-29.md` | 2933 | # Front page entries moved on 2026-12-29... | ...at the start any more (D-214). |
+| `18-front-page-2026-12-29.md` | 3404 | # Front page entries moved on 2026-12-29... | ...Windows show them (D-218). |
 
 ## Where a known gap is
 

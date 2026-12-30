@@ -77,6 +77,15 @@ impl Book {
         book
     }
 
+    /// This book and another one as one. No game should be in both.
+    pub fn with(&self, other: &Self) -> Self {
+        let mut both = self.clone();
+        both.games.extend(other.games.clone());
+        both.since = [self.since, other.since].into_iter().flatten().min();
+        both.looked = self.looked.max(other.looked);
+        both
+    }
+
     /// Minutes played per game from `from` to `to`, both included, as far as SUL knows them. Games without any are left out.
     pub fn played(&self, from: u32, to: u32) -> BTreeMap<&str, u32> {
         played_in(&self.snapshots(), from, to)
@@ -266,6 +275,24 @@ mod tests {
         assert_eq!(only.totals().collect::<Vec<_>>(), [("a", 75, 108)]);
         assert_eq!(played(&only, 101, 110), [("a", 15)]);
         assert_eq!(only.since(), Some(100));
+    }
+
+    #[test]
+    fn two_books_can_be_read_as_one() {
+        let (mut one, mut two) = (Book::default(), Book::default());
+        one.note(100, &[t("a", 60, 90)]);
+        one.note(110, &[t("a", 75, 108)]);
+        two.note(103, &[]);
+        two.note(112, &[t("b", 20, 112)]);
+        let both = one.with(&two);
+        assert_eq!(both, two.with(&one));
+        let totals: Vec<_> = both.totals().collect();
+        assert_eq!(totals, [("a", 75, 108), ("b", 20, 112)]);
+        assert_eq!(played(&both, 101, 112), [("a", 15), ("b", 20)]);
+        assert_eq!(both.since(), Some(100));
+
+        let nothing = Book::default();
+        assert_eq!([one.with(&nothing), nothing.with(&one)], [one.clone(), one]);
     }
 
     #[test]

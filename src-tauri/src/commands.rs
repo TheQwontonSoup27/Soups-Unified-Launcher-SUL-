@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock};
+use std::time::Duration;
 
 use sul_app::manager::{
     BuildSource, BuilderView, BuiltView, CatalogueView, Deployed, Edited, GameRef, LaunchView,
@@ -77,6 +78,9 @@ impl Drives {
         }
     }
 }
+
+/// How often SUL looks which games run when no page asks for it.
+const LOOK_EVERY: Duration = Duration::from_secs(15);
 
 /// What the commands share, built once at startup. Cloning is cheap and every clone shares the
 /// same library and Steam manager, which is how a command hands it to the blocking thread pool.
@@ -362,6 +366,9 @@ impl AppState {
     fn play(&self, game_id: &str, program: Option<&str>) -> Result<Played, String> {
         let game = self.present_game(game_id)?;
         let library = self.library()?;
+        // It may have been started without SUL a moment ago.
+        self.player.find_folders(std::slice::from_ref(&game));
+        let _ = self.count(false);
         let played = self.player.play(library, &game, program).map_err(told)?;
         if matches!(played, Played::Started { .. }) {
             self.warmer.stop(Why::GameStarted);
@@ -390,6 +397,43 @@ impl AppState {
 
     fn hours(&self) -> Result<&HoursService, String> {
         (**self.hours).as_ref().map_err(Clone::clone)
+    }
+
+    /// Look which games run, and count them. This can wait for a drive that sleeps, because it finds out where new games really are.
+    fn look_around(&self) -> Result<(), String> {
+        self.player.find_folders(&self.library()?.games());
+        self.count(false)
+    }
+
+    /// Look which games run, and write down how long they were played: all of it until now, or only when it is time for that.
+    pub fn count(&self, all: bool) -> Result<(), String> {
+        let (library, hours) = (self.library()?, self.hours());
+        let now = Clock::here();
+        let counted = |game: &str| hours.as_ref().ok()?.counted(game, now);
+        self.player.look(library, counted);
+        let played = self.player.played(all);
+        let written = hours.and_then(|hours| hours.add(&played, now));
+        if written.is_err() {
+            self.player.give_back(played);
+        }
+        written
+    }
+
+    /// From now on, count the games that run, also while the page rests. Only the app does this: no test may look at what runs on
+    /// a real PC.
+    pub fn keep_counting(&self) {
+        let app = self.clone();
+        std::thread::spawn(move || {
+            let mut failed = false;
+            loop {
+                std::thread::sleep(LOOK_EVERY);
+                let counted = app.look_around();
+                if let (Err(error), false) = (&counted, failed) {
+                    tracing::warn!("the games that run are not counted: {error}");
+                }
+                failed = counted.is_err();
+            }
+        });
     }
 
     fn achievements(&self) -> Result<&AchievementsService, String> {
@@ -512,10 +556,15 @@ pub async fn play_programs(
     blocking(move || app.programs(&game_id)).await
 }
 
-/// The ids of the games that SUL started with `play_game` and that still run.
+/// The ids of the games that run now, also those that were started without SUL. The games of Steam are not among them.
 #[tauri::command]
 pub async fn play_now(state: State<'_, AppState>) -> Result<Vec<String>, String> {
-    Ok(state.player.now())
+    let app = state.inner().clone();
+    blocking(move || {
+        let _ = app.look_around();
+        Ok(app.player.now())
+    })
+    .await
 }
 
 /// The ids of the games that a warm-up helps: the last scan found them, and they are not on a solid drive.
@@ -641,7 +690,12 @@ pub async fn hours_view(
     blocking(move || {
         let steam = (app.hours_of)();
         let now = Clock::now(utc_offset_minutes);
-        Ok(app.hours()?.look(steam, &app.games()?, now))
+        let counted = app.count(true);
+        let mut view = app.hours()?.look(steam, &app.games()?, now);
+        if let Err(error) = counted {
+            view.problem.get_or_insert(error);
+        }
+        Ok(view)
     })
     .await
 }
@@ -651,6 +705,8 @@ pub async fn hours_view(
 pub async fn hours_forget(state: State<'_, AppState>) -> Result<(), String> {
     let app = state.inner().clone();
     blocking(move || {
+        // Otherwise what is not written down yet would come afterwards.
+        let _ = app.count(true);
         app.hours()?.forget().map_err(told)?;
         app.achievements()?.forget().map_err(told)
     })
@@ -1344,7 +1400,7 @@ mod tests {
     use std::time::SystemTime;
 
     use sul_core::warm::Memory;
-    use sul_launcher::play::{Computer, End, Running};
+    use sul_launcher::play::{Computer, End, Running, Shown};
     use sul_launcher::registry::{GameSource, InstalledGame};
     use sul_launcher::steam::{ClientProbe, UrlOpener};
     use sul_launcher::warm::Around;
@@ -1437,8 +1493,8 @@ mod tests {
         );
     }
 
-    /// A computer on which a program that was started never ends.
-    struct Endless;
+    /// A computer on which a program that was started never ends, and on which these programs show a window.
+    struct Endless(Vec<Shown>);
 
     impl Computer for Endless {
         fn start(&self, _program: &Path) -> sul_core::Result<End> {
@@ -1448,6 +1504,12 @@ mod tests {
         }
         fn running(&self, _dir: &Path, _since: SystemTime) -> Vec<Running> {
             Vec::new()
+        }
+        fn shown(&self) -> Vec<Shown> {
+            self.0.clone()
+        }
+        fn awake(&self) -> Duration {
+            Duration::ZERO
         }
     }
 
@@ -1477,8 +1539,72 @@ mod tests {
             steam: None,
         };
         state.scan_with(&Found(game)).unwrap();
-        let player = Player::new(Endless, [Duration::ZERO; 2]);
+        let player = Player::new(Endless(vec![]), [Duration::ZERO; 2]);
         (dir, state.with_player(player))
+    }
+
+    /// As [`state_with_a_game`], and the owner has been playing it for so many minutes, but did not start it with SUL.
+    fn state_with_a_game_that_runs(minutes: u64) -> (tempfile::TempDir, AppState) {
+        let (dir, state) = state_with_a_game(&["SomeGame.exe"]);
+        let state = state.with_player(somebody_plays(dir.path(), minutes));
+        (dir, state)
+    }
+
+    fn somebody_plays(dir: &Path, minutes: u64) -> Player {
+        let shown = Shown {
+            program: dir.join("Some Game").join("SomeGame.exe"),
+            runs_for: Duration::from_secs(minutes * 60),
+        };
+        Player::new(Endless(vec![shown]), [Duration::ZERO; 2])
+    }
+
+    /// The minutes of "some-game" that are written down.
+    fn written_down(dir: &Path, state: &AppState) -> u32 {
+        let kept = HoursService::open(dir.join("play-time.json")).unwrap();
+        let games = state.games().unwrap();
+        let view = kept.look(Err(NoHours::NoSteam), &games, Clock::now(0));
+        view.games[0].minutes
+    }
+
+    #[test]
+    fn a_game_that_was_started_without_sul_is_not_started_again() {
+        let (_dir, state) = state_with_a_game_that_runs(1);
+        let refusal = state.play("some-game", None).unwrap_err();
+        assert_eq!(refusal, "Some Game is running already");
+    }
+
+    #[test]
+    fn looking_does_not_write_to_the_disk_every_time() {
+        let (dir, state) = state_with_a_game_that_runs(2);
+        state.look_around().unwrap();
+        assert!(!dir.path().join("play-time.json").exists());
+        state.count(true).unwrap();
+        assert_eq!(written_down(dir.path(), &state), 2);
+    }
+
+    /// The drive may be full for a while.
+    #[test]
+    fn hours_that_cannot_be_written_down_yet_are_not_lost() {
+        let (dir, state) = state_with_a_game_that_runs(90);
+        let file = dir.path().join("play-time.json");
+        state.hours().unwrap();
+        std::fs::create_dir(&file).unwrap(); // So there can be no such file.
+        let error = state.look_around().unwrap_err();
+        assert!(error.contains("hours could not be saved"), "{error}");
+        std::fs::remove_dir(&file).unwrap();
+        state.look_around().unwrap();
+        assert_eq!(written_down(dir.path(), &state), 90);
+    }
+
+    #[test]
+    fn a_game_that_goes_on_while_sul_is_opened_again_is_not_counted_twice() {
+        let (dir, state) = state_with_a_game_that_runs(90);
+        state.look_around().unwrap();
+        let steam = SteamManager::with_parts(Box::new(Closed), Box::new(Opened::default()));
+        let again = AppState::with_steam(&dir.path().join("library.json"), steam)
+            .with_player(somebody_plays(dir.path(), 90));
+        again.look_around().unwrap();
+        assert_eq!(written_down(dir.path(), &again), 90);
     }
 
     /// How the warm-up of this state ends.

@@ -37,11 +37,11 @@ which the operating system hands to the running Steam client or uses to start St
 - Commands: `scan_games_command`, `get_game_matrix`, `update_feature_tick`, `launch_game_command` as requested, plus `list_games`
   (the saved library without a scan, so the page opens instantly and keeps its ticks when a scan cannot run). For the folders the owner
   adds (D-207): `folders_view`, `folders_add`, `folders_remove`; each answers with the folders as they are now.
-  For the hours (D-210): `hours_view`, which also writes today's totals down, and `hours_forget`.
+  For the hours (D-210, D-223): `hours_view`, which also writes today's totals down, and `hours_forget`.
   For the pictures (D-212): `game_cover`, which answers with the bytes of one picture, or none. A game from Steam need not be installed for it (D-217).
   For the achievements (D-215): `achievements_view`, how far the owner is with every game, which also writes down what is new, and `achievements_of`, those of one game.
   For Play (D-216): `play_game` starts a game that is not from Steam, or answers with the programs it cannot choose between; `play_programs`,
-  all programs the game can be started with; `play_now`, the games SUL started that still run. The page names a game by its id,
+  all programs the game can be started with; `play_now`, the games that run now, also those that were started without SUL (D-223). The page names a game by its id,
   and a program only as a path below the folder of that game.
   For the fast drive (D-220): `fast_drive`, which games are worth it, or nothing. For new versions (D-221): `newest_version`, whether the
   newest one is on this PC. `show_in_steam` asks Steam for the properties of a game or for its news, and for no other page.

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { HoursController, describeDay, describeTime, nameOf, sortGames } from "../src/lib/hours";
+import { HoursController, describeDay, describeTime, isFromSteam, nameOf, sortGames } from "../src/lib/hours";
 import { fakeHours, hoursView, played } from "./hours-fake";
 
 // Five hours behind UTC all year. A day taken for a moment in UTC would be the day before there.
@@ -28,6 +28,11 @@ describe("how hours are written", () => {
   test("a game the library does not know is called by its Steam number", () => {
     assert.equal(nameOf(played("steam-480", 5)), "Steam game 480");
     assert.equal(nameOf(played("steam-480", 5, { name: "Spacewar" })), "Spacewar");
+  });
+
+  test("a game is from Steam when its id begins so", () => {
+    const from = ["steam-480", "gog-steam-1", "folder-1"].filter((id) => isFromSteam(played(id, 5)));
+    assert.deepEqual(from, ["steam-480"]);
   });
 
   test("the list can begin with the most played or with the last played", () => {
@@ -90,7 +95,8 @@ describe("asking for the hours", () => {
   test("an answer in another shape is not used", async () => {
     const fake = fakeHours();
     const hours = new HoursController(fake.api);
-    for (const wrong of [null, [], {}, { ...hoursView(), games: {} }, { ...hoursView(), games: [null] }, { ...hoursView(), programs: undefined }, { ...hoursView(), months: [{}] }, { ...hoursView(), months: null }, { ...hoursView(), years: undefined }, { ...hoursView(), years: [{ year: 2026 }] }]) {
+    const { since: _, ...withoutSince } = hoursView();
+    for (const wrong of [null, [], {}, withoutSince, { ...hoursView(), games: {} }, { ...hoursView(), games: [null] }, { ...hoursView(), programs: undefined }, { ...hoursView(), marked: undefined }, { ...hoursView(), marked: [{ id: "a" }] }, { ...hoursView(), months: [{}] }, { ...hoursView(), months: null }, { ...hoursView(), years: undefined }, { ...hoursView(), years: [{ year: 2026 }] }]) {
       fake.now = wrong as never;
       await hours.load();
       assert.match(hours.getSnapshot().error ?? "", /does not understand/, JSON.stringify(wrong));
@@ -105,12 +111,12 @@ describe("asking for the hours", () => {
     await hours.freshen();
     assert.equal(fake.calls.length, 0, "the first question is the library's");
     await hours.load();
-    clock += 29 * 60_000;
+    clock += 59_000;
     await hours.freshen();
     assert.equal(fake.calls.length, 1);
-    clock += 60_000;
+    clock += 1000;
     await hours.freshen();
-    assert.equal(fake.calls.length, 2);
+    assert.equal(fake.calls.length, 2, "SUL counts minutes, so the page can be a minute old");
   });
 
   test("after deleting, the page shows the count that begins anew", async () => {

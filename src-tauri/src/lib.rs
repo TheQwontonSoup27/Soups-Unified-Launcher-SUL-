@@ -268,12 +268,22 @@ pub fn run() {
             if let Err(error) = std::fs::create_dir_all(&dir) {
                 tracing::warn!(path = %dir.display(), %error, "cannot create the data folder");
             }
-            app.manage(commands::AppState::open(&dir.join("library.json")));
+            let state = commands::AppState::open(&dir.join("library.json"));
+            state.keep_counting();
+            app.manage(state);
             Ok(())
         })
         .invoke_handler(handlers())
-        .run(context)
-        .expect("failed to run Soups Unified Launcher");
+        .build(context)
+        .expect("failed to run Soups Unified Launcher")
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                let counted = app.state::<commands::AppState>().count(true);
+                if let Err(error) = counted {
+                    tracing::warn!("the last minutes of play are not written down: {error}");
+                }
+            }
+        });
 }
 
 #[cfg(test)]

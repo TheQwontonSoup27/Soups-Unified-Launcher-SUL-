@@ -7,10 +7,9 @@ import { has, isList, notUnderstood } from "./shape";
 export interface GameHours {
   /** The game's id in the library, also when it is not installed. */
   id: string;
-  /** Null when neither the library nor Steam's lists on this PC have it. */
+  /** Null when neither the library nor Steam's lists on this PC have it, and for games marked 18+. */
   name: string | null;
   minutes: number;
-  /** In the two weeks before Steam wrote its file. */
   two_weeks: number;
   /** As far as SUL knows them: only since it counts. */
   this_month: number;
@@ -49,8 +48,8 @@ export interface HoursView {
   months: Month[];
   /** Since SUL counts, this year last. */
   years: Year[];
-  /** How many games for adults are left out. */
-  left_out: number;
+  /** The games marked 18+. They count nowhere else: only the card of such a game says how long it was played. */
+  marked: GameHours[];
 }
 
 export interface HoursApi {
@@ -77,10 +76,13 @@ export function tauriHoursApi(): HoursApi | null {
 
 function expectHours(v: unknown): HoursView {
   const areGames = (list: unknown) => isList(list, ["id", "minutes", "last_day", "new_version"]);
-  const view = v as HoursView;
-  if (!has(v, ["problem", "since", "left_out"]) || !areGames(view.games) || !areGames(view.programs) || !isList(view.months, ["year", "month", "minutes"]) || !isList(view.years, ["year", "games"])) throw notUnderstood("hours");
-  return view;
+  const { games, programs, marked, months, years } = (v ?? {}) as Partial<HoursView>;
+  if (!has(v, ["problem", "since"]) || ![games, programs, marked].every(areGames) || !isList(months, ["year", "month", "minutes"]) || !isList(years, ["year", "games"])) throw notUnderstood("hours");
+  return v as HoursView;
 }
+
+/** SUL counts the others itself, and knows nothing of what was played before. */
+export const isFromSteam = (game: GameHours): boolean => game.id.startsWith("steam-");
 
 /** Rounded down, so it never says more than was played. */
 export function describeTime(minutes: number): string {
@@ -144,8 +146,8 @@ export interface HoursState {
   error: string | null;
 }
 
-/** Steam writes its file about every quarter of an hour, so asking more often tells little. */
-const STALE_MS = 30 * 60_000;
+/** SUL counts whole minutes. */
+const STALE_MS = 60_000;
 
 /** One for the whole app, so the hours are there at once on every page that shows them. */
 export class HoursController {

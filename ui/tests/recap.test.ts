@@ -83,7 +83,7 @@ describe("a year in games", () => {
   });
 
   test("only what the page shows is in it: no program and nothing that was left out", () => {
-    const view = hoursView({ games: [A], programs: [B], left_out: 1, years: [{ year: 2026, games: { "steam-1": 5 } }] });
+    const view = hoursView({ games: [A], programs: [B], marked: [C], years: [{ year: 2026, games: { "steam-1": 5 } }] });
     const tallies = { "steam-2": tally([["b", at(2026, 3, 5)]]), "steam-7": tally([["x", at(2026, 3, 5)], ["y", at(2020, 3, 5)]]) };
     const [only, ...more] = recapsOf(view, tallies);
     assert.deepEqual([only!.achievements, only!.months.join(""), only!.best, gave(only!)], [0, "0".repeat(12), null, [["Alpha", 0, 5]]]);

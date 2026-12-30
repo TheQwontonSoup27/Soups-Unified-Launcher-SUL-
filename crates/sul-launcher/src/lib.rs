@@ -30,6 +30,8 @@
 
 pub mod achievements;
 pub mod capability;
+#[cfg(windows)]
+mod clocks;
 pub mod crashes;
 pub mod discord;
 #[cfg(windows)]
@@ -46,6 +48,7 @@ pub mod play;
 #[cfg(windows)]
 mod processes;
 pub mod registry;
+mod runs;
 pub mod service;
 pub mod steam;
 pub mod warm;

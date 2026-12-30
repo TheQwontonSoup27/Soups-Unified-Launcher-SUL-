@@ -1,10 +1,12 @@
 import { absent, act, click, installTauri, key, mount, one, pass, resetBrowser, settle, withText } from "./dom";
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, test } from "node:test";
-import { PLAY_POLL_MS, tauriLibraryApi, type FeatureId, type GameView, type LibraryApi, type MatrixView, type ScanView } from "../src/lib/library";
+import { LOOK_MS, PLAY_POLL_MS, tauriLibraryApi, type FeatureId, type GameView, type LibraryApi, type MatrixView, type ScanView } from "../src/lib/library";
+import { HoursController } from "../src/lib/hours";
 import GameLibrary from "../src/views/GameLibrary";
 import { fakeCatalogue } from "./catalogue-fake";
 import { gogGame, matrixFor, steamGame } from "./fixtures";
+import { fakeHours, hoursView, played } from "./hours-fake";
 
 beforeEach(() => resetBrowser());
 
@@ -166,8 +168,45 @@ describe("the Game Library page, clicked through", () => {
 
     calls.length = 0;
     await pass(3 * PLAY_POLL_MS);
-    assert.deepEqual(calls, [], "nothing runs, so nothing is asked");
+    assert.deepEqual(calls, [], "nothing runs, so there is no hurry");
     unmount();
+  });
+
+  test("a game that was started without SUL is noticed, and its hours are there when it has ended", async () => {
+    const { api, calls, running } = fakeBackend([steamGame, gogGame]);
+    const fake = fakeHours();
+    const { host, unmount } = await mount(<GameLibrary api={api} hours={new HoursController(fake.api)} />);
+    await settle();
+    running.push(gogGame.id);
+    await pass(LOOK_MS);
+    assert.equal(withText<HTMLButtonElement>(card(host, "Alpha"), "button", "Running").disabled, true);
+    const asked = fake.calls.length;
+    await pass(PLAY_POLL_MS);
+    assert.equal(fake.calls.length, asked, "it still runs, so there is nothing new");
+
+    running.length = 0;
+    fake.now = hoursView({ games: [played(gogGame.id, 90)] });
+    await pass(PLAY_POLL_MS);
+    withText(card(host, "Alpha"), "button", "Play");
+    assert.match(card(host, "Alpha").textContent ?? "", /1 h 30 min played/);
+    unmount();
+    calls.length = 0;
+    await pass(LOOK_MS);
+    assert.deepEqual(calls, [], "the page is gone");
+  });
+
+  test("whoever comes back to SUL sees at once which games run", async () => {
+    const { api, calls, running } = fakeBackend([gogGame]);
+    const { host, unmount } = await mount(<GameLibrary api={api} />);
+    await settle();
+    running.push(gogGame.id);
+    const back = () => act(async () => void window.dispatchEvent(new Event("focus")));
+    await back();
+    withText(card(host, "Alpha"), "button", "Running");
+    unmount();
+    calls.length = 0;
+    await back();
+    assert.deepEqual(calls, [], "the page is gone");
   });
 
   const dialog = (host: HTMLElement) => one(host, "[role=dialog]");
