@@ -1416,7 +1416,7 @@ pub async fn catalogue_set_categories(
         let game = app.game_ref(&game_id)?;
         app.manager()?
             .catalogue_set_categories(&game, &app.game_refs()?, &categories)
-            .map_err(|e| e.to_string())
+            .map_err(told)
     })
     .await
 }
@@ -1434,7 +1434,7 @@ pub async fn catalogue_set_artwork(
         let game = app.game_ref(&game_id)?;
         app.manager()?
             .catalogue_set_artwork(&game, &app.game_refs()?, path.as_deref())
-            .map_err(|e| e.to_string())
+            .map_err(told)
     })
     .await
 }

@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { useState } from "react";
 import { tauriCatalogueApi, type CatalogueView, type GameDetail } from "../src/lib/catalogue";
-import type { GameView, LibraryApi } from "../src/lib/library";
+import type { GameView } from "../src/lib/library";
 import GameLibrary from "../src/views/GameLibrary";
 import { aDetail, fakeCatalogue } from "./catalogue-fake";
 import { aLibrary, gogGame, steamGame } from "./fixtures";
@@ -17,10 +17,9 @@ const GAMES: GameView[] = [steamGame, gogGame];
 const HD = steamGame.name; // "Helldivers 2"
 const ALPHA = gogGame.name; // "Alpha"
 
-
-async function page(initial: Record<string, string[]> = {}, query = "") {
-  const fake = fakeCatalogue(GAMES, initial);
-  const m = await mount(<GameLibrary api={aLibrary(GAMES)} managerApi={null} playApi={null} catalogueApi={fake.api} query={query} />);
+async function page() {
+  const fake = fakeCatalogue(GAMES);
+  const m = await mount(<GameLibrary api={aLibrary(GAMES)} managerApi={null} playApi={null} catalogueApi={fake.api} />);
   await settle();
   return { fake, ...m };
 }
@@ -28,140 +27,15 @@ async function page(initial: Record<string, string[]> = {}, query = "") {
 /** The cards in the grid, by name, in the order shown. */
 const shown = (host: HTMLElement) => [...(host.querySelector("[aria-label='Your games']")?.querySelectorAll("article h3") ?? [])].map((h) => h.textContent);
 const card = (host: HTMLElement, name: string) => withText(one(host, "[aria-label='Your games']"), "article h3", name).closest("article") as HTMLElement;
-const chips = (host: HTMLElement) => one(host, "section[aria-label='Filter by category']");
-const chip = (host: HTMLElement, text: string) => withText<HTMLButtonElement>(chips(host), "button", text);
 const detailsButton = (host: HTMLElement, name: string) => one<HTMLButtonElement>(card(host, name), `button[aria-label='Details of ${name}']`);
 const panel = (host: HTMLElement, name: string) => one(host, `section[aria-label='Details of ${name}']`);
 const alertText = (host: HTMLElement) => [...host.querySelectorAll("[role=alert]")].map((e) => e.textContent).join(" | ");
-const summary = (host: HTMLElement) => one(host, ".page-header > p[role=status]").textContent ?? "";
 const statusOf = (host: HTMLElement, name: string) => one(panel(host, name), "[role=status]").textContent ?? "";
 
 async function openDetails(host: HTMLElement, name: string) {
   await click(detailsButton(host, name));
   await waitFor(() => !/Loading details/.test(panel(host, name).textContent ?? ""), `details of ${name}`);
 }
-
-async function addCategory(host: HTMLElement, name: string, text: string) {
-  const group = one(panel(host, name), "div[aria-label='Categories of this game']");
-  await type(one<HTMLInputElement>(group, "input[type=text]"), text);
-  await submit(one<HTMLFormElement>(group, "form"));
-}
-
-describe("categories on the Game Library page, clicked through", () => {
-  test("with no backend there are no category buttons and no Details button, and the games are still listed", async () => {
-    const { host, unmount } = await mount(<GameLibrary api={aLibrary(GAMES)} managerApi={null} playApi={null} catalogueApi={null} />);
-    await settle();
-    assert.deepEqual(shown(host), [HD, ALPHA]);
-    absent(host.querySelector("section[aria-label='Filter by category']"));
-    absent(host.querySelector("button[aria-label^='Details of']"));
-    unmount();
-  });
-
-  test("a backend handed to the page without a catalogue backend does not reach for the real one", async () => {
-    // `api` is a test backend and `catalogueApi` is left out: the catalogue gets none, so nothing is asked of the app.
-    const tauri = installTauri(() => {
-      throw "the real backend must not be used";
-    });
-    const { host, unmount } = await mount(<GameLibrary api={aLibrary(GAMES)} managerApi={null} playApi={null} />);
-    await settle();
-    assert.deepEqual(tauri.calls, []);
-    absent(host.querySelector("button[aria-label^='Details of']"));
-    unmount();
-    tauri.remove();
-  });
-
-  test("while no game has a category there is no filter row, but every card offers Details", async () => {
-    const { host, unmount } = await page();
-    absent(host.querySelector("section[aria-label='Filter by category']"));
-    assert.equal(detailsButton(host, HD).textContent, "Details");
-    assert.equal(detailsButton(host, ALPHA).textContent, "Details");
-    unmount();
-  });
-
-  test("each category in use is a button with its count, plus All games; the cards show their own categories", async () => {
-    const { host, unmount } = await page({ [gogGame.id]: ["Co-op", "RPG"], [steamGame.id]: ["Co-op"] });
-    const labels = [...chips(host).querySelectorAll("button")].map((b) => b.textContent);
-    assert.deepEqual(labels, ["All games (2)", "Co-op (2)", "RPG (1)"]);
-    assert.equal(chip(host, "All games (2)").getAttribute("aria-pressed"), "true");
-    assert.equal(chip(host, "RPG (1)").getAttribute("aria-pressed"), "false");
-    assert.deepEqual(
-      [...card(host, ALPHA).querySelectorAll(".tag[title='A category you gave this game']")].map((t) => t.textContent),
-      ["Co-op", "RPG"],
-    );
-    assert.deepEqual(
-      [...card(host, HD).querySelectorAll(".tag[title='A category you gave this game']")].map((t) => t.textContent),
-      ["Co-op"],
-    );
-    unmount();
-  });
-
-  test("pressing a category shows only the games that carry it and says so; All games brings every game back", async () => {
-    const { host, unmount } = await page({ [gogGame.id]: ["RPG"], [steamGame.id]: ["Co-op"] });
-    await click(chip(host, "RPG (1)"));
-    assert.deepEqual(shown(host), [ALPHA]);
-    assert.equal(chip(host, "RPG (1)").getAttribute("aria-pressed"), "true");
-    assert.equal(chip(host, "All games (2)").getAttribute("aria-pressed"), "false");
-    assert.equal(summary(host), "Showing 1 of 2 games in “RPG”.");
-
-    await click(chip(host, "All games (2)"));
-    assert.deepEqual(shown(host), [HD, ALPHA]);
-    assert.notEqual(summary(host), "Showing 1 of 2 games in “RPG”.");
-    unmount();
-  });
-
-  test("the category and the sidebar search combine: a game must match both", async () => {
-    // Both games are in "Co-op"; only Alpha matches the search "alpha".
-    const both = await page({ [gogGame.id]: ["Co-op"], [steamGame.id]: ["Co-op"] }, "alpha");
-    assert.deepEqual(shown(both.host), [ALPHA]);
-    assert.equal(summary(both.host), "Showing 1 of 2 games matching “alpha”.");
-    await click(chip(both.host, "Co-op (2)"));
-    assert.deepEqual(shown(both.host), [ALPHA]);
-    assert.equal(summary(both.host), "Showing 1 of 2 games matching “alpha” in “Co-op”.");
-    both.unmount();
-
-    // Alpha is not in "RPG"; the search matches Alpha only, so nothing is left and the sentence names both.
-    const none = await page({ [steamGame.id]: ["RPG"], [gogGame.id]: ["Co-op"] }, "alpha");
-    await click(chip(none.host, "RPG (1)"));
-    assert.deepEqual(shown(none.host), []);
-    assert.equal(summary(none.host), "No games match “alpha” in “RPG”.");
-    none.unmount();
-  });
-
-  test("the category lists are asked for again when the library's set of games changes (after a scan), and not otherwise", async () => {
-    let listed: GameView[] = [];
-    const lib: LibraryApi = {
-      ...aLibrary(GAMES),
-      list: async () => listed,
-      scan: async () => {
-        listed = GAMES;
-        return { games: GAMES, added: 2, updated: 0, returned: 0, missing: 0 };
-      },
-    };
-    const fake = fakeCatalogue(GAMES, { [gogGame.id]: ["RPG"] });
-    const { host, unmount } = await mount(<GameLibrary api={lib} managerApi={null} playApi={null} catalogueApi={fake.api} />);
-    await settle();
-    const asked = () => fake.calls.filter((c) => c.op === "view").length;
-    const before = asked();
-    absent(host.querySelector("[aria-label='Your games']"), "no games yet");
-
-    await click(withText(host, "button", "Scan for games"));
-    await waitFor(() => asked() === before + 1, "one new request for the categories");
-    assert.deepEqual(shown(host), [HD, ALPHA]);
-    assert.deepEqual([...chips(host).querySelectorAll("button")].map((b) => b.textContent), ["All games (2)", "RPG (1)"]);
-
-    // Scanning again finds the same games: the set did not change, so nothing is asked again.
-    await click(withText(host, "button", "Scan for games"));
-    await settle();
-    assert.equal(asked(), before + 1);
-    unmount();
-  });
-
-  test("the search-only wording stays as it was when no category is chosen", async () => {
-    const { host, unmount } = await page({ [gogGame.id]: ["RPG"] }, "zzz");
-    assert.equal(summary(host), "No games match “zzz”.");
-    unmount();
-  });
-});
 
 describe("a game's details, opened from its card", () => {
   test("Details opens inside that game's card only, says it is loading, then shows what SUL knows", async () => {
@@ -256,7 +130,7 @@ describe("a game's details, opened from its card", () => {
       const { host, unmount } = await page();
       await openDetails(host, ALPHA);
       assert.deepEqual(moved.splice(0), ["Alpha: start"]);
-      await addCategory(host, ALPHA, "Co-op");
+      await click(withText(panel(host, ALPHA), "button", "Co-op"));
       await click(matrixButton(host, ALPHA));
       await click(detailsButton(host, ALPHA));
       assert.deepEqual(moved, []);
@@ -335,89 +209,6 @@ describe("a game's details, opened from its card", () => {
   });
 });
 
-describe("a game's categories, edited on the page", () => {
-  test("adding a category sends the game's whole list, clears the field, shows it on the card and in the filter row", async () => {
-    const { fake, host, unmount } = await page({ [gogGame.id]: ["RPG"] });
-    await openDetails(host, ALPHA);
-    await addCategory(host, ALPHA, "  Co-op ");
-    await waitFor(() => /Added “Co-op”\./.test(statusOf(host, ALPHA)), "the notice");
-    assert.deepEqual(fake.edits(), [{ op: "setCategories", args: [gogGame.id, ["RPG", "Co-op"]] }]);
-    const input = one<HTMLInputElement>(panel(host, ALPHA), "div[aria-label='Categories of this game'] input[type=text]");
-    assert.equal(input.value, "", "the field is emptied after a save");
-    assert.deepEqual(
-      [...card(host, ALPHA).querySelectorAll(".tag[title='A category you gave this game']")].map((t) => t.textContent),
-      ["RPG", "Co-op"],
-    );
-    assert.deepEqual([...chips(host).querySelectorAll("button")].map((b) => b.textContent), ["All games (2)", "Co-op (1)", "RPG (1)"]);
-    unmount();
-  });
-
-  test("a blank name is turned away on the page and nothing is sent", async () => {
-    const { fake, host, unmount } = await page();
-    await openDetails(host, ALPHA);
-    await addCategory(host, ALPHA, "   ");
-    assert.match(alertText(host), /Type a category name first\./);
-    assert.deepEqual(fake.edits(), []);
-    unmount();
-  });
-
-  test("a name the game already has (any ASCII case) is turned away with a notice and nothing is sent", async () => {
-    const { fake, host, unmount } = await page({ [gogGame.id]: ["RPG"] });
-    await openDetails(host, ALPHA);
-    await addCategory(host, ALPHA, "rpg");
-    assert.match(statusOf(host, ALPHA), /Alpha already has “rpg”\./);
-    assert.deepEqual(fake.edits(), []);
-    unmount();
-  });
-
-  test("a name the core refuses is shown in the core's words, the typed text stays, and the game's list is unchanged", async () => {
-    const { fake, host, unmount } = await page({ [gogGame.id]: ["RPG"] });
-    await openDetails(host, ALPHA);
-    await addCategory(host, ALPHA, "x".repeat(41));
-    await waitFor(() => /1 to 40 characters/.test(alertText(host)), "the refusal");
-    const input = one<HTMLInputElement>(panel(host, ALPHA), "div[aria-label='Categories of this game'] input[type=text]");
-    assert.equal(input.value, "x".repeat(41), "what was typed is kept so it can be fixed");
-    assert.deepEqual(fake.view().entries, [{ game_id: gogGame.id, categories: ["RPG"] }]);
-    unmount();
-  });
-
-  test("Remove sends the list without that category; removing the last one empties the filter row", async () => {
-    const { fake, host, unmount } = await page({ [gogGame.id]: ["RPG"] });
-    await openDetails(host, ALPHA);
-    await click(one(panel(host, ALPHA), "button[aria-label='Remove category RPG']"));
-    await waitFor(() => /Removed “RPG”\./.test(statusOf(host, ALPHA)), "the notice");
-    assert.deepEqual(fake.edits(), [{ op: "setCategories", args: [gogGame.id, []] }]);
-    absent(host.querySelector("section[aria-label='Filter by category']"));
-    assert.match(one(panel(host, ALPHA), "div[aria-label='Categories of this game']").textContent ?? "", /None\. Your own labels, saved on this computer; they change no game file\./);
-    unmount();
-  });
-
-  test("removing the category that is chosen as the filter drops the filter, so the grid does not go empty", async () => {
-    const { host, unmount } = await page({ [gogGame.id]: ["RPG"] });
-    await click(chip(host, "RPG (1)"));
-    assert.deepEqual(shown(host), [ALPHA]);
-    await openDetails(host, ALPHA);
-    await click(one(panel(host, ALPHA), "button[aria-label='Remove category RPG']"));
-    await waitFor(() => /Removed “RPG”\./.test(statusOf(host, ALPHA)), "the notice");
-    assert.deepEqual(shown(host), [HD, ALPHA]);
-    unmount();
-  });
-
-  test("while a change is being saved the buttons are held and the page says so", async () => {
-    const { fake, host, unmount } = await page({ [gogGame.id]: ["RPG"] });
-    await openDetails(host, ALPHA);
-    const release = fake.hold();
-    await click(one(panel(host, ALPHA), "button[aria-label='Remove category RPG']"));
-    assert.equal(statusOf(host, ALPHA), "Saving…");
-    for (const label of ["Add category", "Use this image", "Refresh details", "Remove category RPG"]) {
-      assert.equal(one<HTMLButtonElement>(panel(host, ALPHA), `button[aria-label='${label}']`).disabled, true, label);
-    }
-    release();
-    await waitFor(() => statusOf(host, ALPHA) !== "Saving…", "the save to finish");
-    unmount();
-  });
-});
-
 describe("a game's artwork reference", () => {
   test("it says what is and is not done: only the place of the file is kept, nothing is copied, and the card shows it", async () => {
     const { host, unmount } = await page();
@@ -446,6 +237,22 @@ describe("a game's artwork reference", () => {
     await waitFor(() => /Artwork reference cleared\./.test(statusOf(host, ALPHA)), "the notice");
     assert.deepEqual(fake.edits()[1], { op: "setArtwork", args: [gogGame.id, null] });
     assert.match(art().textContent ?? "", /No image chosen\./);
+    unmount();
+  });
+
+  test("while it is being saved the buttons are held and the page says so", async () => {
+    const { fake, host, unmount } = await page();
+    await openDetails(host, ALPHA);
+    const art = one(panel(host, ALPHA), "div[aria-label='Artwork of this game']");
+    await type(one<HTMLInputElement>(art, "input[type=text]"), "C:\\Pictures\\alpha.png");
+    const release = fake.hold();
+    await submit(one<HTMLFormElement>(art, "form"));
+    assert.equal(statusOf(host, ALPHA), "Saving…");
+    for (const label of ["Use this image", "Refresh details"]) {
+      assert.equal(one<HTMLButtonElement>(panel(host, ALPHA), `button[aria-label='${label}']`).disabled, true, label);
+    }
+    release();
+    await waitFor(() => statusOf(host, ALPHA) !== "Saving…", "the save to finish");
     unmount();
   });
 

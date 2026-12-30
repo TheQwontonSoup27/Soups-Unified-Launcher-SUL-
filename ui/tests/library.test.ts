@@ -178,7 +178,7 @@ test("scan summaries and Play reasons read plainly", () => {
   assert.equal(describeScan(view({ games: [{ ...steamGame, present: false }] })), "Found 0 games.");
   // Otherwise the owner counts fewer games on the page than the scan said.
   const adults = [adultGame, { ...adultGame, id: "x" }, { ...adultGame, id: "gone", present: false }];
-  assert.equal(describeScan(view({ games: [steamGame, ...adults], added: 2 })), "Found 3 games (2 new). Marked 18+ and shown only while their button is pressed: 2.");
+  assert.equal(describeScan(view({ games: [steamGame, ...adults], added: 2 })), "Found 3 games (2 new). Marked NSFW and shown only while their button is pressed: 2.");
 
   assert.equal(playBlockedReason(steamGame), null);
   assert.equal(playBlockedReason(gogGame), null);
@@ -513,6 +513,13 @@ test("every word must match, in any order, and extra spaces do not matter", () =
   assert.deepEqual(names(filterGames(GAMES, "  divers   hell ")), ["Helldivers 2"]);
   assert.deepEqual(names(filterGames(GAMES, "studio alpha")), ["Alpha"]);
   assert.deepEqual(names(filterGames(GAMES, "alpha steam")), [], "one word that matches nothing rules the game out");
+});
+
+test("a search also matches the categories of a game, wherever they come from", () => {
+  const of = (game: GameView) => (game.name === "Alpha" ? ["Open World", "Co-op"] : []);
+  assert.deepEqual(names(filterGames(GAMES, "co-op alpha", of)), ["Alpha"]);
+  assert.deepEqual(names(filterGames(GAMES, "world", of)), ["Alpha"]);
+  assert.deepEqual(names(filterGames([{ ...gogGame, kind: "Puzzle games" }], "puzzle")), ["Alpha"], "that of its folder");
 });
 
 test("the install folder is not searched, and the list given is not changed", () => {

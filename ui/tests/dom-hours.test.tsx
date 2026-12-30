@@ -160,13 +160,13 @@ describe("the page with the hours", () => {
   test("games for adults are not counted here, and the page says so", async () => {
     const [a, b] = [played("folder-1", 60), played("steam-7", 600)];
     const one_ = await page({ marked: [a] });
-    assert.match(section(one_.host, "Games").textContent ?? "", /1 game marked 18\+ is not counted here\./);
+    assert.match(section(one_.host, "Games").textContent ?? "", /1 game marked NSFW is not counted here\./);
     one_.unmount();
     const two = await page({ marked: [a, b] });
-    assert.match(section(two.host, "Games").textContent ?? "", /2 games marked 18\+ are not counted here\./);
+    assert.match(section(two.host, "Games").textContent ?? "", /2 games marked NSFW are not counted here\./);
     two.unmount();
     const none = await page();
-    assert.doesNotMatch(none.host.textContent ?? "", /18\+/);
+    assert.doesNotMatch(none.host.textContent ?? "", /NSFW/);
     none.unmount();
   });
 
@@ -276,13 +276,13 @@ describe("the hours in the library", () => {
     unmount();
   });
 
-  test("the card of a game marked 18+ says how long it was played, once the owner shows it", async () => {
+  test("the card of a game marked NSFW says how long it was played, once the owner shows it", async () => {
     const marked = [played(adultGame.id, 90)];
     const fake = fakeHours(hoursView({ marked }));
     const { host, unmount } = await mount(<GameLibrary api={aLibrary([steamGame, adultGame])} hours={new HoursController(fake.api)} />);
     await settle();
     assert.doesNotMatch(host.textContent ?? "", /played/);
-    await click(withText(host, "button", "Card games 18+ (1)"));
+    await click(withText(host, "button", "NSFW (1)"));
     assert.match(card(host, adultGame.name).textContent ?? "", /1 h 30 min played/);
     unmount();
   });

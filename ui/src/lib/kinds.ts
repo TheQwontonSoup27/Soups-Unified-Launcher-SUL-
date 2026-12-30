@@ -1,38 +1,28 @@
 import { useMemo, useState } from "react";
-import { SOURCE_LABEL, type GameView } from "./library";
+import { SOURCE_LABEL, type GameSource, type GameView } from "./library";
 
-/** One of the kinds of games a page can show alone: the kind of a folder the owner added, or where the games were found. */
+/** The kind of every game for adults, wherever it was found. They are shown only while its button is pressed. */
+export const ADULT = "NSFW";
+
+/** The other kinds say where a game comes from. What kind of game it is says a category (`lib/categories.ts`). */
+export const kindOf = (game: GameView): string => (game.adult ? ADULT : SOURCE_LABEL[game.source]);
+
+const ORDER: GameSource[] = ["folder", "steam", "gog", "registry", "drive_scan", "emulated", "manual"];
+
+/** One of the kinds that a page can show alone. */
 export interface Kind {
-  key: string;
   label: string;
-  /** Games for adults. They are shown only while their kind is chosen. */
-  adult: boolean;
   count: number;
 }
 
-export const kindOf = (game: GameView): string => game.kind ?? SOURCE_LABEL[game.source];
-
-export const kindKey = (label: string, adult: boolean): string => `${adult ? "18+" : ""}|${label.trim().toLowerCase()}`;
-
-const keyOf = (game: GameView): string => kindKey(kindOf(game), game.adult);
-
-/** Places first, then the kinds the owner made up, and those for adults last. */
 export function kindsOf(games: GameView[]): Kind[] {
-  const found = new Map<string, Kind & { own: boolean }>();
-  for (const game of games) {
-    const key = keyOf(game);
-    const kind = found.get(key);
-    if (kind) kind.count += 1;
-    else found.set(key, { key, label: kindOf(game).trim(), adult: game.adult, count: 1, own: game.kind !== null });
-  }
-  return [...found.values()]
-    .sort((a, b) => Number(a.adult) - Number(b.adult) || Number(a.own) - Number(b.own) || a.label.localeCompare(b.label))
-    .map(({ own: _, ...kind }) => kind);
+  const count = (label: string) => games.filter((g) => kindOf(g) === label).length;
+  return [...ORDER.map((source) => SOURCE_LABEL[source]), ADULT].map((label) => ({ label, count: count(label) })).filter((kind) => kind.count > 0);
 }
 
 /** The games of one kind, or without a kind every game that is not for adults. */
-export function gamesOfKind(games: GameView[], kind: Kind | null): GameView[] {
-  return games.filter((g) => (kind === null ? !g.adult : keyOf(g) === kind.key));
+export function gamesOfKind(games: GameView[], kind: string | null): GameView[] {
+  return games.filter((g) => (kind === null ? !g.adult : kindOf(g) === kind));
 }
 
 export const NOTHING_HIDDEN: GameView[] = [];
@@ -63,23 +53,23 @@ export function withoutGames<S extends PanelState>(state: S, hidden: GameView[])
 export interface KindChoice {
   kinds: Kind[];
   /** Null shows every game that is not for adults. */
-  kind: Kind | null;
+  kind: string | null;
   /** The games of the chosen kind. */
   shown: GameView[];
   /** The games for adults that nothing on the page may name now, because their kind is not chosen. */
   hidden: GameView[];
   /** All others. */
   named: GameView[];
-  choose(key: string | null): void;
+  choose(kind: string | null): void;
 }
 
 /** Every page starts without a kind and none is remembered, so games for adults never appear unasked. */
 export function useKind(games: GameView[]): KindChoice {
-  const [key, choose] = useState<string | null>(null);
+  const [chosen, choose] = useState<string | null>(null);
   return useMemo(() => {
     const kinds = kindsOf(games);
-    const kind = kinds.find((k) => k.key === key) ?? null;
-    const isHidden = (g: GameView) => g.adult && keyOf(g) !== kind?.key;
+    const kind = kinds.some((k) => k.label === chosen) ? chosen : null;
+    const isHidden = (g: GameView) => g.adult && kind !== ADULT;
     return {
       kinds,
       kind,
@@ -88,5 +78,5 @@ export function useKind(games: GameView[]): KindChoice {
       hidden: games.filter(isHidden),
       choose,
     };
-  }, [games, key]);
+  }, [games, chosen]);
 }

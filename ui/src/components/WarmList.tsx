@@ -54,7 +54,7 @@ export function WarmList({
           <legend>Games to warm up</legend>
           {offered.map((g) => (
             <label key={g.id} className="matrix-check">
-              <input type="checkbox" checked={ticked.includes(g.id)} onChange={(e) => void catalogue.controller.tag(g.id, WARM_LIST, e.target.checked)} />
+              <input type="checkbox" checked={ticked.includes(g.id)} onChange={(e) => void catalogue.controller.tag(g.id, [WARM_LIST], e.target.checked)} />
               <span>{g.name}</span>
             </label>
           ))}

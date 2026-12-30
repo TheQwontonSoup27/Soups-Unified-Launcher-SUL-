@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { MOCK_CAPABILITIES, STATUS_HELP, STATUS_ORDER, weakestStatus } from "../capabilities";
 import { AboutGame } from "../components/AboutGame";
 import { Achievements } from "../components/Achievements";
@@ -6,6 +6,7 @@ import { CategoryChips } from "../components/CategoryChips";
 import { Crashes } from "../components/Crashes";
 import { FastDrive } from "../components/FastDrive";
 import { FoldersPanel } from "../components/FoldersPanel";
+import { GameCategories } from "../components/GameCategories";
 import { GameDetailPanel } from "../components/GameDetailPanel";
 import { GameLibraryGrid } from "../components/GameLibraryGrid";
 import { KindChips } from "../components/KindChips";
@@ -15,18 +16,19 @@ import { NewVersion } from "../components/NewVersion";
 import { PlayPanel } from "../components/PlayPanel";
 import { WarmList } from "../components/WarmList";
 import { WhichProgram } from "../components/WhichProgram";
-import { CatalogueController, applyCategory, categoriesAmong, categoriesOf, filterSummary, findCategory, tauriCatalogueApi, type CatalogueApi } from "../lib/catalogue";
+import { CatalogueController, tauriCatalogueApi, type CatalogueApi } from "../lib/catalogue";
+import { FAVORITES, filterSummary, has, isFavorites, useCategories, whoSays } from "../lib/categories";
 import type { Covers } from "../lib/covers";
 import { tauriCrashesApi, useCrashes, type CrashesApi } from "../lib/crashes";
 import type { FastDriveApi } from "../lib/fastDrive";
 import type { FoldersApi } from "../lib/folders";
 import { HoursController } from "../lib/hours";
-import { useKind } from "../lib/kinds";
+import { ADULT, useKind } from "../lib/kinds";
 import { LOOK_MS, LibraryController, PLAY_POLL_MS, filterGames, tauriLibraryApi, type LibraryApi } from "../lib/library";
 import type { ManagerApi } from "../lib/manager";
 import type { NewVersionApi } from "../lib/newVersion";
 import type { PlayApi } from "../lib/playing";
-import type { StorePageApi } from "../lib/storePage";
+import { tauriStorePageApi, type StorePageApi } from "../lib/storePage";
 import { WARM_POLL_MS, WarmController, tauriWarmApi, type WarmApi } from "../lib/warm";
 import type { Status } from "../types";
 
@@ -45,7 +47,7 @@ function headline(game: string): Status {
  * backend and no manager or play backend, that panel gets none rather than reaching for the real one. `catalogueApi` is the
  * backend of the categories and the game details, `warmApi` the one of the warm-up, `fastDriveApi` the one of the advice about the
  * fast drive, `foldersApi` the one of the folders the owner added, `newVersionApi` the one of the new versions in the details,
- * `storeApi` the one of what Steam's store says there and `crashesApi` the one of the crashes, treated the same way. `hours` and
+ * `storeApi` the one of what Steam's store says and `crashesApi` the one of the crashes, treated the same way. `hours` and
  * `covers` are the app's one controller of the hours and its one store of the pictures; without them the cards say nothing about
  * hours and have no picture.
  */
@@ -89,12 +91,14 @@ export default function GameLibrary({
   const played = useMemo(() => new Map(timeView && [...timeView.games, ...timeView.programs, ...timeView.marked].map((g) => [g.id, g])), [timeView]);
   const windows = useMemo(() => (crashesApi === undefined ? (api === undefined ? tauriCrashesApi() : null) : crashesApi), [crashesApi, api]);
   const crashed = useCrashes(windows, state.games);
+  const store = useMemo(() => (storeApi === undefined ? (api === undefined ? tauriStorePageApi() : null) : storeApi), [storeApi, api]);
+  const [steam, setSteam] = useState<Record<string, string[]>>({});
+  const who = useMemo(() => whoSays(cat.view, steam), [cat.view, steam]);
   const kinds = useKind(state.games);
-  const categories = useMemo(() => categoriesAmong(cat.view, kinds.shown), [cat.view, kinds.shown]);
-  const category = findCategory(categories, cat.selected)?.name ?? null;
-  const shown = useMemo(() => applyCategory(filterGames(kinds.shown, query), categories, category), [kinds.shown, query, categories, category]);
-  const summary = state.games.length > 0 ? filterSummary(query, category, shown.length, kinds.shown.length) : null;
-  const leftOut = shown.length === 0 && query.trim() !== "" && kinds.hidden.length > 0 ? " Games marked 18+ are searched only while their button is pressed." : "";
+  const choice = useCategories(kinds.shown, who, kinds.kind);
+  const shown = useMemo(() => filterGames(choice.shown, query, who.all), [choice.shown, query, who]);
+  const summary = state.games.length > 0 ? filterSummary(query, choice.chosen, shown.length, kinds.shown.length) : null;
+  const leftOut = shown.length === 0 && query.trim() !== "" && kinds.hidden.length > 0 ? " Games marked NSFW are searched only while their button is pressed." : "";
 
   useEffect(() => {
     void controller.load();
@@ -105,7 +109,9 @@ export default function GameLibrary({
   useEffect(() => {
     void catalogue.load();
     void warm.load();
-  }, [catalogue, warm, gameIds]);
+    // Without Steam's words there are still the owner's.
+    void store?.tags().then(setSteam, () => {});
+  }, [catalogue, warm, store, gameIds]);
 
   // A scan can also have changed what a game is called and whether it is for adults. And a game that has ended was played.
   useEffect(() => {
@@ -131,21 +137,23 @@ export default function GameLibrary({
     return () => clearInterval(timer);
   }, [warm, warming]);
 
+  /** Put a game in a category or take it out. The game stays on the page until the next button. */
+  const change = (gameId: string, name: string, on: boolean) => {
+    choice.hold(gameId);
+    void catalogue.tag(gameId, [name], on);
+  };
+
   return (
     <>
       <header className="page-header library-head">
         <h1>Game Library</h1>
+        {catalogue.hasBackend && state.games.length > 0 && (
+          <button type="button" className="btn btn-ghost star" aria-pressed={choice.favorites.pressed} onClick={() => choice.press(FAVORITES)}>
+            Favorites ({choice.favorites.left})
+          </button>
+        )}
         <WarmList games={kinds.named} warm={{ controller: warm, state: warmState }} catalogue={{ controller: catalogue, view: cat.view }} />
         <FastDrive api={fastDriveApi === undefined && api !== undefined ? null : fastDriveApi} games={state.games} />
-        <FoldersPanel
-          api={foldersApi === undefined && api !== undefined ? null : foldersApi}
-          games={state.games}
-          scanning={state.scanning}
-          onChanged={(kind) => void controller.scan().then(() => kind !== undefined && kinds.choose(kind))}
-        />
-        <button type="button" className="btn" disabled={!controller.hasBackend || state.scanning} aria-busy={state.scanning} onClick={() => void controller.scan()}>
-          {state.scanning ? "Scanning…" : "Scan for games"}
-        </button>
         <p role="status">
           {!controller.hasBackend
             ? "Browser preview: scanning needs the desktop app, so no games are listed."
@@ -158,8 +166,39 @@ export default function GameLibrary({
                     ? "No games yet. Scan to find the ones installed on this computer."
                     : "Scans only read: nothing is installed, moved or changed."))}
         </p>
-        <KindChips {...kinds} />
-        <CategoryChips view={categories} selected={category} total={kinds.shown.length} onSelect={(c) => catalogue.select(c)} />
+        <FoldersPanel
+          api={foldersApi === undefined && api !== undefined ? null : foldersApi}
+          games={state.games}
+          scanning={state.scanning}
+          onChanged={(added) =>
+            void controller.scan().then(() => {
+              if (!added) return;
+              kinds.choose(added.adult ? ADULT : null);
+              choice.only(added.kind);
+            })
+          }
+        />
+        <button type="button" className="btn" disabled={!controller.hasBackend || state.scanning} aria-busy={state.scanning} onClick={() => void controller.scan()}>
+          {state.scanning ? "Scanning…" : "Scan for games"}
+        </button>
+        <KindChips
+          {...kinds}
+          choose={(kind) => {
+            kinds.choose(kind);
+            if (kind === null) choice.press(null);
+          }}
+        />
+        {catalogue.hasBackend && state.games.length > 0 && (
+          <CategoryChips
+            key={kinds.kind}
+            choice={choice}
+            total={kinds.shown.length}
+            games={filterGames(kinds.shown, query, who.all)}
+            named={kinds.named}
+            who={who}
+            onChange={change}
+          />
+        )}
       </header>
       {state.error && (
         <p className="card matrix-error" role="alert">
@@ -184,7 +223,12 @@ export default function GameLibrary({
         catalogue={
           catalogue.hasBackend
             ? {
-                categoriesOf: (id) => categoriesOf(cat.view, id),
+                categoriesOf: (game) => {
+                  const own = who.own(game);
+                  return { own: own.filter((name) => !isFavorites(name)), steam: who.itself(game).filter((name) => !has(own, name)) };
+                },
+                isFavorite: (game) => who.given(game).some(isFavorites),
+                onFavorite: (game, on) => change(game.id, FAVORITES, on),
                 openId: cat.openId,
                 onToggleDetails: (game) => void catalogue.open(game.id),
                 panel: (game) => (
@@ -198,8 +242,18 @@ export default function GameLibrary({
                     onChooseProgram={game.present && game.steam_app_id === null ? () => controller.choose(game) : undefined}
                     crashes={<Crashes api={windows} game={game} found={crashed.get(game.id)} hours={played.get(game.id)} />}
                     newVersion={<NewVersion api={newVersionApi === undefined && api !== undefined ? null : newVersionApi} game={game} hours={played.get(game.id)} />}
-                    about={<AboutGame api={storeApi === undefined && api !== undefined ? null : storeApi} game={game} />}
+                    about={<AboutGame api={store} game={game} />}
                     achievements={<Achievements hours={time} gameId={game.id} tally={tallies[game.id]} />}
+                    categories={
+                      <GameCategories
+                        game={game}
+                        given={cat.detail?.categories ?? []}
+                        games={kinds.named}
+                        who={who}
+                        onAdd={(names) => catalogue.add(names)}
+                        onPress={(name, on) => change(game.id, name, on)}
+                      />
+                    }
                     onNewPicture={() => covers?.again(game.id)}
                   />
                 ),

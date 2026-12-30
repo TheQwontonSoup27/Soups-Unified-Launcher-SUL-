@@ -6,6 +6,7 @@ export interface ThemeTokens {
   sidebar: string; sidebarText: string;
   button: string; buttonText: string;
   popup: string; popupText: string;
+  kind: string; kindText: string;
 }
 export type TokenKey = Exclude<keyof ThemeTokens, "id" | "label">;
 
@@ -14,6 +15,7 @@ export const TOKEN_LABELS: Record<TokenKey, string> = {
   border: "Borders", onAccent: "Text on accent", titlebar: "Title bar", titlebarText: "Title bar text",
   sidebar: "Sidebar", sidebarText: "Sidebar text", button: "Buttons", buttonText: "Button text",
   popup: "Pop-up windows", popupText: "Pop-up text",
+  kind: "Kinds of games", kindText: "Text on kinds of games",
 };
 export const TOKEN_KEYS = Object.keys(TOKEN_LABELS) as TokenKey[];
 
@@ -32,11 +34,12 @@ export const THEMES: ThemeTokens[] = [
     sidebar: "#146b0a", sidebarText: "#ffffff",
     button: "#b9a2ff", buttonText: "#000000",
     popup: "#27b014", popupText: "#000000",
+    kind: "#146b0a", kindText: "#ffffff",
   },
-  classic({ id: "dark-purple", label: "Dark purple", bg: "#10121a", panel: "#1b1e2b", text: "#f1f2f8", muted: "#a6a9bd", accent: "#8c7cff", border: "#2d3144", onAccent: "#10121a" }),
-  classic({ id: "dark-green", label: "Dark green", bg: "#0f1512", panel: "#18221d", text: "#eef6f1", muted: "#a2b5aa", accent: "#4ed18f", border: "#2a3a31", onAccent: "#0f1512" }),
-  classic({ id: "light", label: "Light", bg: "#f5f6fa", panel: "#ffffff", text: "#1a1c28", muted: "#555a72", accent: "#5b48e0", border: "#d5d8e6", onAccent: "#ffffff" }),
-  classic({ id: "high-contrast", label: "High contrast", bg: "#000000", panel: "#0d0d0d", text: "#ffffff", muted: "#d0d0d0", accent: "#ffd400", border: "#ffffff", onAccent: "#000000" }),
+  classic({ id: "dark-purple", label: "Dark purple", bg: "#10121a", panel: "#1b1e2b", text: "#f1f2f8", muted: "#a6a9bd", accent: "#8c7cff", border: "#2d3144", onAccent: "#10121a", kind: "#194b2e", kindText: "#ffffff" }),
+  classic({ id: "dark-green", label: "Dark green", bg: "#0f1512", panel: "#18221d", text: "#eef6f1", muted: "#a2b5aa", accent: "#4ed18f", border: "#2a3a31", onAccent: "#0f1512", kind: "#1f5f3a", kindText: "#ffffff" }),
+  classic({ id: "light", label: "Light", bg: "#f5f6fa", panel: "#ffffff", text: "#1a1c28", muted: "#555a72", accent: "#5b48e0", border: "#d5d8e6", onAccent: "#ffffff", kind: "#a9e5bb", kindText: "#0d2b17" }),
+  classic({ id: "high-contrast", label: "High contrast", bg: "#000000", panel: "#0d0d0d", text: "#ffffff", muted: "#d0d0d0", accent: "#ffd400", border: "#ffffff", onAccent: "#000000", kind: "#006b2d", kindText: "#ffffff" }),
 ];
 
 /** Foreground/background pairs that must stay readable (WCAG AA, 4.5:1). */
@@ -49,6 +52,7 @@ export const CONTRAST_PAIRS: Array<[TokenKey, TokenKey, string]> = [
   ["buttonText", "button", "Button text"],
   ["popupText", "popup", "Pop-up text"],
   ["onAccent", "accent", "Text on accent"],
+  ["kindText", "kind", "Text on kinds of games"],
 ];
 
 function lum(hex: string): number {

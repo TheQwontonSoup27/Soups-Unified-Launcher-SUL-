@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { gamesOfKind, kindKey, kindOf, kindsOf, withoutGames } from "../src/lib/kinds";
+import { ADULT, gamesOfKind, kindOf, kindsOf, withoutGames } from "../src/lib/kinds";
 import type { GameView } from "../src/lib/library";
 import { adultGame, gogGame, puzzleGame, steamGame } from "./fixtures";
 
@@ -8,43 +8,30 @@ const ALL: GameView[] = [adultGame, puzzleGame, steamGame, gogGame, { ...puzzleG
 const names = (games: GameView[]) => games.map((g) => g.id);
 
 describe("kinds of games", () => {
-  test("a game is of its folder's kind, whoever found it, and else of the place it was found", () => {
-    assert.equal(kindOf(puzzleGame), "Puzzle games");
-    assert.equal(kindOf({ ...steamGame, kind: "Racing games" }), "Racing games");
+  test("a game is of the place it was found in, whatever its folder holds, and one for adults is NSFW wherever it is", () => {
     assert.equal(kindOf(steamGame), "Steam");
-    assert.equal(kindOf({ ...puzzleGame, kind: null }), "In your folder");
+    assert.equal(kindOf(puzzleGame), "In your folder");
+    assert.equal(kindOf({ ...steamGame, kind: "Racing games" }), "Steam");
+    assert.deepEqual([kindOf(adultGame), kindOf({ ...steamGame, adult: true })], [ADULT, ADULT]);
   });
 
-  test("every kind is counted: places first, then the owner's own, and those for adults last", () => {
-    const early = { ...adultGame, id: "a2", kind: "Aaa" };
-    assert.deepEqual(
-      kindsOf([...ALL, early, { ...puzzleGame, id: "b", kind: "Bbb" }]).map((k) => [k.label, k.adult, k.count]),
-      [
-        ["GOG", false, 1],
-        ["Steam", false, 1],
-        ["Bbb", false, 1],
-        ["Puzzle games", false, 2],
-        ["Aaa", true, 1],
-        ["Card games", true, 1],
-      ],
-    );
+  test("every kind is counted: the owner's folders, Steam, the other places, and NSFW last", () => {
+    const more: GameView[] = [{ ...adultGame, id: "a2", kind: "Aaa" }, { ...gogGame, id: "d", source: "drive_scan" }, { ...gogGame, id: "r", source: "registry" }];
+    assert.deepEqual(kindsOf([...more, ...ALL]), [
+      { label: "In your folder", count: 2 },
+      { label: "Steam", count: 1 },
+      { label: "GOG", count: 1 },
+      { label: "Installed program", count: 1 },
+      { label: "Found on a drive", count: 1 },
+      { label: ADULT, count: 2 },
+    ]);
     assert.deepEqual(kindsOf([]), []);
   });
 
   test("without a chosen kind every game is shown but those for adults; a kind shows exactly its own, in the same order", () => {
     assert.deepEqual(names(gamesOfKind(ALL, null)), [puzzleGame.id, steamGame.id, gogGame.id, "p2"]);
-    const kind = (label: string) => kindsOf(ALL).find((k) => k.label === label)!;
-    assert.deepEqual(names(gamesOfKind(ALL, kind("Puzzle games"))), [puzzleGame.id, "p2"]);
-    assert.deepEqual(names(gamesOfKind(ALL, kind("Card games"))), [adultGame.id]);
-  });
-
-  test("one name for adult games and for others makes two kinds, however it is written", () => {
-    const games: GameView[] = [puzzleGame, { ...puzzleGame, id: "x", kind: "puzzle GAMES" }, { ...puzzleGame, id: "y", adult: true }];
-    const kinds = kindsOf(games);
-    assert.deepEqual(kinds.map((k) => [k.label, k.adult, k.count]), [["Puzzle games", false, 2], ["Puzzle games", true, 1]]);
-    assert.deepEqual(names(gamesOfKind(games, kinds[0]!)), [puzzleGame.id, "x"]);
-    assert.deepEqual(names(gamesOfKind(games, kinds[1]!)), ["y"]);
-    assert.equal(kindKey(" Puzzle Games ", true), kinds[1]!.key, "what was typed in the form finds the kind it made");
+    assert.deepEqual(names(gamesOfKind(ALL, "In your folder")), [puzzleGame.id, "p2"]);
+    assert.deepEqual(names(gamesOfKind(ALL, ADULT)), [adultGame.id]);
   });
 
   describe("a panel's state without the hidden games", () => {

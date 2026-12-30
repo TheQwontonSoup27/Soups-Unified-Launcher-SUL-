@@ -91,10 +91,10 @@ export function fakeCatalogue(games: GameView[], initial: Record<string, string[
       const clean: string[] = [];
       for (const raw of list) {
         const c = raw.trim();
-        if (c === "" || c.length > 40) throw `a category must be 1 to 40 characters with no control characters: "${raw}"`;
+        if (c === "" || c.length > 40) throw "a category must be 1 to 40 characters with no control characters";
         if (!clean.some((x) => lowerAscii(x) === lowerAscii(c))) clean.push(c);
       }
-      if (clean.length > 20) throw "at most 20 categories per game";
+      if (clean.length > 50) throw "at most 50 categories per game";
       if (clean.length === 0) categories.delete(gameId);
       else categories.set(gameId, clean);
       return edited(gameId);

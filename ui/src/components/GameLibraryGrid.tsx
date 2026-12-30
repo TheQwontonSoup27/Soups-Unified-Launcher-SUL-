@@ -19,8 +19,10 @@ import { isAbout, type WarmController, type WarmState } from "../lib/warm";
 
 /** What the card needs to show a game's categories and open its details. Absent when there is no backend for them. */
 export interface CardCatalogue {
-  /** The categories the game carries. */
-  categoriesOf(gameId: string): string[];
+  /** What the owner said of it, and what else Steam does. The favorites are not among them. */
+  categoriesOf(game: GameView): { own: string[]; steam: string[] };
+  isFavorite(game: GameView): boolean;
+  onFavorite(game: GameView, on: boolean): void;
   /** The game whose details are open, or null. */
   openId: string | null;
   onToggleDetails(game: GameView): void;
@@ -70,6 +72,9 @@ export function GameLibraryGrid({ state, actions, catalogue, warm, hours, tallie
   );
 }
 
+/** So many of the owner's are on a card, which has little room, or so many with Steam's. All of them are in the details. */
+const [OWN, WITH_STEAM] = [5, 3];
+
 interface GameCardProps extends Omit<GameLibraryGridProps, "hours" | "tallies" | "crashed"> {
   game: GameView;
   played?: GameHours;
@@ -81,7 +86,9 @@ function GameCard({ game, state, actions, catalogue, warm, played, tally, crashe
   const open = state.expanded[game.id] === true;
   const detailsOpen = catalogue !== undefined && catalogue.openId === game.id;
   const detailsId = `details-${game.id}`;
-  const categories = catalogue?.categoriesOf(game.id) ?? [];
+  const { own, steam } = catalogue?.categoriesOf(game) ?? { own: [], steam: [] };
+  const some = own.length > OWN + 1 ? own.slice(0, OWN) : own;
+  const favorite = catalogue?.isFavorite(game);
   const matrixId = `matrix-${game.id}`;
   const blocked = playBlockedReason(game);
   const starting = state.pending[pendingKey(game.id, "play")] === true;
@@ -110,11 +117,22 @@ function GameCard({ game, state, actions, catalogue, warm, played, tally, crashe
         <div className="game-card-top">
           {covers && <Cover covers={covers} gameId={game.id} name={game.name} />}
           <div className="game-card-about">
-            <h3 id={`game-${game.id}`}>{game.name}</h3>
+            <div className="game-card-head">
+              <h3 id={`game-${game.id}`}>{game.name}</h3>
+              {catalogue && (
+                <button
+                  type="button"
+                  className="btn btn-ghost star"
+                  aria-label={`Favorite: ${game.name}`}
+                  aria-pressed={favorite}
+                  title={favorite ? "Take it off your favorites" : "Make it a favorite"}
+                  onClick={() => catalogue.onFavorite(game, !favorite)}
+                />
+              )}
+            </div>
             <p className="game-meta">
               <StatusBadge status={game.headline} />
-              <span className="tag">{kindOf(game)}</span>
-              {game.adult && <span className="tag">18+</span>}
+              <span className="tag tag-kind">{kindOf(game)}</span>
               {crash &&
                 (catalogue ? (
                   <button type="button" className="tag" onClick={() => detailsOpen || catalogue.onToggleDetails(game)}>
@@ -126,8 +144,18 @@ function GameCard({ game, state, actions, catalogue, warm, played, tally, crashe
               {newVersion && <span className="tag">{newVersion}</span>}
               {game.publisher && <span className="muted">{game.publisher}</span>}
               {!game.present && <span className="tag tag-warn">Not found on the last scan</span>}
-              {categories.map((c) => (
-                <span key={c} className="tag" title="A category you gave this game">
+              {some.map((c) => (
+                <span key={c} className="tag" title="One of your categories">
+                  {c}
+                </span>
+              ))}
+              {some.length < own.length && (
+                <span className="muted" title={own.slice(OWN).join(", ")}>
+                  +{own.length - OWN} more
+                </span>
+              )}
+              {steam.slice(0, Math.max(0, WITH_STEAM - own.length)).map((c) => (
+                <span key={c} className="tag" title="Steam says so">
                   {c}
                 </span>
               ))}

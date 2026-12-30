@@ -1,24 +1,88 @@
-import type { CatalogueView } from "../lib/catalogue";
+import { useMemo, useState } from "react";
+import { CategoryButtons } from "./CategoryButtons";
+import { CategoryField } from "./CategoryField";
+import { Drawer } from "./Drawer";
+import { categoriesAmong, categoriesIn, has, isFavorites, offered, type CategoryChoice, type WhoSays } from "../lib/categories";
+import type { GameView } from "../lib/library";
+
+/** So many stand in the row: one line of a big window. Steam alone names up to twenty for a game. */
+const FIRST = 8;
 
 /**
- * One button per category in use, with how many games carry it, and one for every game. Pressing a category shows only the
- * games that carry it; it combines with what is typed in the sidebar's search box (a game must match both).
+ * One button per category, with how many of the games shown are in it, and one for every game. Several can be pressed: a game must be in
+ * all of them, and match what is typed in the sidebar's search box. The last button opens a list to put many games in a category.
  */
-export function CategoryChips({ view, selected, total, onSelect }: { view: CatalogueView | null; selected: string | null; total: number; onSelect: (category: string | null) => void }) {
-  if (view === null || view.categories.length === 0) return null;
+export function CategoryChips({ choice, total, ...list }: { choice: CategoryChoice; total: number } & ManyGames) {
+  const [all, setAll] = useState(false);
+  const { row, chosen, press } = choice;
+  const buttons = all ? [...row].sort((a, b) => a.name.localeCompare(b.name)) : row.filter((c, i) => i < FIRST || c.pressed);
   return (
-    <section className="card category-chips" aria-label="Filter by category">
+    <section className="card" aria-label="Filter by category">
       <h3>Categories</h3>
       <div className="row">
-        <button type="button" className="btn btn-ghost" aria-pressed={selected === null} onClick={() => onSelect(null)}>
-          All games ({total})
-        </button>
-        {view.categories.map((c) => (
-          <button key={c.name} type="button" className="btn btn-ghost" aria-pressed={selected === c.name} onClick={() => onSelect(c.name)}>
-            {c.name} ({c.count})
+        {row.length > 0 && (
+          <button type="button" className="btn btn-ghost" aria-pressed={chosen.length === 0} onClick={() => press(null)}>
+            All games ({total})
+          </button>
+        )}
+        {buttons.map((c) => (
+          <button key={c.name} type="button" className="btn btn-ghost" aria-pressed={c.pressed} disabled={c.left === 0 && !c.pressed} onClick={() => press(c.name)}>
+            {c.name} ({c.left})
           </button>
         ))}
+        {row.length > FIRST && (
+          <button type="button" className="btn btn-ghost" aria-expanded={all} onClick={() => setAll(!all)}>
+            {all ? "Fewer categories" : `All ${row.length} categories`}
+          </button>
+        )}
+        <Drawer label="Edit categories" title="Put games in a category">
+          <CategoryOfMany {...list} />
+        </Drawer>
       </div>
     </section>
+  );
+}
+
+interface ManyGames {
+  /** The games that get a box. */
+  games: GameView[];
+  /** The games that this page may name now. */
+  named: GameView[];
+  who: WhoSays;
+  onChange: (gameId: string, category: string, on: boolean) => void;
+}
+
+/** One category, picked or typed, and a box for each game. */
+function CategoryOfMany({ games, named, who, onChange }: ManyGames) {
+  const [category, setCategory] = useState<string | null>(null);
+  const { usual, adult } = useMemo(() => offered(named, who.own), [named, who]);
+  const known = useMemo(() => categoriesAmong(named, who.all).map((c) => c.name).filter((name) => !isFavorites(name)), [named, who]);
+  const enter = (text: string) => {
+    const [name] = categoriesIn(text, [...usual, ...adult, ...known]);
+    if (name !== undefined) setCategory(name);
+    return name !== undefined;
+  };
+  const picked = category === null ? [] : [category];
+  return (
+    <>
+      <p className="muted">Press a category or type a new one, then tick its games. A box that cannot be changed is ticked because Steam or the game’s folder says so.</p>
+      <CategoryButtons names={adult} chosen={picked} onPress={setCategory} />
+      <CategoryButtons names={usual} chosen={picked} onPress={setCategory} />
+      <CategoryField label="Another one" button="Choose its games" known={known} onEnter={enter} />
+      {category !== null && (
+        <fieldset>
+          <legend>Games in “{category}”</legend>
+          {games.map((g) => {
+            const fixed = has(who.itself(g), category);
+            return (
+              <label key={g.id} className="matrix-check">
+                <input type="checkbox" checked={fixed || has(who.given(g), category)} disabled={fixed} onChange={(e) => onChange(g.id, category, e.target.checked)} />
+                <span>{g.name}</span>
+              </label>
+            );
+          })}
+        </fieldset>
+      )}
+    </>
   );
 }

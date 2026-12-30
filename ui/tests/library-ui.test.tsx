@@ -131,8 +131,8 @@ test("each scanned game gets its own card, side by side in one grid", () => {
   assert.equal((html.match(/<article class="game-entry"/g) ?? []).length, 2);
   assert.match(html, /<h3 id="game-steam-553850">Helldivers 2<\/h3>/);
   assert.match(html, /<h3 id="game-gog-1">Alpha<\/h3>/);
-  assert.match(html, /class="tag">Steam</);
-  assert.match(html, /class="tag">GOG</);
+  assert.match(html, /class="tag tag-kind">Steam</);
+  assert.match(html, /class="tag tag-kind">GOG</);
   assert.match(html, /Alpha Studio/);
   assert.match(html, /class="badge badge-not_investigated"/);
   assert.match(html, /class="badge badge-unsupported"/);

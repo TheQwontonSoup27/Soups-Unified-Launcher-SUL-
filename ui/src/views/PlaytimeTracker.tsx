@@ -150,7 +150,7 @@ function Games({ view: { games, programs, marked }, tallies, covers }: { view: H
       {programs.length > 0 && <p className="muted">Programs are not counted as games: {programs.map((p) => `${nameOf(p)} (${describeTime(p.minutes)})`).join(", ")}.</p>}
       {marked.length > 0 && (
         <p className="muted">
-          {marked.length} {marked.length === 1 ? "game marked 18+ is" : "games marked 18+ are"} not counted here.
+          {marked.length} {marked.length === 1 ? "game marked NSFW is" : "games marked NSFW are"} not counted here.
         </p>
       )}
     </section>

@@ -1,5 +1,5 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import { messageOf, type GameView } from "./library";
+import { messageOf } from "./library";
 import type { BuildState } from "./manager";
 import type { LaunchState } from "./playing";
 import type { Status } from "../types";
@@ -132,54 +132,25 @@ export function tauriCatalogueApi(): CatalogueApi | null {
 // Small rules the page applies (the core enforces the real ones)
 // ---------------------------------------------------------------------------
 
-/** The core compares categories ignoring ASCII case only (`eq_ignore_ascii_case`), so the page does the same. */
-export const sameCategory = (a: string, b: string): boolean => lowerAscii(a) === lowerAscii(b);
-const lowerAscii = (s: string): string => s.replace(/[A-Z]/g, (c) => c.toLowerCase());
+/** Two spellings of one category have the same key. The core compares them ignoring ASCII case only (`eq_ignore_ascii_case`), so the page does the same. */
+export const categoryKey = (name: string): string => name.replace(/[A-Z]+/g, (letters) => letters.toLowerCase());
+export const sameCategory = (a: string, b: string): boolean => categoryKey(a) === categoryKey(b);
 
-/** The view's own spelling of a category, found ignoring ASCII case, or null when no game carries it any more. */
-export function findCategory(view: CatalogueView | null, name: string | null): CategoryView | null {
-  if (view === null || name === null) return null;
-  return view.categories.find((c) => sameCategory(c.name, name)) ?? null;
-}
+/** The view's own spelling of a category, found ignoring ASCII case, or null when no game carries it. */
+export const findCategory = (view: CatalogueView | null, name: string): CategoryView | null => view?.categories.find((c) => sameCategory(c.name, name)) ?? null;
 
-/** The categories as they are among these games only, without those that none of them carries. */
-export function categoriesAmong(view: CatalogueView | null, games: GameView[]): CatalogueView | null {
-  if (view === null) return null;
-  const ids = new Set(games.map((g) => g.id));
-  const categories = view.categories.map((c) => {
-    const game_ids = c.game_ids.filter((id) => ids.has(id));
-    return { ...c, game_ids, count: game_ids.length };
-  });
-  return { ...view, categories: categories.filter((c) => c.count > 0) };
-}
-
-/** The games that carry the chosen category, in the order given. No choice shows every game. */
-export function applyCategory(games: GameView[], view: CatalogueView | null, selected: string | null): GameView[] {
-  if (selected === null) return games;
-  const found = findCategory(view, selected);
-  if (found === null) return games;
-  const ids = new Set(found.game_ids);
-  return games.filter((g) => ids.has(g.id));
-}
-
-/** The categories one game carries, from the view. */
+/** The categories the owner gave one game, from the view. */
 export function categoriesOf(view: CatalogueView | null, gameId: string): string[] {
   return view?.entries.find((e) => e.game_id === gameId)?.categories ?? [];
 }
 
-/**
- * The sentence above the grid while a filter is on, or null when none is. The search-only wording is the one the page
- * always had.
- */
-export function filterSummary(query: string, category: string | null, shown: number, total: number): string | null {
-  const q = query.trim();
-  if (q === "" && category === null) return null;
-  if (shown === 0) {
-    if (q === "") return `No games are in “${category}”.`;
-    return category === null ? `No games match “${q}”.` : `No games match “${q}” in “${category}”.`;
-  }
-  return `Showing ${shown} of ${total} games${q === "" ? "" : ` matching “${q}”`}${category === null ? "" : ` in “${category}”`}.`;
+/** "a, b and c" */
+export function listed(words: string[]): string {
+  const [last, ...others] = [...words].reverse();
+  return others.length === 0 ? (last ?? "") : `${others.reverse().join(", ")} and ${last}`;
 }
+
+const quoted = (names: string[]): string => listed(names.map((name) => `“${name}”`));
 
 /** Windows gives a local path as `\\?\C:\…` after it is resolved; the owner typed `C:\…`, so that is what is shown. */
 export function plainPath(path: string): string {
@@ -193,8 +164,6 @@ export function plainPath(path: string): string {
 export interface CatalogueState {
   loaded: boolean;
   view: CatalogueView | null;
-  /** The category the grid is filtered by, or null for every game. */
-  selected: string | null;
   /** The game whose details are open, or null. */
   openId: string | null;
   /** The detail of `openId`, once it has arrived. */
@@ -208,13 +177,13 @@ export interface CatalogueState {
   notice: string | null;
 }
 
-export const EMPTY_CATALOGUE: CatalogueState = { loaded: false, view: null, selected: null, openId: null, detail: null, busy: null, error: null, detailError: null, notice: null };
+export const EMPTY_CATALOGUE: CatalogueState = { loaded: false, view: null, openId: null, detail: null, busy: null, error: null, detailError: null, notice: null };
 
 export class CatalogueController {
   private state: CatalogueState = EMPTY_CATALOGUE;
   private readonly listeners = new Set<() => void>();
-  /** The last tag that was put on or taken off. The next one waits for it. */
-  private tagged: Promise<void> = Promise.resolve();
+  /** The last change. The next one waits for it, because each answer holds all categories. */
+  private last: Promise<unknown> = Promise.resolve();
 
   /** `api` is null when there is no backend (a plain browser). */
   constructor(private readonly api: CatalogueApi | null) {}
@@ -235,28 +204,16 @@ export class CatalogueController {
     for (const listener of this.listeners) listener();
   }
 
-  /** Take a new view, keeping the chosen category chosen under the spelling the view has now, or dropping it when no game carries it. */
-  private withView(view: CatalogueView): Partial<CatalogueState> {
-    const found = findCategory(view, this.state.selected);
-    return { view, selected: found === null ? null : found.name };
-  }
-
   async load(): Promise<void> {
     if (!this.api) {
       this.set({ loaded: true });
       return;
     }
     try {
-      this.set({ ...this.withView(await this.api.view()), loaded: true, error: null });
+      this.set({ view: await this.api.view(), loaded: true, error: null });
     } catch (error) {
       this.set({ loaded: true, error: messageOf(error) });
     }
-  }
-
-  /** Filter the grid by a category, or by none with null. A name no game carries selects nothing. */
-  select(category: string | null): void {
-    const found = findCategory(this.state.view, category);
-    this.set({ selected: found === null ? null : found.name });
   }
 
   /** Open the details of a game (or close them when they are already open). The newest answer wins. */
@@ -293,26 +250,20 @@ export class CatalogueController {
     this.set({ openId: null, detail: null, detailError: null, notice: null });
   }
 
-  /** Add a category to the open game. A blank name or one the game already has is turned away here and nothing is sent. */
-  async addCategory(text: string): Promise<boolean> {
-    const detail = this.state.detail;
-    const name = text.trim();
-    if (name === "") {
+  /** Give the open game categories that were typed. No name, or only ones it has already, are turned away here and nothing is sent. */
+  async add(names: string[]): Promise<boolean> {
+    const { detail } = this.state;
+    if (names.length === 0) {
       this.set({ detailError: "Type a category name first.", notice: null });
       return false;
     }
     if (detail === null) return false;
-    if (detail.categories.some((c) => sameCategory(c, name))) {
-      this.set({ detailError: null, notice: `${detail.display_name} already has “${name}”.` });
+    const more = names.filter((name) => !detail.categories.some((c) => sameCategory(c, name)));
+    if (more.length === 0) {
+      this.set({ detailError: null, notice: `${detail.display_name} already has ${quoted(names)}.` });
       return false;
     }
-    return this.edit("categories", (api, id) => api.setCategories(id, [...detail.categories, name]), `Added “${name}”.`);
-  }
-
-  async removeCategory(name: string): Promise<boolean> {
-    const detail = this.state.detail;
-    if (detail === null) return false;
-    return this.edit("categories", (api, id) => api.setCategories(id, detail.categories.filter((c) => !sameCategory(c, name))), `Removed “${name}”.`);
+    return this.tag(detail.game_id, more, true);
   }
 
   /** Point the open game at an image file. A blank path is turned away here and nothing is sent. */
@@ -330,32 +281,44 @@ export class CatalogueController {
   }
 
   /**
-   * Put a category on a game or take it off, without opening its details. The game keeps its others. Each change starts from
-   * what the one before left, so quick ticks all count.
+   * Put categories on a game or take them off, whether its details are open or not. The game keeps its others. Each change waits
+   * for the one before and starts from what that left, so quick ones all count.
    */
-  tag(gameId: string, name: string, on: boolean): Promise<void> {
-    this.tagged = this.tagged.then(async () => {
-      if (!this.api) return;
-      const others = categoriesOf(this.state.view, gameId).filter((c) => !sameCategory(c, name));
+  tag(gameId: string, names: string[], on: boolean): Promise<boolean> {
+    const change = async () => {
+      const { view, detail } = this.state;
+      const has = detail?.game_id === gameId ? detail.categories : view && categoriesOf(view, gameId);
+      // The whole list is sent. Without knowing it, that would take the others off.
+      if (!this.api || has === null) return false;
+      const others = has.filter((c) => !names.some((name) => sameCategory(c, name)));
+      const isOpen = () => this.state.openId === gameId;
       try {
-        const edited = await this.api.setCategories(gameId, on ? [...others, name] : others);
-        this.set({ ...this.withView(edited.view), detail: this.state.openId === gameId ? edited.detail : this.state.detail, error: null });
+        const edited = await this.api.setCategories(gameId, on ? [...others, ...names] : others);
+        this.set({ view: edited.view, error: null, ...(isOpen() && { detail: edited.detail, detailError: null, notice: `${on ? "Added" : "Removed"} ${quoted(names)}.` }) });
+        return true;
       } catch (error) {
-        this.set({ error: messageOf(error) });
+        this.set(isOpen() ? { detailError: messageOf(error), notice: null } : { error: messageOf(error) });
+        return false;
       }
-    });
-    return this.tagged;
+    };
+    return this.next(change);
   }
 
-  /** One edit at a time. The answer carries the detail and the category view after it, so both are replaced together. */
+  private next<T>(change: () => Promise<T>): Promise<T> {
+    const done = this.last.then(change);
+    this.last = done.catch(() => {});
+    return done;
+  }
+
+  /** One picture at a time. The answer carries the detail and the category view after it, so both are replaced together. */
   private async edit(what: string, run: (api: CatalogueApi, gameId: string) => Promise<Edited>, done: string): Promise<boolean> {
     const api = this.api;
     const id = this.state.openId;
     if (!api || id === null || this.state.busy !== null) return false;
     this.set({ busy: what, detailError: null, notice: null });
     try {
-      const edited = await run(api, id);
-      this.set({ ...this.withView(edited.view), detail: this.state.openId === id ? edited.detail : this.state.detail, busy: null, notice: done });
+      const edited = await this.next(() => run(api, id));
+      this.set({ view: edited.view, detail: this.state.openId === id ? edited.detail : this.state.detail, busy: null, notice: done });
       return true;
     } catch (error) {
       this.set({ busy: null, detailError: messageOf(error) });

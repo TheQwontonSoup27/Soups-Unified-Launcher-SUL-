@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore, type FormEvent } fr
 import { Dialog } from "./Dialog";
 import { Drawer } from "./Drawer";
 import { FoldersController, tauriFoldersApi, type FolderView, type FoldersApi } from "../lib/folders";
-import { kindKey } from "../lib/kinds";
+import { ADULT } from "../lib/kinds";
 import type { GameView } from "../lib/library";
 
 const describeGames = (n: number) => (n === 0 ? "No games found" : n === 1 ? "1 game found" : `${n} games found`);
@@ -10,9 +10,10 @@ const describeGames = (n: number) => (n === 0 ? "No games found" : n === 1 ? "1 
 /**
  * For the head of the library: the folders SUL searches because the owner said so. `api` is the backend to use; `undefined` means
  * the real one and `null` means none. `games` are the games the library lists: when they change, the folders are asked for again.
- * After a change `onChanged` has to scan. It gets the kind of an added folder, whose games the owner now wants to see.
+ * After a change `onChanged` has to scan. It gets the category of an added folder and whether it is for adults: the owner now wants to
+ * see the games in it.
  */
-export function FoldersPanel({ api, games, scanning, onChanged }: { api?: FoldersApi | null; games: GameView[]; scanning: boolean; onChanged: (kind?: string) => void }) {
+export function FoldersPanel({ api, games, scanning, onChanged }: { api?: FoldersApi | null; games: GameView[]; scanning: boolean; onChanged: (added?: Pick<FolderView, "kind" | "adult">) => void }) {
   const controller = useMemo(() => new FoldersController(api === undefined ? tauriFoldersApi() : api), [api]);
   const { folders, busy, error } = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
   const [path, setPath] = useState("");
@@ -31,7 +32,7 @@ export function FoldersPanel({ api, games, scanning, onChanged }: { api?: Folder
     e.preventDefault();
     if (!(await controller.add(path, kind, adult))) return;
     fill({ path: "", kind: "", adult: false });
-    onChanged(kindKey(kind, adult));
+    onChanged({ kind, adult });
   };
   const takeOut = async (folder: FolderView) => {
     setLeaving(null);
@@ -53,7 +54,7 @@ export function FoldersPanel({ api, games, scanning, onChanged }: { api?: Folder
         <ul className="trust-list">
           {folders.map((f) => (
             <li key={f.id}>
-              <code>{f.path}</code> <span className="tag">{f.kind}</span> {f.adult && <span className="tag">18+</span>}
+              <code>{f.path}</code> <span className="tag">{f.kind}</span> {f.adult && <span className="tag tag-kind">{ADULT}</span>}
               <p className="muted">{describeGames(f.games)}</p>
               <div className="row">
                 <button type="button" className="btn btn-ghost" aria-label={`Change ${f.path}`} onClick={() => fill(f)}>
@@ -72,11 +73,11 @@ export function FoldersPanel({ api, games, scanning, onChanged }: { api?: Folder
             <input type="text" value={path} placeholder="D:\My games" onChange={(e) => setPath(e.target.value)} />
           </label>
           <label className="field">
-            Kind of games
+            Category of these games
             <input type="text" value={kind} placeholder="Puzzle games" onChange={(e) => setKind(e.target.value)} />
           </label>
           <label>
-            <input type="checkbox" checked={adult} onChange={(e) => setAdult(e.target.checked)} /> For adults (18+): shown only while their button is pressed
+            <input type="checkbox" checked={adult} onChange={(e) => setAdult(e.target.checked)} /> {ADULT} (for adults): shown only while the button {ADULT} is pressed
           </label>
           <button type="submit" className="btn" disabled={busy || scanning}>
             Search this folder

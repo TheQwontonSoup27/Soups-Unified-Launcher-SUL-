@@ -170,20 +170,20 @@ export function describeScan(scan: ScanView): string {
   if (scan.returned > 0) parts.push(`${scan.returned} back`);
   if (scan.missing > 0) parts.push(`${scan.missing} no longer found`);
   const noun = found === 1 ? "game" : "games";
-  const kept = adults > 0 ? ` Marked 18+ and shown only while their button is pressed: ${adults}.` : "";
+  const kept = adults > 0 ? ` Marked NSFW and shown only while their button is pressed: ${adults}.` : "";
   return `Found ${found} ${noun}${parts.length > 0 ? ` (${parts.join(", ")})` : ""}.${kept}`;
 }
 
 /**
  * The games that match a search. Every word typed must appear, in any order and in any case, in the
- * game's name, its publisher, its kind or the label of where it was found ("Steam", "GOG"...). An empty
- * search matches everything.
+ * game's name, its publisher, its categories or the label of where it was found ("Steam", "GOG"...). An
+ * empty search matches everything.
  */
-export function filterGames(games: GameView[], query: string): GameView[] {
+export function filterGames(games: GameView[], query: string, categoriesOf: (game: GameView) => string[] = (game) => [game.kind ?? ""]): GameView[] {
   const words = query.toLowerCase().split(/\s+/).filter((word) => word !== "");
   if (words.length === 0) return games;
   return games.filter((game) => {
-    const text = `${game.name} ${game.publisher ?? ""} ${game.kind ?? ""} ${SOURCE_LABEL[game.source]}`.toLowerCase();
+    const text = [game.name, game.publisher ?? "", SOURCE_LABEL[game.source], ...categoriesOf(game)].join(" ").toLowerCase();
     return words.every((word) => text.includes(word));
   });
 }

@@ -19,6 +19,7 @@ function fakeStore(page: StorePage | null) {
       asked.push(gameId);
       return page;
     },
+    tags: async () => ({}),
   };
   return { asked, api };
 }
@@ -87,6 +88,18 @@ describe("what Steam's store says, in the details of a game", () => {
 
     const tauri = installTauri(() => null);
     assert.equal(await tauriStorePageApi()!.of(steamGame.id), null, "a game that Steam does not know is no failure");
+    tauri.remove();
+  });
+
+  test("the app is asked for the tags of all games, and an answer in another shape is not used", async () => {
+    const good = { [steamGame.id]: ["Cooking", "Co-op"], "steam-2": [] };
+    let answer: unknown = good;
+    const tauri = installTauri(() => JSON.parse(JSON.stringify(answer)));
+    assert.deepEqual(await tauriStorePageApi()!.tags(), good);
+    assert.deepEqual(tauri.calls, [{ cmd: "steam_tags", args: {} }]);
+    for (answer of [null, 5, "Co-op", ["Co-op"], { [steamGame.id]: "Co-op" }, { [steamGame.id]: [5] }]) {
+      await assert.rejects(tauriStorePageApi()!.tags(), /tags of the store in a shape this page does not understand/, JSON.stringify(answer));
+    }
     tauri.remove();
   });
 

@@ -2,9 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   CatalogueController,
-  applyCategory,
   categoriesOf,
-  filterSummary,
   findCategory,
   isCatalogueView,
   isGameDetail,
@@ -49,18 +47,7 @@ test("a category is found under the view's own spelling, and a name nobody carri
   const view: CatalogueView = { categories: [{ name: "RPG", count: 1, game_ids: [GOG] }], entries: [] };
   assert.equal(findCategory(view, "rpg")?.name, "RPG");
   assert.equal(findCategory(view, "Racing"), null);
-  assert.equal(findCategory(view, null), null);
   assert.equal(findCategory(null, "RPG"), null);
-});
-
-test("the category filter keeps the games that carry it, in the order given, and no choice keeps them all", () => {
-  const view: CatalogueView = { categories: [{ name: "RPG", count: 1, game_ids: [GOG] }], entries: [] };
-  assert.deepEqual(applyCategory(GAMES, view, null), GAMES);
-  assert.deepEqual(applyCategory(GAMES, view, "rpg"), [gogGame]);
-  assert.deepEqual(applyCategory([gogGame, steamGame], { categories: [{ name: "X", count: 2, game_ids: [STEAM, GOG] }], entries: [] }, "X"), [gogGame, steamGame], "the order of the games given, not of the ids");
-  // A choice no game carries (it cannot be made from the page) filters nothing out.
-  assert.deepEqual(applyCategory(GAMES, view, "Racing"), GAMES);
-  assert.deepEqual(applyCategory(GAMES, null, "RPG"), GAMES);
 });
 
 test("a game's categories come from the view's entries", () => {
@@ -68,18 +55,6 @@ test("a game's categories come from the view's entries", () => {
   assert.deepEqual(categoriesOf(view, GOG), ["RPG", "Co-op"]);
   assert.deepEqual(categoriesOf(view, STEAM), []);
   assert.deepEqual(categoriesOf(null, GOG), []);
-});
-
-test("the sentence above the grid says what filter is on, and is nothing when none is", () => {
-  assert.equal(filterSummary("", null, 2, 2), null);
-  assert.equal(filterSummary("   ", null, 2, 2), null);
-  // The wording for a search alone is the one the page always had.
-  assert.equal(filterSummary(" alp ", null, 1, 2), "Showing 1 of 2 games matching “alp”.");
-  assert.equal(filterSummary("zzz", null, 0, 2), "No games match “zzz”.");
-  assert.equal(filterSummary("", "RPG", 1, 2), "Showing 1 of 2 games in “RPG”.");
-  assert.equal(filterSummary("", "RPG", 0, 2), "No games are in “RPG”.");
-  assert.equal(filterSummary("alp", "RPG", 1, 2), "Showing 1 of 2 games matching “alp” in “RPG”.");
-  assert.equal(filterSummary("alp", "RPG", 0, 2), "No games match “alp” in “RPG”.");
 });
 
 test("a resolved Windows path is shown the way it was typed, and other paths are left alone", () => {
@@ -116,7 +91,8 @@ test("with no backend nothing is asked, nothing is shown and nothing can be chan
   assert.equal(c.getSnapshot().error, null);
   await c.open(GOG);
   assert.equal(c.getSnapshot().openId, null);
-  assert.equal(await c.addCategory("RPG"), false);
+  assert.equal(await c.add(["RPG"]), false);
+  assert.equal(await c.tag(GOG, ["RPG"], true), false);
   assert.equal(await c.setArtwork("a.png"), false);
 });
 
@@ -134,29 +110,6 @@ test("loading gets the categories, and a failed load is shown without a view", a
   assert.match(bad.getSnapshot().error ?? "", /could not be opened: nope/);
   await bad.load();
   assert.equal(bad.getSnapshot().error, null, "the next load clears the error");
-});
-
-test("choosing a category filters by it, choosing none clears it, and a name nobody carries selects nothing", async () => {
-  const { c } = await loaded({ [GOG]: ["RPG"] });
-  c.select("rpg");
-  assert.equal(c.getSnapshot().selected, "RPG", "the view's spelling is kept");
-  c.select(null);
-  assert.equal(c.getSnapshot().selected, null);
-  c.select("Racing");
-  assert.equal(c.getSnapshot().selected, null);
-});
-
-test("a chosen category stays chosen when its spelling changes, and is dropped when no game carries it any more", async () => {
-  const { fake, c } = await loaded({ [GOG]: ["RPG"], [STEAM]: ["rpg"] });
-  c.select("RPG");
-  await c.open(GOG);
-  await c.removeCategory("RPG");
-  // Only the other game carries it now, under its own spelling.
-  assert.equal(c.getSnapshot().selected, "rpg");
-  assert.deepEqual(c.getSnapshot().view?.categories.map((x) => x.name), ["rpg"]);
-  fake.give(STEAM, []);
-  await c.load();
-  assert.equal(c.getSnapshot().selected, null);
 });
 
 test("opening a game asks for its details, which arrive after the page says they are loading", async () => {
@@ -228,97 +181,113 @@ test("refreshing picks up what changed behind the page, and is skipped while a c
 
   const before = fake.calls.filter((x) => x.op === "detail").length;
   const release = fake.hold();
-  const saving = c.addCategory("RPG");
+  const saving = c.setArtwork("a.png");
   await c.refreshDetail();
   assert.equal(fake.calls.filter((x) => x.op === "detail").length, before, "no second read while a change is in flight");
   release();
   await saving;
 });
 
-test("adding a category sends the game's list with the new one last, and shows the detail and the view after it", async () => {
+test("adding categories sends the game's list with the new ones last, and shows the detail and the view after it", async () => {
   const { fake, c } = await opened(GOG, { [GOG]: ["RPG"] });
-  assert.equal(await c.addCategory("  Co-op "), true);
+  assert.equal(await c.add(["Co-op"]), true);
   assert.deepEqual(fake.edits(), [{ op: "setCategories", args: [GOG, ["RPG", "Co-op"]] }]);
   const s = c.getSnapshot();
   assert.deepEqual(s.detail?.categories, ["RPG", "Co-op"]);
   assert.deepEqual(s.view?.categories.map((x) => x.name), ["Co-op", "RPG"]);
   assert.equal(s.notice, "Added “Co-op”.");
-  assert.equal(s.busy, null);
   assert.equal(s.detailError, null);
+  assert.equal(await c.add(["rpg", "Zen", "Late", "Short"]), true);
+  assert.deepEqual(fake.edits().at(-1), { op: "setCategories", args: [GOG, ["RPG", "Co-op", "Zen", "Late", "Short"]] }, "what it has already keeps its place and its spelling");
+  assert.equal(c.getSnapshot().notice, "Added “Zen”, “Late” and “Short”.");
 });
 
-test("a blank name, or one the game already has, is turned away on the page and nothing is sent", async () => {
-  const { fake, c } = await opened(GOG, { [GOG]: ["RPG"] });
-  assert.equal(await c.addCategory("   "), false);
+test("no name, or only ones the game already has, are turned away on the page and nothing is sent", async () => {
+  const { fake, c } = await opened(GOG, { [GOG]: ["RPG", "Zen"] });
+  assert.equal(await c.add([]), false);
   assert.equal(c.getSnapshot().detailError, "Type a category name first.");
-  assert.equal(await c.addCategory(" rpg "), false);
+  assert.equal(await c.add(["rpg", "Zen"]), false);
   assert.equal(c.getSnapshot().detailError, null);
-  assert.equal(c.getSnapshot().notice, "Alpha already has “rpg”.");
+  assert.equal(c.getSnapshot().notice, "Alpha already has “rpg” and “Zen”.");
   assert.deepEqual(fake.edits(), []);
 });
 
 test("a name the core refuses is shown in the core's words and the details stay as they were", async () => {
   const { fake, c } = await opened(GOG, { [GOG]: ["RPG"] });
-  assert.equal(await c.addCategory("x".repeat(41)), false);
+  assert.equal(await c.add(["x".repeat(41)]), false);
   assert.match(c.getSnapshot().detailError ?? "", /a category must be 1 to 40 characters/);
+  assert.equal(c.getSnapshot().error, null, "it is said once, and there");
   assert.deepEqual(c.getSnapshot().detail?.categories, ["RPG"]);
-  assert.equal(c.getSnapshot().busy, null);
   assert.equal(fake.edits().length, 1, "it was sent, and refused by the core");
 });
 
-test("removing a category sends the list without it, ignoring ASCII case, and removing the last sends an empty list", async () => {
+test("taking a category off sends the list without it, ignoring ASCII case, and the last one leaves an empty list", async () => {
   const { fake, c } = await opened(GOG, { [GOG]: ["RPG", "Co-op"] });
-  assert.equal(await c.removeCategory("rpg"), true);
+  assert.equal(await c.tag(GOG, ["rpg"], false), true);
   assert.deepEqual(fake.edits().at(-1), { op: "setCategories", args: [GOG, ["Co-op"]] });
   assert.equal(c.getSnapshot().notice, "Removed “rpg”.");
-  assert.equal(await c.removeCategory("Co-op"), true);
+  assert.equal(await c.tag(GOG, ["Co-op"], false), true);
   assert.deepEqual(fake.edits().at(-1), { op: "setCategories", args: [GOG, []] });
   assert.deepEqual(c.getSnapshot().detail?.categories, []);
   assert.deepEqual(c.getSnapshot().view?.categories, []);
 });
 
-test("a game can be tagged without its details being open, and keeps its other categories", async () => {
+test("a game can get a category without its details being open, and keeps its others", async () => {
   const { fake, c } = await loaded({ [GOG]: ["RPG", "warm-up"] });
-  await c.tag(GOG, "Warm-up", true);
+  await c.tag(GOG, ["Warm-up"], true);
   assert.deepEqual(fake.edits().at(-1), { op: "setCategories", args: [GOG, ["RPG", "Warm-up"]] }, "one spelling, once");
-  await c.tag(GOG, "Warm-up", false);
+  await c.tag(GOG, ["Warm-up"], false);
   assert.deepEqual(fake.edits().at(-1), { op: "setCategories", args: [GOG, ["RPG"]] });
   assert.deepEqual(c.getSnapshot().view?.entries, [{ game_id: GOG, categories: ["RPG"] }]);
   assert.equal(c.getSnapshot().openId, null);
+  assert.equal(c.getSnapshot().notice, null, "there are no details to say it in");
 });
 
-test("open details show a tag at once", async () => {
+test("open details show at once what their game got, and nothing of another game", async () => {
   const { c } = await opened();
-  await c.tag(GOG, "Warm-up", true);
+  await c.tag(GOG, ["Warm-up"], true);
   assert.deepEqual(c.getSnapshot().detail?.categories, ["Warm-up"]);
-  await c.tag(STEAM, "Warm-up", true);
-  assert.equal(c.getSnapshot().detail?.game_id, GOG, "another game's tag changes nothing there");
+  await c.tag(STEAM, ["Zen"], true);
+  assert.equal(c.getSnapshot().detail?.game_id, GOG);
+  assert.equal(c.getSnapshot().notice, "Added “Warm-up”.");
 });
 
-test("quick tags wait for each other, so none is lost", async () => {
-  const { fake, c } = await loaded();
+test("quick changes wait for each other, so none is lost, also those from the card and from the details", async () => {
+  const { fake, c } = await opened();
   const release = fake.hold();
-  const all = [c.tag(GOG, "A", true), c.tag(GOG, "B", true), c.tag(STEAM, "A", true)];
+  const all = [c.tag(GOG, ["A"], true), c.add(["B"]), c.tag(STEAM, ["A"], true), c.tag(GOG, ["C"], true), c.tag(GOG, ["A"], false)];
   release();
   await Promise.all(all);
-  assert.deepEqual(fake.view().entries.find((e) => e.game_id === GOG)?.categories, ["A", "B"]);
+  assert.deepEqual(fake.view().entries.find((e) => e.game_id === GOG)?.categories, ["B", "C"]);
   assert.deepEqual(c.getSnapshot().view, fake.view());
 });
 
-test("a tag that is refused is said, and the next one still works", async () => {
+test("a change that is refused is said, and the next one still works", async () => {
   const { fake, c } = await loaded();
   fake.failNext("setCategories", "could not save");
-  await c.tag(GOG, "A", true);
+  assert.equal(await c.tag(GOG, ["A"], true), false);
   assert.equal(c.getSnapshot().error, "could not save");
-  await c.tag(GOG, "B", true);
+  assert.equal(await c.tag(GOG, ["B"], true), true);
   assert.equal(c.getSnapshot().error, null);
   assert.deepEqual(fake.view().entries, [{ game_id: GOG, categories: ["B"] }]);
 });
 
-test("without an open game there is nothing to change", async () => {
+test("while it is not known what a game has, nothing is sent, because that would take the others off", async () => {
+  const fake = fakeCatalogue(GAMES, { [GOG]: ["RPG"] });
+  fake.failNext("view", "the disk is busy");
+  const c = new CatalogueController(fake.api);
+  await c.load();
+  assert.equal(await c.tag(GOG, ["A"], true), false);
+  assert.deepEqual(fake.edits(), []);
+  // Its details say what it has.
+  await c.open(GOG);
+  assert.equal(await c.tag(GOG, ["A"], true), true);
+  assert.deepEqual(fake.view().entries, [{ game_id: GOG, categories: ["RPG", "A"] }]);
+});
+
+test("without an open game there is nothing to add to", async () => {
   const { fake, c } = await loaded({ [GOG]: ["RPG"] });
-  assert.equal(await c.removeCategory("RPG"), false);
-  assert.equal(await c.addCategory("Co-op"), false);
+  assert.equal(await c.add(["Co-op"]), false);
   assert.equal(await c.setArtwork("C:\\a.png"), false);
   assert.equal(await c.clearArtwork(), false);
   assert.deepEqual(fake.edits(), []);
@@ -352,13 +321,13 @@ test("a file the core will not use as artwork is shown in the core's words and t
   assert.equal(c.getSnapshot().detail?.artwork, "good.png");
 });
 
-test("only one change is made at a time", async () => {
+test("only one picture is set at a time", async () => {
   const { fake, c } = await opened(GOG, { [GOG]: ["RPG"] });
   const release = fake.hold();
-  const first = c.addCategory("Co-op");
-  assert.equal(c.getSnapshot().busy, "categories");
-  assert.equal(await c.removeCategory("RPG"), false);
-  assert.equal(await c.setArtwork("a.png"), false);
+  const first = c.setArtwork("a.png");
+  assert.equal(c.getSnapshot().busy, "artwork");
+  assert.equal(await c.setArtwork("b.png"), false);
+  assert.equal(await c.clearArtwork(), false);
   assert.equal(fake.edits().length, 1);
   release();
   assert.equal(await first, true);
@@ -368,9 +337,9 @@ test("only one change is made at a time", async () => {
 test("an error is cleared by the next change, and a notice by the next thing done", async () => {
   const { fake, c } = await opened();
   fake.failNext("setCategories", "could not save");
-  assert.equal(await c.addCategory("RPG"), false);
+  assert.equal(await c.add(["RPG"]), false);
   assert.equal(c.getSnapshot().detailError, "could not save");
-  assert.equal(await c.addCategory("RPG"), true);
+  assert.equal(await c.add(["RPG"]), true);
   assert.equal(c.getSnapshot().detailError, null);
   assert.equal(c.getSnapshot().notice, "Added “RPG”.");
   await c.refreshDetail();
@@ -380,7 +349,7 @@ test("an error is cleared by the next change, and a notice by the next thing don
 test("a change that finishes after the details were closed updates the lists but does not bring the details back", async () => {
   const { fake, c } = await opened();
   const release = fake.hold();
-  const saving = c.addCategory("RPG");
+  const saving = c.add(["RPG"]);
   c.close();
   release();
   assert.equal(await saving, true);
@@ -393,9 +362,9 @@ test("listeners hear about every change and stop hearing when they unsubscribe",
   const { c } = await loaded();
   let heard = 0;
   const off = c.subscribe(() => heard++);
-  c.select(null);
+  c.close();
   assert.equal(heard, 1);
   off();
-  c.select(null);
+  c.close();
   assert.equal(heard, 1);
 });

@@ -15,7 +15,7 @@ import { aBuild, aRefusal, aView, fakePlay } from "./play-fake";
 beforeEach(() => resetBrowser());
 
 const ALL: GameView[] = [adultGame, steamGame, gogGame, puzzleGame];
-const ADULT = adultGame.name; // "Grown Up", of the kind "Card games"
+const ADULT = adultGame.name; // "Grown Up", in a folder of the category "Card games"
 
 /** A library that lists `games`, and `afterScan` once it was scanned. */
 function library(games: GameView[] = ALL, afterScan = games) {
@@ -57,16 +57,16 @@ function namesNoAdultGame(host: HTMLElement) {
 describe("kinds of games on the Game Library page, clicked through", () => {
   test("it starts with every game but those for adults; a kind shows exactly its games, and All games brings the others back", async () => {
     const { host, unmount } = await page();
-    assert.deepEqual(buttons(host, KINDS), ["All games (3)", "GOG (1)", "Steam (1)", "Puzzle games (1)", "Card games 18+ (1)"]);
+    assert.deepEqual(buttons(host, KINDS), ["All games (3)", "In your folder (1)", "Steam (1)", "GOG (1)", "NSFW (1)"]);
     assert.deepEqual(shown(host), [steamGame.name, gogGame.name, puzzleGame.name]);
     namesNoAdultGame(host);
 
-    await press(host, "Puzzle games (1)");
+    await press(host, "In your folder (1)");
     assert.deepEqual(shown(host), [puzzleGame.name]);
-    await press(host, "Card games 18+ (1)");
+    await press(host, "NSFW (1)");
     assert.deepEqual(shown(host), [ADULT]);
-    assert.equal(withText(row(host, KINDS), "button", "Card games 18+ (1)").getAttribute("aria-pressed"), "true");
-    assert.deepEqual([...one(host, ".game-meta").querySelectorAll(".tag")].map((t) => t.textContent), ["Card games", "18+"]);
+    assert.equal(withText(row(host, KINDS), "button", "NSFW (1)").getAttribute("aria-pressed"), "true");
+    assert.deepEqual([...one(host, ".game-meta").querySelectorAll(".tag-kind")].map((t) => t.textContent), ["NSFW"], "its card names one kind, too");
 
     await press(host, "All games (3)");
     assert.deepEqual(shown(host), [steamGame.name, gogGame.name, puzzleGame.name]);
@@ -79,7 +79,7 @@ describe("kinds of games on the Game Library page, clicked through", () => {
     absent(one.host.querySelector(`section[aria-label='${KINDS}']`));
     one.unmount();
     const { host, unmount } = await page({ api: library([adultGame]).api });
-    assert.deepEqual(buttons(host, KINDS), ["All games (0)", "Card games 18+ (1)"]);
+    assert.deepEqual(buttons(host, KINDS), ["All games (0)", "NSFW (1)"]);
     assert.deepEqual(shown(host), []);
     unmount();
   });
@@ -87,8 +87,8 @@ describe("kinds of games on the Game Library page, clicked through", () => {
   test("the search looks in the chosen kind, and says so when games for adults were left out", async () => {
     const { host, unmount } = await page({ query: "grown" });
     assert.deepEqual(shown(host), []);
-    assert.equal(summary(host), "No games match “grown”. Games marked 18+ are searched only while their button is pressed.");
-    await press(host, "Card games 18+ (1)");
+    assert.equal(summary(host), "No games match “grown”. Games marked NSFW are searched only while their button is pressed.");
+    await press(host, "NSFW (1)");
     assert.deepEqual(shown(host), [ADULT]);
     assert.equal(summary(host), "Showing 1 of 1 games matching “grown”.");
     unmount();
@@ -97,27 +97,18 @@ describe("kinds of games on the Game Library page, clicked through", () => {
     other.unmount();
   });
 
-  test("the search also finds a kind", async () => {
-    const { host, unmount } = await page({ query: "puzzle games" });
-    assert.deepEqual(shown(host), [puzzleGame.name]);
-    assert.equal(summary(host), "Showing 1 of 3 games matching “puzzle games”.");
-    unmount();
-  });
-
-  test("categories count and show only the games of the chosen kind, so none gives a game for adults away", async () => {
-    const { api } = fakeCatalogue(ALL, { [steamGame.id]: ["RPG"], [adultGame.id]: ["RPG", "Late"] });
+  test("All games brings every game back, whatever else was pressed; another kind keeps the categories that it has, too", async () => {
+    const { api } = fakeCatalogue(ALL, { [steamGame.id]: ["RPG", "Zen"], [gogGame.id]: ["RPG"] });
     const { host, unmount } = await page({ catalogueApi: api });
     const CATEGORIES = "Filter by category";
-    assert.deepEqual(buttons(host, CATEGORIES), ["All games (3)", "RPG (1)"]);
-
-    await press(host, "Card games 18+ (1)");
-    assert.deepEqual(buttons(host, CATEGORIES), ["All games (1)", "Late (1)", "RPG (1)"]);
-    await press(host, "Late (1)", CATEGORIES);
-    assert.deepEqual(shown(host), [ADULT]);
-
+    await press(host, "Zen (1)", CATEGORIES);
+    await press(host, "RPG (1)", CATEGORIES);
+    await press(host, "GOG (1)");
+    assert.deepEqual(shown(host), [gogGame.name]);
+    assert.equal(summary(host), "Showing 1 of 1 games in “RPG”.");
     await press(host, "All games (3)");
-    assert.deepEqual(shown(host), [steamGame.name, gogGame.name, puzzleGame.name], "a category that none of these games has filters nothing");
-    assert.ok(!/Late/.test(host.textContent ?? ""));
+    assert.deepEqual(shown(host), [steamGame.name, gogGame.name, puzzleGame.name]);
+    assert.equal(withText(row(host, CATEGORIES), "button", "All games (3)").getAttribute("aria-pressed"), "true");
     unmount();
   });
 
@@ -130,7 +121,7 @@ describe("kinds of games on the Game Library page, clicked through", () => {
     namesNoAdultGame(host);
     assert.deepEqual(offered(), [steamGame.name, gogGame.name, puzzleGame.name]);
 
-    await press(host, "Card games 18+ (1)");
+    await press(host, "NSFW (1)");
     assert.ok(offered().includes(ADULT));
     one(host, `[aria-label='Managed builds'] [aria-label='Builds of ${ADULT}']`);
     assert.match(one(host, "section[aria-label='Play a managed build']").textContent ?? "", new RegExp(ADULT));
@@ -139,7 +130,7 @@ describe("kinds of games on the Game Library page, clicked through", () => {
 
   test("what a panel said about a game for adults is gone when another kind is chosen", async () => {
     const { host, unmount } = await page({ managerApi: fakeManager().api });
-    await press(host, "Card games 18+ (1)");
+    await press(host, "NSFW (1)");
     const add = one(host, "form[aria-label='Add a build']");
     await choose(add.querySelector("select")!, adultGame.id);
     await type(withText(add, "label", "Game version").querySelector("input")!, "1.0");
@@ -167,24 +158,27 @@ describe("folders with games on the Game Library page, clicked through", () => {
       [...folders(host).querySelectorAll("li")].map((li) => [li.querySelector("code")?.textContent, [...li.querySelectorAll(".tag")].map((t) => t.textContent), li.querySelector(".muted")?.textContent]),
       [
         ["E:\\Mine\\Puzzles", ["Puzzle games"], "1 game found"],
-        ["E:\\Mine\\Cards", ["Card games", "18+"], "No games found"],
+        ["E:\\Mine\\Cards", ["Card games", "NSFW"], "No games found"],
       ],
     );
     unmount();
   });
 
-  test("adding a folder sends it, searches it and shows its games at once", async () => {
-    const lib = library([steamGame], ALL);
+  test("adding a folder sends it, searches it and shows its games at once and no others, whatever was pressed", async () => {
+    const other: GameView = { ...adultGame, id: "lib-other-1", name: "Other", kind: "Other games" };
+    const lib = library([steamGame], [...ALL, other]);
     const fake = fakeFolders();
-    const { host, unmount } = await opened("Add a folder", { api: lib.api, foldersApi: fake.api });
+    const { host, unmount } = await opened("Add a folder", { api: lib.api, foldersApi: fake.api, catalogueApi: fakeCatalogue(ALL).api });
+    await click(withText(one(host, ".page-header"), "button", "Favorites (0)"));
     await type(field(host, "Folder"), "E:\\Mine\\Cards");
-    await type(field(host, "Kind of games"), "card games");
+    await type(field(host, "Category of these games"), "card games");
     await click(one(form(host), "input[type=checkbox]"));
     await submit(form(host));
     await settle();
     assert.deepEqual(fake.calls.filter((c) => c !== "view"), ["add E:\\Mine\\Cards | card games | true"]);
     assert.deepEqual(lib.calls, ["list", "scan"]);
-    assert.deepEqual(shown(host), [ADULT], "its kind is chosen");
+    assert.deepEqual(shown(host), [ADULT]);
+    assert.equal(summary(host), "Showing 1 of 2 games in “Card games”.");
     assert.equal(fake.calls.at(-1), "view", "the numbers of games are asked for again after the search");
     assert.equal(field(host, "Folder").value, "");
     assert.equal(one<HTMLInputElement>(form(host), "input[type=checkbox]").checked, false);
@@ -195,7 +189,7 @@ describe("folders with games on the Game Library page, clicked through", () => {
     const lib = library();
     const { host, unmount } = await opened("Add a folder", { api: lib.api, foldersApi: { ...fakeFolders().api, add: async () => Promise.reject("there is no folder E:\\Nope") } });
     await type(field(host, "Folder"), "E:\\Nope");
-    await type(field(host, "Kind of games"), "Puzzle games");
+    await type(field(host, "Category of these games"), "Puzzle games");
     await submit(form(host));
     assert.equal(one(folders(host), "[role=alert]").textContent, "there is no folder E:\\Nope");
     assert.equal(field(host, "Folder").value, "E:\\Nope");
@@ -203,10 +197,11 @@ describe("folders with games on the Game Library page, clicked through", () => {
     unmount();
   });
 
-  test("taking a folder out asks first and says that no file is touched; then its games are gone", async () => {
+  test("taking a folder out asks first and says that no file is touched; then its games are gone, and the others are shown", async () => {
     const lib = library(ALL, [steamGame]);
     const fake = fakeFolders([aFolder()]);
     const { host, unmount } = await opened("Your folders (1)", { api: lib.api, foldersApi: fake.api });
+    await press(host, "In your folder (1)");
     const takeOut = () => click(one(folders(host), "button[aria-label='Take out E:\\\\Mine\\\\Puzzles']"));
     await takeOut();
     assert.match(one(host, "[role=dialog]").textContent ?? "", /E:\\Mine\\Puzzles.*Nothing on the drive is deleted, moved or changed/);
@@ -229,7 +224,7 @@ describe("folders with games on the Game Library page, clicked through", () => {
     const { host, unmount } = await opened("Your folders (1)", { foldersApi: fakeFolders([aFolder({ adult: true })]).api });
     await click(one(folders(host), "button[aria-label='Change E:\\\\Mine\\\\Puzzles']"));
     assert.equal(field(host, "Folder").value, "E:\\Mine\\Puzzles");
-    assert.equal(field(host, "Kind of games").value, "Puzzle games");
+    assert.equal(field(host, "Category of these games").value, "Puzzle games");
     assert.equal(one<HTMLInputElement>(form(host), "input[type=checkbox]").checked, true);
     unmount();
   });
@@ -237,7 +232,7 @@ describe("folders with games on the Game Library page, clicked through", () => {
   test("without a backend there is no such panel, and a page with a pretend library does not reach for the real one", async () => {
     const tauri = installTauri(() => []);
     const { host, unmount } = await page();
-    assert.doesNotMatch(one(host, ".page-header").textContent ?? "", /folder/i);
+    assert.doesNotMatch(one(host, ".page-header").textContent ?? "", /Add a folder|Your folders/);
     assert.deepEqual(tauri.calls, []);
     unmount();
     tauri.remove();
@@ -251,8 +246,8 @@ describe("kinds of games on the Mods page, clicked through", () => {
     const { host, unmount } = await mount(<ModsView libraryApi={library().api} api={mods.api} builderApi={builder.api} />);
     await settle();
     namesNoAdultGame(host);
-    assert.deepEqual(buttons(host, KINDS), ["All games (3)", "GOG (1)", "Steam (1)", "Puzzle games (1)", "Card games 18+ (1)"]);
-    await press(host, "Card games 18+ (1)");
+    assert.deepEqual(buttons(host, KINDS), ["All games (3)", "In your folder (1)", "Steam (1)", "GOG (1)", "NSFW (1)"]);
+    await press(host, "NSFW (1)");
     assert.match(one(host, "section[aria-label='Mods and profiles']").textContent ?? "", new RegExp(ADULT));
     assert.match(one(host, "section[aria-label='Mod builder and patches']").textContent ?? "", new RegExp(ADULT));
     unmount();

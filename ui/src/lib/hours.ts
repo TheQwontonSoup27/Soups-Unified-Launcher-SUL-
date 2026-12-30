@@ -7,7 +7,7 @@ import { has, isList, notUnderstood } from "./shape";
 export interface GameHours {
   /** The game's id in the library, also when it is not installed. */
   id: string;
-  /** Null when neither the library nor Steam's lists on this PC have it, and for games marked 18+. */
+  /** Null when neither the library nor Steam's lists on this PC have it, and for games marked NSFW. */
   name: string | null;
   minutes: number;
   two_weeks: number;
@@ -48,7 +48,7 @@ export interface HoursView {
   months: Month[];
   /** Since SUL counts, this year last. */
   years: Year[];
-  /** The games marked 18+. They count nowhere else: only the card of such a game says how long it was played. */
+  /** The games marked NSFW. They count nowhere else: only the card of such a game says how long it was played. */
   marked: GameHours[];
 }
 

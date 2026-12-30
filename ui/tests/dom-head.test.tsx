@@ -50,14 +50,14 @@ describe("the Game Library page puts the games first", () => {
     unmount();
   });
 
-  test("the head is one row of buttons and what narrows the games down; what a button opens is closed at first", async () => {
+  test("the head has the buttons for playing, those for finding games, and what narrows the games down; what a button opens is closed at first", async () => {
     const { host, unmount } = await page();
     const head = one(host, ".page-header");
     assert.equal(one(head, "h1").textContent, "Game Library");
     assert.deepEqual(words(head.querySelectorAll("button")), [
-      ...["Warm up 1 game", "Warm-up list", "Faster drive (1)", "Your folders (1)", "Scan for games"],
-      ...["All games (2)", "GOG (1)", "Steam (1)"],
-      ...["All games (2)", "RPG (1)", "Warm-up (1)"],
+      ...["Favorites (0)", "Warm up 1 game", "Warm-up list", "Faster drive (1)", "Your folders (1)", "Scan for games"],
+      ...["All games (2)", "Steam (1)", "GOG (1)"],
+      ...["All games (2)", "RPG (1)", "Warm-up (1)", "Edit categories"],
     ]);
     absent(head.querySelector("form, fieldset, input"));
     unmount();

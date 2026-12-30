@@ -175,7 +175,8 @@ describe("a new version on the card of a game", () => {
     const parts = [...details.children].map((part) => part.textContent ?? "");
     assert.match(parts[0]!, /^Now:/);
     assert.match(parts[1]!, /^New version.*came out yesterday.*still has to load it: 1\.0 GB/);
-    assert.match(parts[2]!, /^Achievements/);
+    assert.match(parts[2]!, /^Categories/);
+    assert.match(parts[3]!, /^Achievements/);
     unmount();
   });
 });

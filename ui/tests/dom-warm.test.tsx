@@ -307,7 +307,7 @@ describe("the warm-up list: several games with one button", () => {
     await press(host, "Stop");
     assert.ok(!givesAway());
 
-    await kind("Card games 18+ (1)");
+    await kind("NSFW (1)");
     await press(host, "Warm up 2 games");
     assert.ok(fake.calls.includes(`start ${ids}`));
     await kind("All games (2)");
@@ -324,11 +324,11 @@ describe("the warm-up list: several games with one button", () => {
     const all = [steamGame, gogGame, adultGame];
     const host = await page(new FakeWarm({ state: "idle" }, [adultGame.id]), fakeCatalogue(all, { [adultGame.id]: ["Warm-up"] }), all);
     const kind = (name: string) => click(withText(one(host, "section[aria-label='Filter by kind']"), "button", name));
-    await kind("Card games 18+ (1)");
+    await kind("NSFW (1)");
     await turn(host);
     await kind("All games (2)");
     assert.doesNotMatch(head(host).textContent ?? "", /Warm-up list/);
-    await kind("Card games 18+ (1)");
+    await kind("NSFW (1)");
     absent(head(host).querySelector("section[aria-label='Warm-up list']"));
     assert.ok(withText(head(host), "button", "Warm up 1 game"));
   });

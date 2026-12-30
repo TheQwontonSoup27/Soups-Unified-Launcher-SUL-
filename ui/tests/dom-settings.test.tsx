@@ -100,7 +100,7 @@ describe("Appearance: colours", () => {
     const { host, unmount } = await settings();
     const pickers = host.querySelectorAll<HTMLInputElement>(".color-grid input[type=color]");
     assert.equal(pickers.length, TOKEN_KEYS.length);
-    assert.equal(TOKEN_KEYS.length, 15);
+    assert.equal(TOKEN_KEYS.length, 17);
     assert.equal(one<HTMLInputElement>(host, "input[aria-label='Title bar']").value, THEMES[0]!.titlebar);
     assert.ok([...pickers].every((p) => p.getAttribute("aria-label")), "no unlabelled picker");
     unmount();

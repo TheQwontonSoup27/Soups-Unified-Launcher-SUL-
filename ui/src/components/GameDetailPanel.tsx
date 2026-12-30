@@ -8,15 +8,14 @@ import { describeLaunchState } from "../lib/playing";
 
 /**
  * Everything SUL knows about one game (spec 1.1), opened from the game's card. What a player looks for comes first: whether it is
- * running, how long it was played, why it crashed, whether it got a new version since, what kind of game it is, and its achievements.
- * Then, side by side, the owner's own categories, the picture, and the builds with the adapter, the weakest capability label and plain
- * notes about what is missing.
+ * running, how long it was played, why it crashed, whether it got a new version since, what kind of game it is, its categories and its
+ * achievements. Then, side by side, the picture, and the builds with the adapter, the weakest capability label and plain notes about
+ * what is missing.
  *
  * `onChooseProgram` asks for the program that starts it; without it, the game is one that Steam starts.
  *
- * Categories and the artwork reference are the owner's labels: changing them touches no game file. Artwork is only the
- * place of an image file the owner already has; SUL does not copy it. The card shows it, and `onNewPicture` tells the card
- * that there is another one.
+ * Artwork is only the place of an image file the owner already has; SUL does not copy it. The card shows it, and `onNewPicture`
+ * tells the card that there is another one.
  */
 export function GameDetailPanel({
   controller,
@@ -29,6 +28,7 @@ export function GameDetailPanel({
   newVersion,
   about,
   achievements,
+  categories,
   onNewPicture,
 }: {
   controller: CatalogueController;
@@ -42,11 +42,11 @@ export function GameDetailPanel({
   newVersion?: ReactNode;
   about?: ReactNode;
   achievements?: ReactNode;
+  categories?: ReactNode;
   onNewPicture?: () => void;
 }) {
   const d = state.detail;
   const busy = state.busy !== null;
-  const [category, setCategory] = useState("");
   const [artwork, setArtwork] = useState("");
 
   return (
@@ -79,40 +79,8 @@ export function GameDetailPanel({
           {crashes}
           {newVersion}
           {about}
+          {categories}
           {achievements}
-
-          <div aria-label="Categories of this game">
-            <h4>Categories</h4>
-            {d.categories.length === 0 ? (
-              <p className="muted">None. Your own labels, saved on this computer; they change no game file.</p>
-            ) : (
-              <ul className="tag-list">
-                {d.categories.map((c) => (
-                  <li key={c}>
-                    <span className="tag">{c}</span>
-                    <button type="button" className="btn btn-ghost" disabled={busy} aria-label={`Remove category ${c}`} onClick={() => void controller.removeCategory(c)}>
-                      Remove
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <form
-              className="row"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void controller.addCategory(category).then((ok) => ok && setCategory(""));
-              }}
-            >
-              <label className="field">
-                <span>Add a category (up to 40 characters; up to 20 per game)</span>
-                <input type="text" value={category} onChange={(e) => setCategory(e.target.value)} />
-              </label>
-              <button type="submit" className="btn" disabled={busy} aria-label="Add category">
-                Add
-              </button>
-            </form>
-          </div>
 
           <div aria-label="Artwork of this game">
             <h4>Artwork</h4>

@@ -3325,7 +3325,10 @@ fn categories_set_through_the_command_come_back_with_the_detail_and_the_view() {
             json!({ "gameId": "gog-1", "categories": ["fine", "  "] }),
         )
         .unwrap_err();
-    assert!(text_of(&refused).contains("category"), "{refused}");
+    assert_eq!(
+        text_of(&refused),
+        "a category must be 1 to 40 characters with no control characters"
+    );
     assert_eq!(
         shell.call("catalogue_view", json!({})).unwrap(),
         both["view"]
@@ -3412,6 +3415,7 @@ fn artwork_is_referenced_from_a_real_image_file_and_cleared_with_null() {
             )
             .unwrap_err();
         assert!(!text_of(&e).is_empty(), "{bad}: {e}");
+        assert!(!text_of(&e).contains("invalid argument"), "{bad}: {e}");
     }
     assert_eq!(
         shell

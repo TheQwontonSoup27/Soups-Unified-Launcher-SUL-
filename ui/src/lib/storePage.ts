@@ -41,6 +41,8 @@ export interface StorePage {
 export interface StorePageApi {
   /** Null for a game that Steam does not know. */
   of(gameId: string): Promise<StorePage | null>;
+  /** The tags of all games that Steam knows, by their ids. */
+  tags(): Promise<Record<string, string[]>>;
 }
 
 /** The real backend, or null in a plain browser where there is none. */
@@ -48,7 +50,14 @@ export function tauriStorePageApi(): StorePageApi | null {
   if (!isTauri()) return null;
   return {
     of: async (gameId) => expectPage(await invoke<unknown>("store_page", { gameId })),
+    tags: async () => expectTags(await invoke<unknown>("steam_tags")),
   };
+}
+
+function expectTags(answer: unknown): Record<string, string[]> {
+  const isWords = (list: unknown) => Array.isArray(list) && list.every((word) => typeof word === "string");
+  if (!has(answer, []) || !Object.values(answer as object).every(isWords)) throw notUnderstood("tags of the store");
+  return answer as Record<string, string[]>;
 }
 
 function expectPage(answer: unknown): StorePage | null {

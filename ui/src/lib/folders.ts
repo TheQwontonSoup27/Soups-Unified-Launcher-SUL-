@@ -5,7 +5,7 @@ import { messageOf } from "./library";
 export interface FolderView {
   id: string;
   path: string;
-  /** What games are in it, in the owner's words. */
+  /** What kind of games are in it, in the owner's words. It is a category of all of them. */
   kind: string;
   adult: boolean;
   /** How many of the games in it the last scan found. */
@@ -68,7 +68,7 @@ export class FoldersController {
     if (this.api === null) return false;
     const [where, what] = [path.trim(), kind.trim()];
     if (where === "") return this.refuse("Type or paste the path of the folder first, for example D:\\My games.");
-    if (what === "") return this.refuse("Say what kind of games are in the folder. The kind becomes a button above your games.");
+    if (what === "") return this.refuse("Say what kind of games are in the folder, for example Puzzle games. That becomes a category of all of them.");
     return this.change((api) => api.add(where, what, adult));
   }
 

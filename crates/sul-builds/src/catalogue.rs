@@ -30,7 +30,7 @@ use sul_launcher::capability::Status;
 use sul_trust::manifest::State;
 
 pub const CATALOGUE_SCHEMA: u32 = 1;
-pub const MAX_CATEGORIES_PER_GAME: usize = 20;
+pub const MAX_CATEGORIES_PER_GAME: usize = 50;
 pub const MAX_CATEGORY_LEN: usize = 40;
 /// The largest artwork file accepted: 20 MiB.
 pub const MAX_ARTWORK_BYTES: u64 = sul_launcher::pictures::MAX_BYTES;
@@ -60,7 +60,7 @@ fn clean_category(raw: &str) -> Result<String> {
     let c = raw.trim();
     if c.is_empty() || c.chars().count() > MAX_CATEGORY_LEN || c.chars().any(char::is_control) {
         return Err(Error::Invalid(format!(
-            "a category must be 1 to {MAX_CATEGORY_LEN} characters with no control characters: {raw:?}"
+            "a category must be 1 to {MAX_CATEGORY_LEN} characters with no control characters"
         )));
     }
     Ok(c.to_owned())
@@ -383,23 +383,23 @@ mod tests {
         c.set_categories(&w.protected, "terraria", &["A".into()])
             .unwrap();
         for bad in ["", "   ", "a\nb", &"x".repeat(MAX_CATEGORY_LEN + 1)] {
-            assert!(
-                c.set_categories(&w.protected, "terraria", &[bad.into()])
-                    .is_err(),
+            let refused = c.set_categories(&w.protected, "terraria", &[bad.into()]);
+            assert_eq!(
+                refused.unwrap_err().to_string(),
+                "invalid argument: a category must be 1 to 40 characters with no control characters",
                 "{bad:?}"
             );
         }
-        let too_many: Vec<String> = (0..=MAX_CATEGORIES_PER_GAME)
-            .map(|i| format!("c{i}"))
-            .collect();
-        assert!(
-            c.set_categories(&w.protected, "terraria", &too_many)
-                .is_err()
+        let numbered = |n| (0..n).map(|i| format!("c{i}")).collect::<Vec<String>>();
+        let refused = c.set_categories(&w.protected, "terraria", &numbered(51));
+        assert_eq!(
+            refused.unwrap_err().to_string(),
+            "invalid argument: at most 50 categories per game"
         );
-        let exactly: Vec<String> = (0..MAX_CATEGORIES_PER_GAME)
-            .map(|i| format!("c{i}"))
-            .collect();
-        assert!(c.set_categories(&w.protected, "terraria", &exactly).is_ok());
+        assert!(
+            c.set_categories(&w.protected, "terraria", &numbered(50))
+                .is_ok()
+        );
         assert!(
             c.set_categories(&w.protected, "../x", &["A".into()])
                 .is_err()
