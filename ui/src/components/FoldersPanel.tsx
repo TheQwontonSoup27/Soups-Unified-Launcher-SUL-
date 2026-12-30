@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore, type FormEvent } fr
 import { Dialog } from "./Dialog";
 import { Drawer } from "./Drawer";
 import { FoldersController, tauriFoldersApi, type FolderView, type FoldersApi } from "../lib/folders";
-import { ADULT } from "../lib/kinds";
+import { ADULT, ADULT_MEANS } from "../lib/kinds";
 import type { GameView } from "../lib/library";
 
 const describeGames = (n: number) => (n === 0 ? "No games found" : n === 1 ? "1 game found" : `${n} games found`);
@@ -77,7 +77,7 @@ export function FoldersPanel({ api, games, scanning, onChanged }: { api?: Folder
             <input type="text" value={kind} placeholder="Puzzle games" onChange={(e) => setKind(e.target.value)} />
           </label>
           <label>
-            <input type="checkbox" checked={adult} onChange={(e) => setAdult(e.target.checked)} /> {ADULT} (for adults): shown only while the button {ADULT} is pressed
+            <input type="checkbox" checked={adult} onChange={(e) => setAdult(e.target.checked)} /> {ADULT_MEANS}
           </label>
           <button type="submit" className="btn" disabled={busy || scanning}>
             Search this folder

@@ -141,6 +141,7 @@ fn handlers<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Sen
         discord_set_enabled,
         commands::list_games,
         commands::scan_games_command,
+        commands::library_mark_adult,
         commands::get_game_matrix,
         commands::update_feature_tick,
         commands::launch_game_command,

@@ -17,13 +17,13 @@ import { PlayPanel } from "../components/PlayPanel";
 import { WarmList } from "../components/WarmList";
 import { WhichProgram } from "../components/WhichProgram";
 import { CatalogueController, tauriCatalogueApi, type CatalogueApi } from "../lib/catalogue";
-import { FAVORITES, filterSummary, has, isFavorites, useCategories, whoSays } from "../lib/categories";
+import { FAVORITES, filterSummary, has, isCategory, isFavorites, useCategories, whoSays } from "../lib/categories";
 import type { Covers } from "../lib/covers";
 import { tauriCrashesApi, useCrashes, type CrashesApi } from "../lib/crashes";
 import type { FastDriveApi } from "../lib/fastDrive";
 import type { FoldersApi } from "../lib/folders";
 import { HoursController } from "../lib/hours";
-import { ADULT, useKind } from "../lib/kinds";
+import { ADULT, isAdult, useKind } from "../lib/kinds";
 import { LOOK_MS, LibraryController, PLAY_POLL_MS, filterGames, tauriLibraryApi, type LibraryApi } from "../lib/library";
 import type { ManagerApi } from "../lib/manager";
 import type { NewVersionApi } from "../lib/newVersion";
@@ -90,7 +90,9 @@ export default function GameLibrary({
   const { view: timeView, tallies } = useSyncExternalStore(time.subscribe, time.getSnapshot, time.getSnapshot);
   const played = useMemo(() => new Map(timeView && [...timeView.games, ...timeView.programs, ...timeView.marked].map((g) => [g.id, g])), [timeView]);
   const windows = useMemo(() => (crashesApi === undefined ? (api === undefined ? tauriCrashesApi() : null) : crashesApi), [crashesApi, api]);
-  const crashed = useCrashes(windows, state.games);
+  // What depends only on which games there are is asked for again when that changes: with a scan, or the first load.
+  const gameIds = state.games.map((g) => g.id).join("\n");
+  const crashed = useCrashes(windows, gameIds);
   const store = useMemo(() => (storeApi === undefined ? (api === undefined ? tauriStorePageApi() : null) : storeApi), [storeApi, api]);
   const [steam, setSteam] = useState<Record<string, string[]>>({});
   const who = useMemo(() => whoSays(cat.view, steam), [cat.view, steam]);
@@ -104,8 +106,6 @@ export default function GameLibrary({
     void controller.load();
   }, [controller]);
 
-  // These depend on which games the library has, so ask again when that set changes (a scan, or the first load).
-  const gameIds = state.games.map((g) => g.id).join("\n");
   useEffect(() => {
     void catalogue.load();
     void warm.load();
@@ -137,10 +137,23 @@ export default function GameLibrary({
     return () => clearInterval(timer);
   }, [warm, warming]);
 
-  /** Put a game in a category or take it out. The game stays on the page until the next button. */
+  /** Put a game in a category or take it out, or mark it as NSFW or no longer. The game stays on the page until the next button. */
   const change = (gameId: string, name: string, on: boolean) => {
     choice.hold(gameId);
-    void catalogue.tag(gameId, [name], on);
+    if (isAdult(name)) {
+      kinds.hold(gameId);
+      void controller.markAdult(gameId, on);
+    } else void catalogue.tag(gameId, [name], on);
+  };
+  const add = async (gameId: string, names: string[]) => {
+    const others = names.filter((name) => !isAdult(name));
+    const marks = others.length < names.length;
+    if (marks) change(gameId, ADULT, true);
+    return (marks && others.length === 0) || catalogue.add(others);
+  };
+  const press = (name: string | null) => {
+    kinds.choose(kinds.kind);
+    choice.press(name);
   };
 
   return (
@@ -148,7 +161,7 @@ export default function GameLibrary({
       <header className="page-header library-head">
         <h1>Game Library</h1>
         {catalogue.hasBackend && state.games.length > 0 && (
-          <button type="button" className="btn btn-ghost star" aria-pressed={choice.favorites.pressed} onClick={() => choice.press(FAVORITES)}>
+          <button type="button" className="btn btn-ghost star" aria-pressed={choice.favorites.pressed} onClick={() => press(FAVORITES)}>
             Favorites ({choice.favorites.left})
           </button>
         )}
@@ -191,8 +204,7 @@ export default function GameLibrary({
         {catalogue.hasBackend && state.games.length > 0 && (
           <CategoryChips
             key={kinds.kind}
-            choice={choice}
-            total={kinds.shown.length}
+            choice={{ ...choice, press }}
             games={filterGames(kinds.shown, query, who.all)}
             named={kinds.named}
             who={who}
@@ -225,7 +237,7 @@ export default function GameLibrary({
             ? {
                 categoriesOf: (game) => {
                   const own = who.own(game);
-                  return { own: own.filter((name) => !isFavorites(name)), steam: who.itself(game).filter((name) => !has(own, name)) };
+                  return { own: own.filter(isCategory), steam: who.itself(game).filter((name) => !has(own, name)) };
                 },
                 isFavorite: (game) => who.given(game).some(isFavorites),
                 onFavorite: (game, on) => change(game.id, FAVORITES, on),
@@ -250,7 +262,7 @@ export default function GameLibrary({
                         given={cat.detail?.categories ?? []}
                         games={kinds.named}
                         who={who}
-                        onAdd={(names) => catalogue.add(names)}
+                        onAdd={(names) => add(game.id, names)}
                         onPress={(name, on) => change(game.id, name, on)}
                       />
                     }

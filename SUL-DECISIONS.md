@@ -2330,3 +2330,13 @@ The append-only rule applies to this file. Any future correction is a new D-NNNN
 - **Repaired**: when SUL refused a category or a picture, the page showed "invalid argument:" and what was typed. Now it shows only the sentence that says what is wrong.
 - **Open, and next**: the games of other launchers have the kind "Found on a drive" or "Installed program", not yet the name of their launcher; and the mark NSFW is for a whole folder, not yet for a single game.
 - **Rationale**: where a game comes from and what one feels like playing are two questions. One row of buttons for both answered neither.
+
+### D-226 — NSFW can be said of a single game, and what Steam marks for adults counts as well (2026-12-30)
+
+- **Status**: closes what D-225 left open. Built, tested, and tried in SUL's real window, unseen, with a copy of the owner's library. Experimental. It extends D-207.
+- **Decision**: (1) A game is NSFW when its folder is marked, when Steam marks it for adults, or when the owner says so of the game itself. What the owner says of a game counts more than its folder and Steam, in both directions. (2) The box for it is in the details of every game, and "Edit categories" has a button NSFW that gives the mark to many games at once. (3) "NSFW" typed as a category is this mark and never a category, also when it is typed as the category of a folder. (4) A game that was just marked stays on the page until the next press, like one whose category was changed. After that nothing on the page names it before the button NSFW is pressed. (5) The hours follow the same rule.
+- **One place to ask**: `LibraryIndex::is_adult` decides, and `adult` of every game that `LibraryService::games()` lists has the answer. Whatever names a game, looks something up about it or tells another program of it asks there first. That holds for a later message to Discord of what is played, too.
+- **What is kept**: only a mark that differs from what the folder and Steam say, in `library.json`. A game that is put back follows its folder again. The mark outlives a scan, a restart and a drive that was away. What Steam marks is noted with each scan, which takes about 4 ms longer for it; while Steam's lists cannot be read, the last answer stays, so that a game for adults does not turn up among the others.
+- **Also**: the log of Windows is read again for crashes only when other games are listed, and no longer after every tick on a card.
+- **Limits**: of Steam's marks the two count that the hours go by since D-211: adults only, and such content often. A game that has it now and then is not marked; the owner can do that.
+- **Rationale**: a whole folder was the only thing that could be marked, so a single game from Steam or from another folder stood among all others.

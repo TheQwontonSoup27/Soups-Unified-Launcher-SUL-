@@ -119,9 +119,19 @@ pub struct InstalledGame {
     pub store_id: Option<String>,
     #[serde(default)]
     pub publisher: Option<String>,
-    /// Build id and update policy from the Steam manifest. Steam games only; recorded, never edited.
+    /// What Steam's files say about it. Steam games only; recorded, never edited.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub steam: Option<SteamAppInfo>,
+}
+
+impl InstalledGame {
+    /// The app id that Steam starts it with. `None` for a game that is not from Steam.
+    pub fn steam_app_id(&self) -> Option<u32> {
+        let id = self.store_id.as_ref()?;
+        (self.source == GameSource::Steam)
+            .then(|| id.parse().ok())
+            .flatten()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -340,15 +350,30 @@ where
     }
 }
 
+/// Looks up in Steam's lists which of the games that were found Steam marks for adults.
+#[cfg(windows)]
+struct Marked<S>(S);
+
+#[cfg(windows)]
+impl<S: GameScanner> GameScanner for Marked<S> {
+    fn scan(&self) -> Result<Vec<InstalledGame>> {
+        let mut games = self.0.scan()?;
+        if let Some(apps) = steam_hours::system_apps() {
+            apps.mark(&mut games);
+        }
+        Ok(games)
+    }
+}
+
 /// A scanner wired to the live system. Windows only.
 #[cfg(windows)]
 pub fn system_scanner(options: ScanOptions) -> Result<Box<dyn GameScanner>> {
-    Ok(Box::new(RegistryScanner::new(
+    Ok(Box::new(Marked(RegistryScanner::new(
         WindowsRegistry,
         crate::fsys::StdFs,
         FixedDrives,
         options,
-    )))
+    ))))
 }
 
 /// A scanner wired to the live system. Windows only.

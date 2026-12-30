@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use super::InstalledGame;
 use super::steam_binary::{Bytes, Value, each};
 
 /// What the first four bytes of a file say about how it is laid out.
@@ -55,6 +56,16 @@ impl SteamApps {
     /// What the lists say about these games. Those they do not know are missing from the answer.
     pub fn find(&self, wanted: impl IntoIterator<Item = u32>) -> BTreeMap<u32, SteamApp> {
         self.look(wanted, describe)
+    }
+
+    /// Note for each of these games whether Steam marks it for adults. Nothing is noted for a game that the lists do not know.
+    pub(super) fn mark(&self, games: &mut [InstalledGame]) {
+        let known = self.find(games.iter().filter_map(InstalledGame::steam_app_id));
+        for game in games {
+            if let Some(app) = game.steam_app_id().and_then(|id| known.get(&id)) {
+                game.steam.get_or_insert_default().adult = Some(app.adult);
+            }
+        }
     }
 
     /// The newest version of these games. Those the lists do not know are missing from the answer.
@@ -429,6 +440,8 @@ mod tests {
     use std::io::Cursor;
 
     use super::*;
+    use crate::registry::GameSource;
+    use crate::steam::SteamAppInfo;
 
     fn app(name: &str, program: bool, adult: bool) -> SteamApp {
         SteamApp {
@@ -495,6 +508,57 @@ mod tests {
         assert_eq!(apps.newest(made.map(|m| m.0)), expected);
         assert_eq!(apps.newest([480, 99]).len(), 1);
         assert_eq!(apps.find([480]).len(), 1, "the name is found as before");
+    }
+
+    #[test]
+    fn the_games_that_were_found_get_what_steam_marks() {
+        let dir = tempfile::tempdir().unwrap();
+        let made = [(480, 1, "Spacewar", 5), (30, 1, "Grown Up", 3)];
+        let apps = fake::write(dir.path(), &made);
+        let found = |id: &str, source, store_id: &str| InstalledGame {
+            id: id.into(),
+            name: id.into(),
+            install_dir: PathBuf::from(r"D:\Games").join(id),
+            source,
+            store_id: Some(store_id.into()),
+            publisher: None,
+            steam: None,
+        };
+        let updated = SteamAppInfo {
+            build_id: Some("77".into()),
+            ..SteamAppInfo::default()
+        };
+        let mut games = [
+            InstalledGame {
+                steam: Some(updated.clone()),
+                ..found("spacewar", GameSource::Steam, "480")
+            },
+            found("grown-up", GameSource::Steam, "30"),
+            found("not-listed", GameSource::Steam, "99"),
+            found("of-gog", GameSource::Gog, "30"),
+        ];
+        let before = games.clone();
+        apps.mark(&mut games);
+        let says = |adult| SteamAppInfo {
+            adult: Some(adult),
+            ..SteamAppInfo::default()
+        };
+        assert_eq!(
+            games.each_ref().map(|game| game.steam.clone()),
+            [
+                Some(SteamAppInfo {
+                    adult: Some(false),
+                    ..updated
+                }),
+                Some(says(true)),
+                None,
+                None
+            ]
+        );
+        for (game, before) in games.into_iter().zip(before) {
+            let steam = before.steam.clone();
+            assert_eq!(InstalledGame { steam, ..game }, before, "nothing else");
+        }
     }
 
     #[test]

@@ -43,8 +43,10 @@ pub struct GameView {
     pub headline: Status,
     /// The kind of games of the added folder it lies in.
     pub kind: Option<String>,
-    /// It lies in a folder of games for adults. The page shows it only when that kind was chosen.
+    /// It is for adults ([`LibraryIndex::is_adult`]). Whatever names games leaves it out until the owner asks for this kind.
     pub adult: bool,
+    /// The owner said so of the game itself. Otherwise its folder and Steam did.
+    pub adult_by_owner: bool,
 }
 
 /// One of the folders the owner added.
@@ -104,9 +106,6 @@ pub struct MatrixView {
 fn game_view(index: &LibraryIndex, entry: &LibraryEntry) -> GameView {
     let game = &entry.game;
     let folder = index.folder_of(&game.install_dir);
-    let steam_app_id = (game.source == GameSource::Steam)
-        .then(|| game.store_id.as_deref()?.parse::<u32>().ok())
-        .flatten();
     GameView {
         id: game.id.clone(),
         name: game.name.clone(),
@@ -114,11 +113,12 @@ fn game_view(index: &LibraryIndex, entry: &LibraryEntry) -> GameView {
         source: game.source,
         store_id: game.store_id.clone(),
         publisher: game.publisher.clone(),
-        steam_app_id,
+        steam_app_id: game.steam_app_id(),
         present: entry.present,
         headline: entry.matrix.headline(),
         kind: folder.map(|f| f.kind.clone()),
-        adult: folder.is_some_and(|f| f.adult),
+        adult: index.is_adult(entry),
+        adult_by_owner: entry.adult.is_some(),
     }
 }
 
@@ -346,6 +346,14 @@ impl LibraryService {
     pub fn remember_program(&self, game_id: &str, program: &str) -> Result<()> {
         self.change(|index| index.set_program(game_id, program))
             .map(drop)
+    }
+
+    /// The owner says of one game whether it is for adults.
+    pub fn mark_adult(&self, game_id: &str, adult: bool) -> Result<GameView> {
+        let live = self.change(|index| index.set_adult(game_id, adult))?;
+        live.get(game_id)
+            .map(|entry| game_view(&live, entry))
+            .ok_or_else(|| Error::UnknownGame(game_id.to_owned()))
     }
 
     /// A copy, so nothing waits for the library while the drive is asked.
@@ -769,6 +777,37 @@ mod tests {
                 .is_err()
         );
         assert!(service.folders().is_empty());
+    }
+
+    // --- games for adults ------------------------------------------------
+
+    #[test]
+    fn the_owner_can_mark_one_game_for_adults_and_take_that_back() {
+        let (dir, service) = fresh();
+        service.scan(&two_games()).unwrap();
+        let says = |service: &LibraryService| -> Vec<_> {
+            let games = service.games().into_iter();
+            games.map(|g| (g.id, g.adult, g.adult_by_owner)).collect()
+        };
+        let other = ("steam-553850".to_owned(), false, false);
+        assert_eq!(
+            says(&service),
+            [("gog-1".into(), false, false), other.clone()]
+        );
+
+        let marked = service.mark_adult("gog-1", true).unwrap();
+        assert_eq!((marked.id.as_str(), marked.adult), ("gog-1", true));
+        let reopened = LibraryService::open(dir.path().join("library.json")).unwrap();
+        for service in [&service, &reopened] {
+            assert_eq!(says(service), [("gog-1".into(), true, true), other.clone()]);
+        }
+
+        assert!(!service.mark_adult("gog-1", false).unwrap().adult);
+        assert_eq!(says(&service), [("gog-1".into(), false, false), other]);
+        assert!(matches!(
+            service.mark_adult("nope", true),
+            Err(Error::UnknownGame(_))
+        ));
     }
 
     // --- the matrix ------------------------------------------------------

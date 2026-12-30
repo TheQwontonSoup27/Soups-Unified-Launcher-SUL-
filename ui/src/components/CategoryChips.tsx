@@ -2,7 +2,8 @@ import { useMemo, useState } from "react";
 import { CategoryButtons } from "./CategoryButtons";
 import { CategoryField } from "./CategoryField";
 import { Drawer } from "./Drawer";
-import { categoriesAmong, categoriesIn, has, isFavorites, offered, type CategoryChoice, type WhoSays } from "../lib/categories";
+import { categoriesAmong, categoriesIn, has, isCategory, offered, type CategoryChoice, type WhoSays } from "../lib/categories";
+import { ADULT, ADULT_MEANS } from "../lib/kinds";
 import type { GameView } from "../lib/library";
 
 /** So many stand in the row: one line of a big window. Steam alone names up to twenty for a game. */
@@ -12,9 +13,9 @@ const FIRST = 8;
  * One button per category, with how many of the games shown are in it, and one for every game. Several can be pressed: a game must be in
  * all of them, and match what is typed in the sidebar's search box. The last button opens a list to put many games in a category.
  */
-export function CategoryChips({ choice, total, ...list }: { choice: CategoryChoice; total: number } & ManyGames) {
+export function CategoryChips({ choice, ...list }: { choice: CategoryChoice } & ManyGames) {
   const [all, setAll] = useState(false);
-  const { row, chosen, press } = choice;
+  const { row, chosen, total, press } = choice;
   const buttons = all ? [...row].sort((a, b) => a.name.localeCompare(b.name)) : row.filter((c, i) => i < FIRST || c.pressed);
   return (
     <section className="card" aria-label="Filter by category">
@@ -52,31 +53,36 @@ interface ManyGames {
   onChange: (gameId: string, category: string, on: boolean) => void;
 }
 
-/** One category, picked or typed, and a box for each game. */
+/** One category, picked or typed, or the mark NSFW, and a box for each game. */
 function CategoryOfMany({ games, named, who, onChange }: ManyGames) {
   const [category, setCategory] = useState<string | null>(null);
   const { usual, adult } = useMemo(() => offered(named, who.own), [named, who]);
-  const known = useMemo(() => categoriesAmong(named, who.all).map((c) => c.name).filter((name) => !isFavorites(name)), [named, who]);
+  const known = useMemo(() => categoriesAmong(named, who.all).map((c) => c.name).filter(isCategory), [named, who]);
   const enter = (text: string) => {
-    const [name] = categoriesIn(text, [...usual, ...adult, ...known]);
+    const [name] = categoriesIn(text, [ADULT, ...usual, ...adult, ...known]);
     if (name !== undefined) setCategory(name);
     return name !== undefined;
   };
   const picked = category === null ? [] : [category];
+  const isMark = category === ADULT;
   return (
     <>
-      <p className="muted">Press a category or type a new one, then tick its games. A box that cannot be changed is ticked because Steam or the game’s folder says so.</p>
+      <p className="muted">
+        Press {ADULT} or a category, or type a new one, then tick its games. A box that cannot be changed is ticked because Steam or the game’s folder says so.
+      </p>
+      <CategoryButtons names={[ADULT]} chosen={picked} onPress={setCategory} />
       <CategoryButtons names={adult} chosen={picked} onPress={setCategory} />
       <CategoryButtons names={usual} chosen={picked} onPress={setCategory} />
       <CategoryField label="Another one" button="Choose its games" known={known} onEnter={enter} />
       {category !== null && (
         <fieldset>
-          <legend>Games in “{category}”</legend>
+          <legend>{isMark ? ADULT_MEANS : `Games in “${category}”`}</legend>
           {games.map((g) => {
-            const fixed = has(who.itself(g), category);
+            const fixed = !isMark && has(who.itself(g), category);
+            const ticked = isMark ? g.adult : fixed || has(who.given(g), category);
             return (
               <label key={g.id} className="matrix-check">
-                <input type="checkbox" checked={fixed || has(who.given(g), category)} disabled={fixed} onChange={(e) => onChange(g.id, category, e.target.checked)} />
+                <input type="checkbox" checked={ticked} disabled={fixed} onChange={(e) => onChange(g.id, category, e.target.checked)} />
                 <span>{g.name}</span>
               </label>
             );

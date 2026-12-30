@@ -63,6 +63,16 @@ async function add(host: HTMLElement, name: string, text: string) {
   await submit(one<HTMLFormElement>(group(host, name), "form"));
 }
 
+/** Where one category is put on many games. */
+const editor = (host: HTMLElement) => one(host, "section[aria-label='Put games in a category']");
+const boxes = (host: HTMLElement) =>
+  [...editor(host).querySelectorAll<HTMLInputElement>("input[type=checkbox]")].map((b) => `${b.checked ? "x " : ""}${b.closest("label")!.textContent}${b.disabled ? " (fixed)" : ""}`);
+const box = (host: HTMLElement, name: string) => withText(editor(host), "label", name).querySelector("input")!;
+async function pick(host: HTMLElement, name: string) {
+  await type(one<HTMLInputElement>(editor(host), "input[type=text]"), name);
+  await submit(one<HTMLFormElement>(editor(host), "form"));
+}
+
 describe("the row of categories, clicked through", () => {
   test("without a backend there are no categories and no stars, and the games are still listed", async () => {
     const { host, unmount } = await mount(<GameLibrary api={aLibrary([steamGame, gogGame])} catalogueApi={null} />);
@@ -334,15 +344,6 @@ describe("the categories of one game, in its details", () => {
 });
 
 describe("one category for many games", () => {
-  const editor = (host: HTMLElement) => one(host, "section[aria-label='Put games in a category']");
-  const boxes = (host: HTMLElement) =>
-    [...editor(host).querySelectorAll<HTMLInputElement>("input[type=checkbox]")].map((b) => `${b.checked ? "x " : ""}${b.closest("label")!.textContent}${b.disabled ? " (fixed)" : ""}`);
-  const box = (host: HTMLElement, name: string) => withText(editor(host), "label", name).querySelector("input")!;
-  async function pick(host: HTMLElement, name: string) {
-    await type(one<HTMLInputElement>(editor(host), "input[type=text]"), name);
-    await submit(one<HTMLFormElement>(editor(host), "form"));
-  }
-
   test("a category is picked or typed, then each game of the page has a box for it", async () => {
     const { fake, host, unmount } = await page({ given: { [gogGame.id]: ["Zen", "Favorites"] } });
     await click(chip(host, "Edit categories"));
@@ -407,6 +408,125 @@ describe("one category for many games", () => {
   });
 });
 
+describe("NSFW, a mark for each game", () => {
+  const MARK = "NSFW (for adults): shown only while the button NSFW is pressed";
+  const mark = (host: HTMLElement, name: string) => [...group(host, name).querySelectorAll("label")].find((l) => l.textContent?.startsWith(MARK))!.querySelector("input")!;
+  const kinds = (host: HTMLElement) => words(host.querySelectorAll("section[aria-label='Filter by kind'] button"));
+  const kindOnCard = (host: HTMLElement, name: string) => one(card(host, name), ".tag-kind").textContent;
+  const itself = (host: HTMLElement, name: string) => group(host, name).textContent!.includes("Steam or its folder says so.");
+
+  test("the box in its details marks a game; the numbers change at once, and the game stays until the next button", async () => {
+    const { host, unmount } = await page({ games: [steamGame, gogGame, puzzleGame], given: { [gogGame.id]: ["Zen"] } });
+    await open(host, ALPHA);
+    assert.deepEqual([mark(host, ALPHA).checked, itself(host, ALPHA)], [false, false]);
+    await click(mark(host, ALPHA));
+    assert.deepEqual([mark(host, ALPHA).checked, itself(host, ALPHA)], [true, false]);
+    assert.equal(kindOnCard(host, ALPHA), "NSFW");
+    assert.deepEqual(kinds(host), ["All games (2)", "In your folder (1)", "Steam (1)", "NSFW (1)"]);
+    assert.deepEqual(row(host), ["x All games (2)", "Puzzle games (1)", "Zen (0)"]);
+    assert.deepEqual(shown(host), [HD, ALPHA, PUZZLE]);
+    assert.deepEqual(pressed(host, ALPHA), ["Zen"]);
+    await kind(host, "NSFW (1)");
+    assert.deepEqual(shown(host), [ALPHA]);
+    unmount();
+  });
+
+  test("whatever is pressed next lets go of a marked game, and then nothing on the page gives it away", async () => {
+    for (const next of ["Favorites (0)", "Puzzle games (1)", "Steam (1)"]) {
+      const { host, unmount } = await page({ games: [steamGame, gogGame, puzzleGame], given: { [gogGame.id]: ["Zen"] } });
+      await open(host, ALPHA);
+      await click(mark(host, ALPHA));
+      await click(withText(host, ".library-head button", next));
+      assert.deepEqual([ALPHA, "Zen"].filter((word) => host.innerHTML.includes(word)), [], next);
+      unmount();
+    }
+  });
+
+  test("a mark that is taken away leaves the game where it is, too, and its kind keeps its button until the next one", async () => {
+    const { host, unmount } = await page({ games: [steamGame, gogGame, adultGame] });
+    await kind(host, "NSFW (1)");
+    await open(host, ADULT);
+    assert.deepEqual([mark(host, ADULT).checked, itself(host, ADULT)], [true, true]);
+    await click(mark(host, ADULT));
+    assert.deepEqual([mark(host, ADULT).checked, itself(host, ADULT)], [false, false]);
+    assert.deepEqual(shown(host), [ADULT]);
+    assert.deepEqual(kinds(host), ["All games (3)", "In your folder (1)", "Steam (1)", "GOG (1)", "NSFW (0)"]);
+    await kind(host, "All games (3)");
+    assert.deepEqual(shown(host), [HD, ALPHA, ADULT]);
+    assert.deepEqual(kinds(host), ["All games (3)", "In your folder (1)", "Steam (1)", "GOG (1)"]);
+    unmount();
+  });
+
+  test("a game that is marked while its kind has gone from the page does not bring that back", async () => {
+    let listed = [steamGame, gogGame];
+    const lib: LibraryApi = { ...aLibrary(listed), list: async () => listed, scan: async () => ({ games: (listed = [steamGame]), added: 0, updated: 0, returned: 0, missing: 0 }) };
+    const { host, unmount } = await mount(<GameLibrary api={lib} catalogueApi={fakeCatalogue(listed).api} />);
+    await settle();
+    await kind(host, "GOG (1)");
+    await click(withText(host, "button", "Scan for games"));
+    await settle();
+    await open(host, HD);
+    await click(mark(host, HD));
+    assert.deepEqual(kinds(host), ["All games (0)", "NSFW (1)"]);
+    assert.deepEqual(shown(host), [HD]);
+    unmount();
+  });
+
+  test("typed among the categories it is the mark, and never a category", async () => {
+    const { fake, host, unmount } = await page({ games: [steamGame, { ...gogGame, kind: "NSFW" }] });
+    assert.deepEqual([row(host), onCard(host, ALPHA)], [[], []]);
+    await click(chip(host, "Edit categories"));
+    await pick(host, "NSFW");
+    assert.deepEqual(boxes(host), [HD, ALPHA], "also in a folder that is called so, the owner decides");
+    await open(host, HD);
+    await add(host, HD, "nsfw");
+    assert.equal(mark(host, HD).checked, true);
+    assert.equal(one<HTMLInputElement>(group(host, HD), "input[type=text]").value, "");
+    assert.equal(alerts(host), "");
+    assert.deepEqual(fake.edits(), []);
+    await open(host, ALPHA);
+    await add(host, ALPHA, "Cooking, Nsfw");
+    assert.equal(mark(host, ALPHA).checked, true);
+    assert.deepEqual(fake.edits(), [{ op: "setCategories", args: [gogGame.id, ["Cooking"]] }]);
+    assert.ok(!words(group(host, ALPHA).querySelectorAll("button")).includes("NSFW"));
+    unmount();
+  });
+
+  test("many games get it at once where categories are edited, and there those of a marked folder can lose it, too", async () => {
+    const { host, unmount } = await page({ games: [steamGame, gogGame, adultGame] });
+    await click(chip(host, "Edit categories"));
+    const green = withText(editor(host), "button.btn-kind", "NSFW");
+    await click(green);
+    assert.equal(green.getAttribute("aria-pressed"), "true");
+    assert.equal(one(editor(host), "legend").textContent, MARK);
+    assert.deepEqual(boxes(host), [HD, ALPHA]);
+    await click(box(host, HD));
+    await click(box(host, ALPHA));
+    await click(box(host, HD));
+    assert.deepEqual(boxes(host), [HD, `x ${ALPHA}`]);
+    assert.deepEqual(shown(host), [HD, ALPHA]);
+
+    await kind(host, "NSFW (2)");
+    await click(chip(host, "Edit categories"));
+    await pick(host, "nsfw");
+    assert.deepEqual(boxes(host), [`x ${ALPHA}`, `x ${ADULT}`]);
+    await click(box(host, ADULT));
+    assert.deepEqual(boxes(host), [`x ${ALPHA}`, ADULT]);
+    unmount();
+  });
+
+  test("one that cannot be saved is not shown as if it were, and that is said", async () => {
+    const lib: LibraryApi = { ...aLibrary([steamGame, gogGame]), markAdult: async () => Promise.reject("the disk is full") };
+    const { host, unmount } = await mount(<GameLibrary api={lib} catalogueApi={fakeCatalogue([steamGame, gogGame]).api} />);
+    await settle();
+    await open(host, ALPHA);
+    await click(mark(host, ALPHA));
+    assert.equal(mark(host, ALPHA).checked, false);
+    assert.equal(alerts(host), "the disk is full");
+    unmount();
+  });
+});
+
 describe("games for adults have their categories to themselves", () => {
   test("what kind of game one is stands apart from its mark: a category can have games with and without it", async () => {
     const novel = "Visual Novel";
@@ -448,7 +568,7 @@ describe("games for adults have their categories to themselves", () => {
     await open(host, ADULT);
     await click(chip(host, "Edit categories"));
     for (const place of [group(host, ADULT), one(host, "section[aria-label='Put games in a category']")]) {
-      const [own, usual] = [...place.querySelectorAll("ul")].map((list) => words(list.querySelectorAll("button[aria-pressed]")));
+      const [own, usual] = [...place.querySelectorAll("ul")].slice(-2).map((list) => words(list.querySelectorAll("button[aria-pressed]")));
       assert.deepEqual(own, ["Card games", "Late"], "what only such games have comes first");
       assert.deepEqual(usual, COMMON);
     }

@@ -516,6 +516,17 @@ pub async fn scan_games_command(state: State<'_, AppState>) -> Result<ScanView, 
     blocking(move || app.scan()).await
 }
 
+/// The owner says of one game whether it is for adults, whatever its folder and Steam say. Gives the game as it is listed now.
+#[tauri::command]
+pub async fn library_mark_adult(
+    game_id: String,
+    adult: bool,
+    state: State<'_, AppState>,
+) -> Result<GameView, String> {
+    let app = state.inner().clone();
+    blocking(move || app.library()?.mark_adult(&game_id, adult).map_err(told)).await
+}
+
 /// The persisted tick-and-compatibility matrix of one game.
 #[tauri::command]
 pub async fn get_game_matrix(

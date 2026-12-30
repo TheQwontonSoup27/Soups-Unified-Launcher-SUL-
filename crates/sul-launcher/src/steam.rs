@@ -46,10 +46,10 @@ pub const STEAM_SILENT_ARG: &str = "-silent";
 /// Steam shows the user as playing it.
 pub const ATTACH_APP_ID: u32 = 480;
 
-/// What an `appmanifest_<id>.acf` says about the installed build.
+/// What Steam's files say about an installed game: its `appmanifest_<id>.acf`, and Steam's own lists.
 ///
-/// Both fields are informational: SUL records them (the build id is the natural baseline
-/// for "which version is this?") and never edits them. Editing `AutoUpdateBehavior` would
+/// All of it is informational: SUL records it (the build id is the natural baseline
+/// for "which version is this?") and never edits it. Editing `AutoUpdateBehavior` would
 /// modify the original installation, and Steam can reset it.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SteamAppInfo {
@@ -59,6 +59,9 @@ pub struct SteamAppInfo {
     /// `AutoUpdateBehavior`: 0 = always update, 1 = only on launch, 2 = high priority.
     #[serde(default)]
     pub auto_update_behavior: Option<u32>,
+    /// Whether Steam marks the game for adults. `None` when its lists do not say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub adult: Option<bool>,
 }
 
 /// URL that asks the logged-in Steam client to start a game. No credentials involved.

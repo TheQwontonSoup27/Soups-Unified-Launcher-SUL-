@@ -285,7 +285,7 @@ impl Books {
         };
 
         // Only what the library still has: it says which games are for adults.
-        let here: BTreeMap<_, _> = library.iter().map(|g| (g.id.as_str(), g.adult)).collect();
+        let here: BTreeMap<_, _> = library.iter().map(|g| (g.id.as_str(), g)).collect();
         self.own.book.note(today, &[]);
         let own = self.own.book.only(|id| here.contains_key(id));
         for (id, two_weeks) in own.played(today.saturating_sub(13), today) {
@@ -301,8 +301,10 @@ impl Books {
 
         let book = self.last.and_then(|account| self.accounts.get(&account));
         let book = book.cloned().unwrap_or_default().with(&own);
-        let adult = |id: &str| {
-            here.get(id) == Some(&true) || self.apps.get(id).is_some_and(|app| app.adult)
+        let adult = |id: &str| match here.get(id) {
+            Some(game) if game.adult || game.adult_by_owner => game.adult,
+            // Steam's lists can say it before the library has asked them.
+            _ => self.apps.get(id).is_some_and(|app| app.adult),
         };
         let program = |id: &str| self.apps.get(id).is_some_and(|app| app.program);
         let shown = book.only(|id| !adult(id) && !program(id));
@@ -456,6 +458,7 @@ mod tests {
             headline: Status::NotInvestigated,
             kind: None,
             adult,
+            adult_by_owner: false,
         }
     }
 
@@ -902,11 +905,21 @@ mod tests {
             apps: fake_apps::write(steam_folder.path(), &made),
             ..steam(vec![game(10, 300, 0), game(20, 200, 0), game(30, 100, 0)]).unwrap()
         };
-        let library = [in_library(10, "Grown Up", false)];
-        let view = service(dir.path()).look(Ok(steam), &library, clock(noon(2026, 12, 29)));
+        let look = |library: GameView| {
+            let now = clock(noon(2026, 12, 29));
+            service(dir.path()).look(Ok(steam.clone()), &[library], now)
+        };
+        let view = look(in_library(10, "Grown Up", false));
         assert_eq!(view.marked.len(), 2);
         assert_eq!((view.games.len(), view.programs.len()), (1, 0));
         assert!(!serde_json::to_string(&view).unwrap().contains("Grown"));
+
+        let view = look(GameView {
+            adult_by_owner: true,
+            ..in_library(10, "For Everybody", false)
+        });
+        assert_eq!(view.games[0].name.as_deref(), Some("For Everybody"));
+        assert_eq!((view.games.len(), view.marked.len()), (2, 1));
     }
 
     #[test]

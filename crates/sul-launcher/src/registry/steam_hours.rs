@@ -66,6 +66,13 @@ pub fn system_hours() -> Result<SteamHours, NoHours> {
     steam_hours(&Settings, &StdFs)
 }
 
+/// Steam's lists on this PC. None without Steam.
+#[cfg(windows)]
+pub(super) fn system_apps() -> Option<SteamApps> {
+    let steam = steam_folder(&Settings, &StdFs).ok()?;
+    Some(SteamApps::new(&steam))
+}
+
 /// The pictures on this PC. None without Steam.
 pub fn system_pictures() -> Option<SteamPictures> {
     steam_pictures(&Settings, &StdFs)

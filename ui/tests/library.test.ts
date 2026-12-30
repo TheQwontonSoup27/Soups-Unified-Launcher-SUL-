@@ -46,6 +46,11 @@ class FakeApi implements LibraryApi {
     await this.enter("scan");
     return { games: this.games, added: this.games.length, updated: 0, returned: 0, missing: 0 };
   }
+  async markAdult(id: string, adult: boolean) {
+    await this.enter(`mark:${id}:${adult}`);
+    this.games = this.games.map((g) => (g.id === id ? { ...g, adult, adult_by_owner: adult } : g));
+    return this.games.find((g) => g.id === id)!;
+  }
   async matrix(id: string) {
     await this.enter(`matrix:${id}`);
     return this.build(id);
@@ -279,6 +284,30 @@ test("a double click on one checkbox sends one request; other features are indep
 
   const ticks = api.calls.filter((c) => c.startsWith("tick:"));
   assert.deepEqual(ticks.sort(), ["tick:steam-553850:mods:true", "tick:steam-553850:overlay:true"]);
+});
+
+test("a game that is marked for adults is shown as the app lists it then, and no other changes", async () => {
+  const api = new FakeApi();
+  const lib = new LibraryController(api);
+  await lib.load();
+  await Promise.all([lib.markAdult("gog-1", true), lib.markAdult("gog-1", true)]);
+  assert.deepEqual(lib.getSnapshot().games, [steamGame, { ...gogGame, adult: true, adult_by_owner: true }]);
+  assert.deepEqual(api.calls.filter((c) => c.startsWith("mark:")), ["mark:gog-1:true"], "a second press waits for the answer");
+  await lib.markAdult("gog-1", false);
+  assert.deepEqual(lib.getSnapshot().games, [steamGame, gogGame]);
+});
+
+test("a mark that cannot be saved leaves the game as it was and says why, until one can", async () => {
+  const api = new FakeApi();
+  const lib = new LibraryController(api);
+  await lib.load();
+  api.failNext["mark"] = "the disk is full";
+  await lib.markAdult("gog-1", true);
+  assert.deepEqual(lib.getSnapshot().games, [steamGame, gogGame]);
+  assert.equal(lib.getSnapshot().error, "the disk is full");
+  await lib.markAdult("gog-1", true);
+  assert.equal(lib.getSnapshot().error, null);
+  await new LibraryController(null).markAdult("gog-1", true);
 });
 
 test("the grid's headline follows the saved matrix", async () => {

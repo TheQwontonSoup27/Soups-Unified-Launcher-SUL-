@@ -278,6 +278,17 @@ describe("a crash on the card of a game", () => {
     unmount();
   });
 
+  test("something new about a game that is there already is no reason to ask Windows again", async () => {
+    const { host, unmount, fake } = await library([[]]);
+    await click(one(host, `button[aria-label="Details of ${steamGame.name}"]`));
+    await settle();
+    await click(one(host, "[aria-label='Categories of this game'] input[type=checkbox]"));
+    await settle();
+    assert.equal(one(card(host, steamGame), ".tag-kind").textContent, "NSFW");
+    assert.deepEqual(fake.calls, ["view"]);
+    unmount();
+  });
+
   test("without games there is nothing to ask", async () => {
     const fake = fakeWindows([]);
     const { unmount } = await mount(<GameLibrary api={aLibrary([])} crashesApi={fake.api} />);

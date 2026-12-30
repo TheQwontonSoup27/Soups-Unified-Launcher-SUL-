@@ -1,11 +1,15 @@
 import { useMemo, useState } from "react";
 import { categoryKey, listed, sameCategory, type CatalogueView } from "./catalogue";
+import { gamesOfKind, isAdult } from "./kinds";
 import type { GameView } from "./library";
 
 /** The category that keeps the owner's favorites. It has a star on every game and a button of its own, and is not named among the others. */
 export const FAVORITES = "Favorites";
 
 export const isFavorites = (name: string): boolean => sameCategory(name, FAVORITES);
+
+/** What has a place of its own on the page is not named among the categories: the favorites, and the mark NSFW. */
+export const isCategory = (name: string): boolean => !isFavorites(name) && !isAdult(name);
 
 /** What every game is offered, spelled as Steam's players do, so that theirs and the owner's are one category. */
 export const COMMON = [
@@ -72,8 +76,8 @@ export function categoriesIn(text: string, known: string[]): string[] {
 /** What a game can be put in with one press, by name. Those that only games for adults are in stand apart. */
 export function offered(games: GameView[], own: CategoriesOf): { usual: string[]; adult: string[] } {
   const names = (adult: boolean) => categoriesAmong(games.filter((g) => g.adult === adult), own).map((c) => c.name);
-  const usual = distinct([...names(false), ...COMMON]).filter((name) => !isFavorites(name));
-  return { usual: usual.sort((a, b) => a.localeCompare(b)), adult: names(true).filter((name) => !isFavorites(name) && !has(usual, name)) };
+  const usual = distinct([...names(false), ...COMMON]).filter(isCategory);
+  return { usual: usual.sort((a, b) => a.localeCompare(b)), adult: names(true).filter((name) => isCategory(name) && !has(usual, name)) };
 }
 
 // ---------------------------------------------------------------------------
@@ -95,8 +99,12 @@ export interface CategoryButton {
   left: number;
 }
 
-/** The games that are in every chosen category, and what its buttons say. `games` are those of the chosen `kind`. */
+/**
+ * The games that are in every chosen category, and what its buttons say. `games` are those of the chosen `kind`, with those that only
+ * stay until the next button. The numbers leave these out: they say what the next button will show.
+ */
 export function narrow(games: GameView[], who: WhoSays, { pressed, held }: Choice, kind: string | null) {
+  const ofKind = gamesOfKind(games, kind);
   const among = categoriesAmong(games, who.all);
   const find = (name: string) => among.find((c) => sameCategory(c.name, name));
   const stays = held?.kind === kind ? held : null;
@@ -104,7 +112,7 @@ export function narrow(games: GameView[], who: WhoSays, { pressed, held }: Choic
   const names = stays ? stays.chosen : pressed.filter((name) => isFavorites(name) || find(name));
   const chosen = names.map((name) => find(name)?.name ?? name);
   const each = chosen.map((name) => new Set(find(name)?.games));
-  const matches = new Set(games.map((g) => g.id).filter((id) => each.every((ids) => ids.has(id))));
+  const matches = new Set(ofKind.map((g) => g.id).filter((id) => each.every((ids) => ids.has(id))));
   const left = (category: Category | undefined) => category?.games.filter((id) => matches.has(id)).length ?? 0;
 
   const lost = chosen.filter((name) => !find(name)).map((name): Category => ({ name, games: [] }));
@@ -112,10 +120,11 @@ export function narrow(games: GameView[], who: WhoSays, { pressed, held }: Choic
   const isOwn = (c: Category) => Number(own.has(categoryKey(c.name)));
   return {
     row: [...among, ...lost]
-      .filter((c) => !isFavorites(c.name))
+      .filter((c) => isCategory(c.name))
       .sort((a, b) => isOwn(b) - isOwn(a) || b.games.length - a.games.length)
       .map((c): CategoryButton => ({ name: c.name, pressed: chosen.includes(c.name), left: left(c) })),
     favorites: { pressed: chosen.some(isFavorites), left: left(find(FAVORITES)) },
+    total: ofKind.length,
     chosen,
     shown: games.filter((g) => matches.has(g.id) || stays?.ids.includes(g.id)),
   };

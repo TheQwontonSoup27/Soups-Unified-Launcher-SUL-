@@ -1,7 +1,6 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
 import { describeNews, describeTime, describeWhen, type GameHours } from "./hours";
-import type { GameView } from "./library";
 import { isList, notUnderstood } from "./shape";
 import { showInSteam } from "./steam";
 
@@ -64,13 +63,13 @@ function expectCrashes(answer: unknown): GameCrashes[] {
 }
 
 /**
- * The games that crashed, by their ids. Windows is asked when the games are known, and again whenever the owner comes back to SUL:
- * perhaps from a game that crashed.
+ * The games that crashed, by their ids. Windows is asked when it is known which games there are, and again whenever the owner comes
+ * back to SUL: perhaps from a game that crashed.
  */
-export function useCrashes(api: CrashesApi | null, games: GameView[]): Map<string, GameCrashes> {
+export function useCrashes(api: CrashesApi | null, gameIds: string): Map<string, GameCrashes> {
   const [found, setFound] = useState<Map<string, GameCrashes>>(new Map());
   useEffect(() => {
-    if (api === null || games.length === 0) return;
+    if (api === null || gameIds === "") return;
     let [wanted, asking] = [true, false];
     const ask = async () => {
       if (asking) return;
@@ -89,7 +88,7 @@ export function useCrashes(api: CrashesApi | null, games: GameView[]): Map<strin
       wanted = false;
       window.removeEventListener("focus", ask);
     };
-  }, [api, games]);
+  }, [api, gameIds]);
   return found;
 }
 

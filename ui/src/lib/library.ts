@@ -35,8 +35,10 @@ export interface GameView {
   headline: Status;
   /** The kind of games of the added folder it lies in, in the owner's words. */
   kind: string | null;
-  /** It lies in a folder of games for adults: show it only while its kind is chosen (`lib/kinds.ts`). */
+  /** It is for adults: show it only while its kind is chosen (`lib/kinds.ts`). */
   adult: boolean;
+  /** The owner said so of the game itself. Otherwise its folder and Steam did. */
+  adult_by_owner: boolean;
 }
 
 export interface ScanView {
@@ -91,6 +93,8 @@ export const LOOK_MS = 15_000;
 export interface LibraryApi {
   list(): Promise<GameView[]>;
   scan(): Promise<ScanView>;
+  /** Says of one game whether it is for adults. The answer is the game as it is listed then. */
+  markAdult(gameId: string, adult: boolean): Promise<GameView>;
   matrix(gameId: string): Promise<MatrixView>;
   tick(gameId: string, feature: FeatureId, enabled: boolean): Promise<MatrixView>;
   /** Asks Steam to start one of its games. */
@@ -108,6 +112,7 @@ export function tauriLibraryApi(): LibraryApi | null {
   return {
     list: () => invoke<GameView[]>("list_games"),
     scan: () => invoke<ScanView>("scan_games_command"),
+    markAdult: (gameId, adult) => invoke<GameView>("library_mark_adult", { gameId, adult }),
     matrix: (gameId) => invoke<MatrixView>("get_game_matrix", { gameId }),
     tick: (gameId, feature, enabled) => invoke<MatrixView>("update_feature_tick", { gameId, feature, enabled }),
     play: (appId) => invoke<void>("launch_game_command", { appId }),
@@ -201,13 +206,13 @@ export interface LibraryState {
   expanded: Record<string, true>;
   scanning: boolean;
   scanSummary: string | null;
-  /** A problem with the library as a whole (reading it, scanning it). */
+  /** A problem with the library as a whole (reading it, scanning it, saving a mark in it). */
   error: string | null;
   /** A problem with one game's matrix, tick or launch. */
   gameErrors: Record<string, string>;
   /** Confirmations for one game, such as "Asked Steam to start it". */
   notices: Record<string, string>;
-  /** Operations in flight: `${gameId}:${feature}`, `${gameId}:matrix`, `${gameId}:programs` and `${gameId}:play`. */
+  /** Operations in flight: `${gameId}:${feature}`, `${gameId}:matrix`, `${gameId}:programs`, `${gameId}:play` and `${gameId}:adult`. */
   pending: Record<string, true>;
   /** The ids of the games that run. Those that Steam starts are not among them. */
   running: string[];
@@ -342,6 +347,20 @@ export class LibraryController implements LibraryActions {
     }
     const known = new Set(this.state.games.map((g) => g.id));
     await Promise.all(Object.keys(this.state.expanded).filter((id) => known.has(id)).map((id) => this.loadMatrix(id)));
+  }
+
+  /** Say of one game whether it is for adults, whatever its folder and Steam say. */
+  async markAdult(gameId: string, adult: boolean): Promise<void> {
+    const key = pendingKey(gameId, "adult");
+    if (!this.api || !this.begin(key)) return;
+    try {
+      const marked = await this.api.markAdult(gameId, adult);
+      this.set({ games: this.state.games.map((g) => (g.id === gameId ? marked : g)), error: null });
+    } catch (error) {
+      this.set({ error: messageOf(error) });
+    } finally {
+      this.end(key);
+    }
   }
 
   async loadMatrix(gameId: string): Promise<void> {

@@ -657,6 +657,7 @@ mod tests {
             headline: Status::NotInvestigated,
             kind: None,
             adult: false,
+            adult_by_owner: false,
         };
         let games = [
             game("disk", true),

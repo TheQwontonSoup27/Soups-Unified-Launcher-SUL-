@@ -258,6 +258,7 @@ fn game_from_manifest<F: FileSystem + ?Sized>(
             .get("AutoUpdateBehavior")
             .and_then(Value::as_str)
             .and_then(|s| s.trim().parse().ok()),
+        adult: None,
     };
 
     Some(InstalledGame {
@@ -608,6 +609,7 @@ mod tests {
             Some(SteamAppInfo {
                 build_id: Some("12345678".into()),
                 auto_update_behavior: Some(1),
+                adult: None,
             })
         );
 

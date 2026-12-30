@@ -412,6 +412,10 @@ fn every_command_the_page_knows_is_reachable_and_its_refusals_are_in_the_log() {
             "update_feature_tick",
             json!({ "gameId": "x", "feature": "mods", "enabled": true }),
         ),
+        (
+            "library_mark_adult",
+            json!({ "gameId": "x", "adult": true }),
+        ),
         ("launch_game_command", json!({ "appId": 480 })),
         ("play_game", json!({ "gameId": "x", "program": null })),
         ("play_programs", json!({ "gameId": "x" })),
@@ -653,6 +657,7 @@ fn listed_games_have_exactly_the_fields_the_page_reads() {
             keys(g),
             [
                 "adult",
+                "adult_by_owner",
                 "headline",
                 "id",
                 "install_dir",
@@ -677,6 +682,27 @@ fn listed_games_have_exactly_the_fields_the_page_reads() {
     let gog = games.iter().find(|g| g["id"] == "gog-1").unwrap();
     assert_eq!(gog["steam_app_id"], Value::Null);
     assert_eq!((&gog["kind"], &gog["adult"]), (&Value::Null, &json!(false)));
+}
+
+#[test]
+fn one_game_is_marked_for_adults() {
+    let shell = shell(steam_and_gog());
+    let mark = |id: &str, adult: bool| {
+        shell.call(
+            "library_mark_adult",
+            json!({ "gameId": id, "adult": adult }),
+        )
+    };
+    let marked = mark("gog-1", true).unwrap();
+    assert_eq!(marked["id"], "gog-1");
+    let whose = |game: &Value| (game["adult"].clone(), game["adult_by_owner"].clone());
+    assert_eq!(whose(&marked), (json!(true), json!(true)));
+    let games = shell.call("list_games", json!({})).unwrap();
+    assert!(games.as_array().unwrap().contains(&marked));
+    let back = mark("gog-1", false).unwrap();
+    assert_eq!(whose(&back), (json!(false), json!(false)));
+    let unknown = json!("no game with id \"nope\" in the library");
+    assert_eq!(mark("nope", true), Err(unknown));
 }
 
 /// A library that searches `D:\Games`, where [`game`] puts its games. It is made without the command, because the made-up

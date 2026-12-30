@@ -27,6 +27,9 @@ pub struct LibraryEntry {
     /// The program that the owner picked to start it, as a path below its folder.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub program: Option<String>,
+    /// Whether it is for adults, where the owner says something else than its folder and Steam ([`LibraryIndex::is_adult`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub adult: Option<bool>,
 }
 
 /// What a merge changed, by game id.
@@ -59,6 +62,11 @@ impl Default for LibraryIndex {
 /// Whether only the search of an added folder can have found this game, and none of `folders` holds it.
 fn has_lost_its_folder(game: &InstalledGame, folders: &[GameFolder]) -> bool {
     game.source == GameSource::Folder && !folders.iter().any(|f| f.holds(&game.install_dir))
+}
+
+/// Whether Steam marks a game for adults, if Steam said.
+fn by_steam(game: &InstalledGame) -> Option<bool> {
+    game.steam.as_ref()?.adult
 }
 
 impl LibraryIndex {
@@ -94,7 +102,7 @@ impl LibraryIndex {
         let mut report = MergeReport::default();
         let mut seen = BTreeSet::new();
 
-        for game in scanned {
+        for mut game in scanned {
             // The folder was taken out while the scan was running.
             if has_lost_its_folder(&game, &self.folders) {
                 continue;
@@ -102,6 +110,10 @@ impl LibraryIndex {
             seen.insert(game.id.clone());
             match self.games.get_mut(&game.id) {
                 Some(entry) => {
+                    if let (None, Some(adult)) = (by_steam(&game), by_steam(&entry.game)) {
+                        // Steam may be writing its lists just now.
+                        game.steam.get_or_insert_default().adult = Some(adult);
+                    }
                     let was_present = entry.present;
                     let changed = entry.game != game;
                     entry.game = game;
@@ -124,6 +136,7 @@ impl LibraryIndex {
                             matrix,
                             present: true,
                             program: None,
+                            adult: None,
                         },
                     );
                     report.added.push(id);
@@ -177,6 +190,28 @@ impl LibraryIndex {
         self.folders.iter().rfind(|f| f.holds(dir))
     }
 
+    /// Whether a game is for adults. What the owner says of the game itself counts more than what its folder and Steam say.
+    pub fn is_adult(&self, entry: &LibraryEntry) -> bool {
+        entry.adult.unwrap_or_else(|| self.is_marked(&entry.game))
+    }
+
+    fn is_marked(&self, game: &InstalledGame) -> bool {
+        let folder = self.folder_of(&game.install_dir);
+        folder.is_some_and(|f| f.adult) || by_steam(game) == Some(true)
+    }
+
+    /// The owner says of one game whether it is for adults. A scan does not change it. If its folder and Steam say the same, nothing
+    /// is kept, and the game goes on following them.
+    pub fn set_adult(&mut self, id: &str, adult: bool) -> Result<()> {
+        let known = self.games.get(id).map(|entry| self.is_marked(&entry.game));
+        let entry = self
+            .games
+            .get_mut(id)
+            .ok_or_else(|| Error::UnknownGame(id.to_owned()))?;
+        entry.adult = (known != Some(adult)).then_some(adult);
+        Ok(())
+    }
+
     /// Tick or untick a feature for one game.
     pub fn set_feature_enabled(&mut self, id: &str, feature: Feature, enabled: bool) -> Result<()> {
         self.games
@@ -226,6 +261,7 @@ mod tests {
 
     use super::*;
     use crate::matrix::Compatibility;
+    use crate::steam::SteamAppInfo;
 
     fn game(id: &str, source: GameSource) -> InstalledGame {
         InstalledGame {
@@ -490,6 +526,103 @@ mod tests {
             index.set_program("nope", "game.exe"),
             Err(Error::UnknownGame(_))
         ));
+    }
+
+    /// A game from Steam, and whether Steam marks it for adults.
+    fn marked_by_steam(id: &str, adult: Option<bool>) -> InstalledGame {
+        InstalledGame {
+            steam: Some(SteamAppInfo {
+                adult,
+                ..SteamAppInfo::default()
+            }),
+            ..game(id, GameSource::Steam)
+        }
+    }
+
+    fn is_adult(index: &LibraryIndex, id: &str) -> bool {
+        index.is_adult(index.get(id).unwrap())
+    }
+
+    #[test]
+    fn a_game_is_for_adults_when_its_folder_or_steam_says_so() {
+        let mut index = LibraryIndex::new();
+        index.set_folder(GameFolder::new(r"D:\Mine", "Card games", true).unwrap());
+        index.merge_scan(vec![
+            game_in(r"D:\Mine\cards", GameSource::Folder),
+            game("plain", GameSource::Gog),
+            marked_by_steam("grown-up", Some(true)),
+            marked_by_steam("for-all", Some(false)),
+            marked_by_steam("unknown", None),
+        ]);
+        let adults: Vec<_> = index.iter().filter(|e| index.is_adult(e)).collect();
+        let adults: Vec<_> = adults.iter().map(|e| e.game.id.as_str()).collect();
+        assert_eq!(adults, ["cards", "grown-up"]);
+    }
+
+    #[test]
+    fn what_the_owner_says_of_a_game_counts_more() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("library.json");
+        let mine = || {
+            vec![
+                game_in(r"D:\Mine\cards", GameSource::Folder),
+                game("plain", GameSource::Gog),
+                marked_by_steam("grown-up", Some(true)),
+            ]
+        };
+        let mut index = LibraryIndex::new();
+        index.set_folder(GameFolder::new(r"D:\Mine", "Card games", true).unwrap());
+        index.merge_scan(mine());
+        index.save(&path).unwrap();
+        assert_eq!(LibraryIndex::load(&path).unwrap(), index);
+
+        for (id, adult) in [("cards", false), ("plain", true), ("grown-up", false)] {
+            index.set_adult(id, adult).unwrap();
+            assert_eq!(is_adult(&index, id), adult, "{id}");
+        }
+        // Its drive is taken away and comes back.
+        index.merge_scan(vec![]);
+        index.merge_scan(mine());
+        index.save(&path).unwrap();
+        let loaded = LibraryIndex::load(&path).unwrap();
+        assert_eq!(loaded, index);
+        let adults = ["cards", "plain", "grown-up"].map(|id| is_adult(&loaded, id));
+        assert_eq!(adults, [false, true, false]);
+        assert!(matches!(
+            index.set_adult("nope", true),
+            Err(Error::UnknownGame(_))
+        ));
+    }
+
+    #[test]
+    fn a_game_that_is_as_its_folder_says_follows_its_folder() {
+        let mut index = LibraryIndex::new();
+        let folder = |adult| GameFolder::new(r"D:\Mine", "Card games", adult).unwrap();
+        index.set_folder(folder(true));
+        index.merge_scan(vec![game_in(r"D:\Mine\cards", GameSource::Folder)]);
+        // Taken out of them and put back.
+        index.set_adult("cards", false).unwrap();
+        index.set_adult("cards", true).unwrap();
+        index.set_folder(folder(false));
+        assert!(!is_adult(&index, "cards"));
+    }
+
+    /// Steam can be writing its lists while SUL looks. Then a game for adults must not turn up among the others.
+    #[test]
+    fn what_steam_marked_stays_until_steam_says_something_else() {
+        let mut index = LibraryIndex::new();
+        let mut look = |says| {
+            index.merge_scan(vec![marked_by_steam("grown-up", says)]);
+            is_adult(&index, "grown-up")
+        };
+        assert!(look(Some(true)));
+        assert!(look(None));
+        assert!(!look(Some(false)));
+
+        // A manifest that says nothing at all.
+        index.merge_scan(vec![marked_by_steam("grown-up", Some(true))]);
+        index.merge_scan(vec![game("grown-up", GameSource::Steam)]);
+        assert!(is_adult(&index, "grown-up"));
     }
 
     struct Fails;

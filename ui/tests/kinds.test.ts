@@ -34,6 +34,16 @@ describe("kinds of games", () => {
     assert.deepEqual(names(gamesOfKind(ALL, ADULT)), [adultGame.id]);
   });
 
+  test("a game that was just marked, or is no longer, stays where it was, and its kind keeps its button", () => {
+    assert.deepEqual(names(gamesOfKind(ALL, null, [adultGame.id])), names(ALL));
+    assert.deepEqual(names(gamesOfKind(ALL, "Steam", [gogGame.id])), [steamGame.id, gogGame.id]);
+    assert.deepEqual(kindsOf([steamGame, puzzleGame], "GOG"), [
+      { label: "In your folder", count: 1 },
+      { label: "Steam", count: 1 },
+      { label: "GOG", count: 0 },
+    ]);
+  });
+
   describe("a panel's state without the hidden games", () => {
     const hidden = [{ ...adultGame, id: "game-1", name: "Grown Up", install_dir: "E:\\Mine\\GrownUp" }];
     const state = {

@@ -16,6 +16,7 @@ export const steamGame: GameView = {
   headline: "not_investigated",
   kind: null,
   adult: false,
+  adult_by_owner: false,
 };
 
 export const gogGame: GameView = {
@@ -30,6 +31,7 @@ export const gogGame: GameView = {
   headline: "unsupported",
   kind: null,
   adult: false,
+  adult_by_owner: false,
 };
 
 /** Two games of folders the owner added, one of them for adults. */
@@ -45,6 +47,7 @@ export const puzzleGame: GameView = {
   headline: "unsupported",
   kind: "Puzzle games",
   adult: false,
+  adult_by_owner: false,
 };
 
 export const adultGame: GameView = { ...puzzleGame, id: "lib-grown-up-1", name: "Grown Up", install_dir: "E:\\Mine\\Cards\\GrownUp-1.0-pc", kind: "Card games", adult: true };
@@ -70,12 +73,16 @@ export const storePage = (page: Partial<StorePage> = {}): StorePage => ({
   ...page,
 });
 
-/** A library that lists these games and does nothing else, for tests of other parts of the page. */
+/** A library that lists these games and can mark them for adults, and does nothing else, for tests of other parts of the page. */
 export function aLibrary(games: GameView[]): LibraryApi {
   const notUsed = async () => Promise.reject("not used here");
   return {
     list: async () => games,
     scan: async () => ({ games, added: 0, updated: 0, returned: 0, missing: 0 }),
+    markAdult: async (id, adult) => {
+      const game = games.find((g) => g.id === id)!;
+      return { ...game, adult, adult_by_owner: adult !== game.adult };
+    },
     matrix: notUsed,
     tick: notUsed,
     play: notUsed,

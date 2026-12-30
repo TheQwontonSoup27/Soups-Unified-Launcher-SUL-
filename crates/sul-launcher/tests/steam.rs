@@ -88,10 +88,12 @@ fn app_info_serialises_with_the_field_names_the_ui_reads() {
     let info = SteamAppInfo {
         build_id: Some("12345678".into()),
         auto_update_behavior: Some(1),
+        adult: None,
     };
     let json = serde_json::to_value(&info).unwrap();
     assert_eq!(json["build_id"], "12345678");
     assert_eq!(json["auto_update_behavior"], 1);
+    assert_eq!(json.get("adult"), None, "Steam said nothing");
 
     // Missing fields stay missing: a game's record from before they existed still loads.
     let old: SteamAppInfo = serde_json::from_str("{}").unwrap();

@@ -5,7 +5,7 @@ import { LOOK_MS, PLAY_POLL_MS, tauriLibraryApi, type FeatureId, type GameView, 
 import { HoursController } from "../src/lib/hours";
 import GameLibrary from "../src/views/GameLibrary";
 import { fakeCatalogue } from "./catalogue-fake";
-import { gogGame, matrixFor, steamGame } from "./fixtures";
+import { aLibrary, gogGame, matrixFor, steamGame } from "./fixtures";
 import { fakeHours, hoursView, played } from "./hours-fake";
 
 beforeEach(() => resetBrowser());
@@ -21,6 +21,7 @@ function fakeBackend(saved: GameView[] = [], unclear: string[] = []) {
   const ticked: Record<string, FeatureId[]> = {};
   const matrix = (id: string): MatrixView => matrixFor(games.find((g) => g.id === id)!, ticked[id] ?? []);
   const api: LibraryApi = {
+    ...aLibrary(saved),
     async list() {
       calls.push("list");
       return games;

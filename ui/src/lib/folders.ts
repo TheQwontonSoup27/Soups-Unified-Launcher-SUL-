@@ -1,4 +1,5 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
+import { isAdult } from "./kinds";
 import { messageOf } from "./library";
 
 /** A folder the owner told SUL to search. Mirrors `sul_launcher::service::FolderView` (serde), whose names a Rust test pins. */
@@ -69,7 +70,7 @@ export class FoldersController {
     const [where, what] = [path.trim(), kind.trim()];
     if (where === "") return this.refuse("Type or paste the path of the folder first, for example D:\\My games.");
     if (what === "") return this.refuse("Say what kind of games are in the folder, for example Puzzle games. That becomes a category of all of them.");
-    return this.change((api) => api.add(where, what, adult));
+    return this.change((api) => api.add(where, what, adult || isAdult(what)));
   }
 
   async remove(id: string): Promise<boolean> {

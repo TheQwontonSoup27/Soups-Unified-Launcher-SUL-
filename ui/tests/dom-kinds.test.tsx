@@ -185,6 +185,16 @@ describe("folders with games on the Game Library page, clicked through", () => {
     unmount();
   });
 
+  test("a folder whose category is typed as NSFW gets that mark, whether its box was ticked or not", async () => {
+    const fake = fakeFolders();
+    const { host, unmount } = await opened("Add a folder", { foldersApi: fake.api });
+    await type(field(host, "Folder"), "E:\\Mine\\Cards");
+    await type(field(host, "Category of these games"), " nsfw ");
+    await submit(form(host));
+    assert.ok(fake.calls.includes("add E:\\Mine\\Cards | nsfw | true"));
+    unmount();
+  });
+
   test("a refused folder shows the reason and keeps what was typed, and nothing is searched", async () => {
     const lib = library();
     const { host, unmount } = await opened("Add a folder", { api: lib.api, foldersApi: { ...fakeFolders().api, add: async () => Promise.reject("there is no folder E:\\Nope") } });
