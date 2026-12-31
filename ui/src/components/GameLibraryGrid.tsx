@@ -166,9 +166,6 @@ function GameCard({ game, state, actions, catalogue, warm, played, tally, crashe
                 </span>
               ))}
             </p>
-            <p className="game-path muted" title={game.install_dir}>
-              {game.install_dir}
-            </p>
             {played && (
               <p className="game-hint muted" title={isFromSteam(played) ? undefined : "SUL counts this game itself, while SUL is open. What you played before SUL counted is not known."}>
                 {describeTime(played.minutes)} played · last played {describeDay(played.last_day)}
@@ -178,6 +175,9 @@ function GameCard({ game, state, actions, catalogue, warm, played, tally, crashe
           </div>
         </div>
 
+        <p className="game-path muted" title={game.install_dir}>
+          {game.install_dir}
+        </p>
         <div className="game-actions">
           <button
             type="button"

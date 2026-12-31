@@ -73,7 +73,8 @@ button:focus-visible, input:focus-visible { outline:3px solid #fff; outline-offs
 .btn-ghost { background:transparent; color:var(--text); border-color:var(--border); }
 .game-library-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(400px,1fr)); grid-auto-flow:dense; gap:18px; align-items:start; margin-bottom:18px; }
 .content > :is(.library-head,.game-library-grid) { max-width:none; }
-.game-card { margin:0; display:flex; flex-direction:column; gap:8px; min-width:0; }
+/* Little room above the picture and below the buttons, so the folder of the game fits between the two. */
+.game-card { margin:0; padding-block:14px; display:flex; flex-direction:column; gap:8px; min-width:0; }
 /* A game is its card and what the card opens. That comes below the row of the card and is as wide as the page; the cards behind it
    fill up the row, so no card moves. A pointer as high as the gap leads from one to the other. */
 .game-entry { display:contents; }
@@ -85,12 +86,12 @@ button:focus-visible, input:focus-visible { outline:3px solid #fff; outline-offs
 .game-card-head { display:flex; align-items:flex-start; justify-content:space-between; gap:10px; }
 .game-card-head h3 { margin:0; overflow-wrap:anywhere; }
 .game-card-top { display:flex; gap:16px; }
-.game-card-about { flex:1; min-width:0; display:flex; flex-direction:column; gap:8px; }
+.game-card-about { flex:1; min-width:0; display:flex; flex-direction:column; gap:6px; } .game-card-about .game-hint { line-height:1.3; }
 .game-card-about h3 { margin:0; overflow-wrap:anywhere; }
 /* The picture of a game is a square. An upright one is cut at the bottom, because most have their title at the top; a wide one at the sides. */
 .cover { flex:none; width:144px; height:144px; display:grid; place-items:center; border-radius:8px; overflow:hidden; background:var(--accent); color:var(--on-accent); font-size:44px; font-weight:700; }
 .cover img { width:100%; height:100%; object-fit:cover; object-position:top; }
-.game-meta { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:0; }
+.game-meta { display:flex; flex-wrap:wrap; align-items:center; gap:6px 8px; margin:0; }
 .tag { display:inline-block; padding:1px 8px; border:1px solid var(--border); border-radius:6px; font-size:12px; font-weight:700; }
 .tag-warn { border-style:dashed; }
 button.tag { background:var(--button); color:var(--button-text); cursor:pointer; }
@@ -99,7 +100,7 @@ button.tag { background:var(--button); color:var(--button-text); cursor:pointer;
 .star::before { content:"☆" / ""; } .star[aria-pressed="true"]::before { content:"★" / ""; } .library-head > .star::before { margin-right:6px; }
 .game-card .star { flex:none; padding:0 6px; font-size:18px; line-height:26px; }
 .game-path { margin:0; font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.game-actions { display:flex; flex-wrap:wrap; gap:6px; margin-top:4px; }
+.game-actions { display:flex; flex-wrap:wrap; gap:6px; }
 .game-hint { margin:0; font-size:12px; }
 .game-notice { margin:0; font-weight:600; }
 .drawer :is(h3,p,ol,.trust-list,li.row) { margin:0; } .drawer > :is(.btn,.badge) { align-self:start; } .drawer li.row { align-items:center; } .drawer ol { padding-left:20px; }

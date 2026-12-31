@@ -79,6 +79,15 @@ describe("the Game Library page, clicked through", () => {
     unmount();
   });
 
+  test("the folder of a game has a row of its own, between the picture and the buttons", async () => {
+    const { host, unmount } = await mount(<GameLibrary api={fakeBackend([steamGame]).api} />);
+    await settle();
+    const folder = withText(card(host, steamGame.name), "p", steamGame.install_dir);
+    assert.ok(folder.previousElementSibling!.matches(".game-card-top"), "above it: the picture, and what is beside it");
+    assert.ok(folder.nextElementSibling!.matches(".game-actions"));
+    await unmount();
+  });
+
   test("an empty library invites a scan; Scan finds the games and says how many", async () => {
     const { api, calls } = fakeBackend();
     const { host, unmount } = await mount(<GameLibrary api={api} />);

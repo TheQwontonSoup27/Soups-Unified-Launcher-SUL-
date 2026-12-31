@@ -64,6 +64,12 @@ test("the picture of a game is a square, and an upright one keeps its top, where
   assert.match(rule(".cover img"), /object-fit:cover; object-position:top;/);
 });
 
+test("the picture and the buttons of a game are near the edges of its card, so its folder has room between them", () => {
+  // Measured in SUL's window: a card has the height it had when the folder was beside the picture, or less.
+  assert.match(rule(".game-card"), /padding-block:14px;/);
+  assert.match(rule(".game-card-about"), /gap:6px;/);
+});
+
 test("a question leaves the title bar free, so SUL can still be moved, minimised and closed", () => {
   // Seen in SUL's window: what darkens the page lay over the buttons as well, and the first press on them only closed the question.
   const bar = /grid-template-rows:\s*(\d+px) /.exec(rule(".shell"))![1];
