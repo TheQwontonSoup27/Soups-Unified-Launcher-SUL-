@@ -4,7 +4,7 @@
 //! commands stay thin wrappers and every rule is testable without a window:
 //!
 //! * a scan runs **without** holding the lock (it reads the registry and every drive), then merges
-//!   and saves in one step;
+//!   and saves in one step; of two that overlap, the one that began later counts;
 //! * every change is applied to a copy, saved atomically, and only then becomes the live state, so
 //!   a failed save never leaves memory and disk disagreeing, and concurrent changes are not lost;
 //! * ticks are validated by the matrix itself (a Steam-only feature is refused for a non-Steam
@@ -13,6 +13,7 @@
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -203,6 +204,10 @@ pub(crate) fn quarantine(path: &Path) -> Result<PathBuf> {
 pub struct LibraryService {
     path: PathBuf,
     index: Mutex<LibraryIndex>,
+    /// How many scans have begun.
+    begun: AtomicU64,
+    /// The last one to begin of those that were merged. Changed only while `index` is locked.
+    merged: AtomicU64,
 }
 
 impl LibraryService {
@@ -228,6 +233,8 @@ impl LibraryService {
         Ok(Self {
             path,
             index: Mutex::new(index),
+            begun: AtomicU64::new(0),
+            merged: AtomicU64::new(0),
         })
     }
 
@@ -244,14 +251,33 @@ impl LibraryService {
     ///
     /// If the scan fails, or the result cannot be saved, the library is left exactly as it was.
     pub fn scan(&self, scanner: &dyn GameScanner) -> Result<ScanView> {
+        let (live, report) = self.merge(scanner)?;
+        Ok(scan_view(&live, &report))
+    }
+
+    /// A scan for a page that has the list already: the ids of the games that are new, or `None` when nothing changed.
+    pub fn look(&self, scanner: &dyn GameScanner) -> Result<Option<Vec<String>>> {
+        let report = self.merge(scanner)?.1;
+        Ok((report != MergeReport::default()).then_some(report.added))
+    }
+
+    fn merge(
+        &self,
+        scanner: &dyn GameScanner,
+    ) -> Result<(MutexGuard<'_, LibraryIndex>, MergeReport)> {
+        let began = self.begun.fetch_add(1, Relaxed) + 1;
         let scanned = scanner.scan()?; // slow: the lock is not held
 
         let mut report = MergeReport::default();
         let live = self.change(|index| {
-            report = index.merge_scan(scanned);
+            // Otherwise a game that was installed after this one had begun would be missing again.
+            if self.merged.load(Relaxed) < began {
+                report = index.merge_scan(scanned);
+            }
             Ok(())
         })?;
-        Ok(scan_view(&live, &report))
+        self.merged.fetch_max(began, Relaxed);
+        Ok((live, report))
     }
 
     /// Scan this machine: the Windows registry, every Steam library and the fixed drives.
@@ -310,8 +336,10 @@ impl LibraryService {
         let mut live = lock(&self.index);
         let mut next = live.clone();
         change(&mut next)?;
-        next.save(&self.path)?;
-        *live = next;
+        if next != *live {
+            next.save(&self.path)?;
+            *live = next;
+        }
         Ok(live)
     }
 
@@ -593,6 +621,63 @@ mod tests {
         let before = service.games();
         assert!(matches!(service.scan(&Failing), Err(Error::Unsupported(_))));
         assert_eq!(service.games(), before);
+    }
+
+    #[test]
+    fn a_scan_that_changes_nothing_writes_nothing() {
+        let (_dir, service) = fresh();
+        service.scan(&two_games()).unwrap();
+        fs::write(service.path(), "as it was").unwrap();
+        service.scan(&two_games()).unwrap();
+        assert_eq!(fs::read_to_string(service.path()).unwrap(), "as it was");
+    }
+
+    #[test]
+    fn a_look_names_the_new_games_and_says_nothing_when_nothing_changed() {
+        let (_dir, service) = fresh();
+        let look = |found: &Fixed| service.look(found).unwrap();
+        let new = |ids: &[&str]| Some(ids.iter().map(|&id| id.to_owned()).collect());
+        assert_eq!(look(&Fixed(vec![])), None);
+        assert_eq!(look(&two_games()), new(&["steam-553850", "gog-1"]));
+        assert_eq!(look(&two_games()), None);
+        assert_eq!(service.games().len(), 2);
+
+        let mut found = two_games();
+        found.0[1].name = "Alpha 2".into();
+        assert_eq!(look(&found), new(&[]), "one has another name, none is new");
+        found.0.push(game("gog-2", "Beta", GameSource::Gog, None));
+        assert_eq!(look(&found), new(&["gog-2"]));
+        found.0.pop();
+        assert_eq!(look(&found), new(&[]), "one is gone");
+        found.0.push(game("gog-2", "Beta", GameSource::Gog, None));
+        assert_eq!(look(&found), new(&[]), "it is back, and not new");
+        assert!(service.look(&Failing).is_err());
+    }
+
+    /// Finds the first games, but only after another scan has begun and ended, which found the second ones.
+    struct Overtaken<'a>(&'a LibraryService, Fixed, Fixed);
+
+    impl GameScanner for Overtaken<'_> {
+        fn scan(&self) -> Result<Vec<InstalledGame>> {
+            self.0.scan(&self.2)?;
+            self.1.scan()
+        }
+    }
+
+    #[test]
+    fn a_scan_cannot_undo_one_that_began_after_it() {
+        let (_dir, service) = fresh();
+        let all_there = || service.games().iter().filter(|g| g.present).count() == 2;
+        let old = Overtaken(&service, Fixed(vec![]), two_games());
+        assert_eq!(service.look(&old).unwrap(), None);
+        assert!(
+            all_there(),
+            "both were found after the first scan had begun"
+        );
+        let scan = service.scan(&old).unwrap();
+        assert_eq!((scan.games.len(), scan.missing), (2, 0));
+        assert!(all_there());
+        assert_eq!(service.scan(&Fixed(vec![])).unwrap().missing, 2);
     }
 
     #[cfg(not(windows))]
@@ -1031,7 +1116,8 @@ mod tests {
             !row(&service.matrix("gog-1").unwrap(), Feature::Mods).enabled,
             "memory must not run ahead of disk"
         );
-        assert!(service.scan(&two_games()).is_err());
+        assert!(service.scan(&Fixed(vec![])).is_err());
+        assert!(service.games().iter().all(|g| g.present));
     }
 
     #[test]

@@ -307,7 +307,7 @@ describe("the hours in the library", () => {
 
   test("the app asks when it starts and keeps the answer for every page; coming back to it asks again only later", async () => {
     const view = hoursView({ games: [played(steamGame.id, 6000)] });
-    const tauri = installTauri((cmd) => (cmd === "hours_view" ? view : cmd === "list_games" ? [steamGame] : cmd === "app_info" ? { version: "1", install_mode: "portable", app_root: "x" } : []));
+    const tauri = installTauri((cmd) => (cmd === "hours_view" ? view : cmd === "list_games" ? [steamGame] : cmd === "app_info" ? { version: "1", install_mode: "portable", app_root: "x" } : cmd === "look_for_games" ? null : []));
     const asked = () => tauri.calls.filter((c) => c.cmd === "hours_view").length;
     try {
       const { host, unmount } = await mount(<App splashMs={0} />);

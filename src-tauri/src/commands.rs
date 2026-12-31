@@ -378,14 +378,14 @@ impl AppState {
             .ok_or_else(|| format!("the library has no game {game_id:?}"))
     }
 
-    fn scan(&self) -> Result<ScanView, String> {
+    /// What looks through this PC for games, and through the folders the owner added.
+    fn scanner(&self) -> Result<Box<dyn GameScanner>, String> {
         let options = self.library()?.scan_options();
-        let scanner = system_scanner(options).map_err(|e| e.to_string())?;
-        self.scan_with(scanner.as_ref())
+        system_scanner(options).map_err(|e| e.to_string())
     }
 
     /// Scan with `scanner`, then protect every install folder the library now lists (a game found by this scan
-    /// is protected before anything is built near it). The real scan is [`scan`](Self::scan); tests give their own.
+    /// is protected before anything is built near it). The real one is [`scanner`](Self::scanner); tests give their own.
     pub(crate) fn scan_with(&self, scanner: &dyn GameScanner) -> Result<ScanView, String> {
         let library = self.library()?;
         let scan = library.scan(scanner).map_err(|e| e.to_string())?;
@@ -393,6 +393,25 @@ impl AppState {
             protect_installs(library, manager);
         }
         Ok(scan)
+    }
+
+    /// As [`scan_with`](Self::scan_with), but SUL does it by itself. Gives the ids of the games that are new, or `None` when nothing
+    /// changed. The drives belong to a game that runs: then the next look finds what is new.
+    pub(crate) fn look_with(
+        &self,
+        scanner: &dyn GameScanner,
+    ) -> Result<Option<Vec<String>>, String> {
+        if somebody_plays(&self.steam, &self.player) {
+            return Ok(None);
+        }
+        let library = self.library()?;
+        let new = library.look(scanner).map_err(|e| e.to_string())?;
+        if new.is_some()
+            && let Ok(manager) = self.manager()
+        {
+            protect_installs(library, manager);
+        }
+        Ok(new)
     }
 
     fn matrix(&self, game_id: &str) -> Result<MatrixView, String> {
@@ -509,10 +528,15 @@ impl AppState {
     }
 }
 
+/// Whether a game runs, one of Steam or another.
+fn somebody_plays(steam: &SteamManager, player: &Player) -> bool {
+    steam.game_running() || !player.now().is_empty()
+}
+
 /// The warm-up, which gives way to a game that runs.
 fn warmer(steam: &SteamManager, player: &Player) -> Warmer {
     let (steam, player) = (steam.clone(), player.clone());
-    Warmer::system(move || steam.game_running() || !player.now().is_empty())
+    Warmer::system(move || somebody_plays(&steam, &player))
 }
 
 /// Tell the build manager which folders the library lists as installs, so they are protected before anything is read or written
@@ -580,7 +604,15 @@ pub async fn list_games(state: State<'_, AppState>) -> Result<Vec<GameView>, Str
 #[tauri::command]
 pub async fn scan_games_command(state: State<'_, AppState>) -> Result<ScanView, String> {
     let app = state.inner().clone();
-    blocking(move || app.scan()).await
+    blocking(move || app.scan_with(&*app.scanner()?)).await
+}
+
+/// As [`scan_games_command`], but SUL does it by itself, so the page is told only what is new: the ids of those games, or `null` when
+/// nothing changed at all. While a game runs, SUL does not look.
+#[tauri::command]
+pub async fn look_for_games(state: State<'_, AppState>) -> Result<Option<Vec<String>>, String> {
+    let app = state.inner().clone();
+    blocking(move || app.look_with(&*app.scanner()?)).await
 }
 
 /// The owner says of one game whether it is for adults, whatever its folder and Steam say. Gives the game as it is listed now.
@@ -1805,11 +1837,24 @@ mod tests {
         end_of_the_warm_up(&state)
     }
 
+    #[test]
+    fn sul_looks_for_new_games_by_itself_but_not_while_one_is_played() {
+        let (dir, state) = state_with_a_game_that_runs(1);
+        let folder = dir.path().join("New Game");
+        let new = InstalledGame::new("new-game", "New Game", folder, GameSource::DriveScan);
+        let look = |state: &AppState| state.look_with(&Found(new.clone()));
+        state.look_around().unwrap();
+        assert_eq!(look(&state), Ok(None), "its drive belongs to the game");
+        let state = state.with_player(Player::new(Endless(vec![]), [Duration::ZERO; 2]));
+        assert_eq!(look(&state), Ok(Some(vec!["new-game".to_owned()])));
+        assert_eq!(look(&state), Ok(None), "nothing is new");
+    }
+
     #[cfg(not(windows))]
     #[test]
     fn scanning_reports_that_it_needs_windows() {
         let (_dir, state) = state_with(&Opened::default());
-        let error = state.scan().unwrap_err();
+        let error = state.scanner().err().unwrap();
         assert!(error.to_lowercase().contains("windows"), "{error}");
     }
 

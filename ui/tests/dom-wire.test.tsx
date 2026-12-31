@@ -15,6 +15,7 @@ import { tauriFastDriveApi } from "../src/lib/fastDrive";
 import { tauriFoldersApi } from "../src/lib/folders";
 import { tauriHoursApi } from "../src/lib/hours";
 import { tauriLibraryApi } from "../src/lib/library";
+import { tauriNewGamesApi } from "../src/lib/newGames";
 import { tauriNewVersionApi } from "../src/lib/newVersion";
 import { tauriOnlineApi } from "../src/lib/online";
 import { tauriPicturesApi } from "../src/lib/pictures";
@@ -98,6 +99,7 @@ describe("commands the UI sends", () => {
     await lib.start("g", null);
     await lib.programs("g");
     await lib.running();
+    await tauriNewGamesApi()!.look();
     const warm = tauriWarmApi()!;
     await warm.games();
     await warm.view();
@@ -159,7 +161,7 @@ describe("commands the UI sends", () => {
   test("every app command the UI sends is registered in src-tauri", async () => {
     const registered = new Set(registeredCommands());
     const sent = (await everythingTheUiSends()).map((c) => c.cmd).filter((c) => !c.startsWith("plugin:"));
-    assert.deepEqual([...new Set(sent)].sort(), ["achievements_of", "achievements_view", "app_info", "crashes_view", "discord_set_enabled", "fan_art_choose", "fan_art_of", "fan_art_remove_key", "fan_art_save_key", "fan_art_search", "fast_drive", "folders_add", "folders_remove", "folders_view", "game_cover", "get_game_matrix", "hours_forget", "hours_view", "launch_game_command", "library_mark_adult", "list_games", "newest_version", "online_adult_too", "online_cards", "online_choose", "online_look_up", "online_of", "online_remove_key", "online_save_key", "online_search", "online_small_cover", "online_stop", "online_view", "picture_add", "picture_small", "picture_use", "pictures_of", "pictures_open_folder", "play_game", "play_now", "play_programs", "scan_games_command", "show_in_steam", "update_feature_tick", "warm_games", "warm_start", "warm_stop", "warm_view"]);
+    assert.deepEqual([...new Set(sent)].sort(), ["achievements_of", "achievements_view", "app_info", "crashes_view", "discord_set_enabled", "fan_art_choose", "fan_art_of", "fan_art_remove_key", "fan_art_save_key", "fan_art_search", "fast_drive", "folders_add", "folders_remove", "folders_view", "game_cover", "get_game_matrix", "hours_forget", "hours_view", "launch_game_command", "library_mark_adult", "list_games", "look_for_games", "newest_version", "online_adult_too", "online_cards", "online_choose", "online_look_up", "online_of", "online_remove_key", "online_save_key", "online_search", "online_small_cover", "online_stop", "online_view", "picture_add", "picture_small", "picture_use", "pictures_of", "pictures_open_folder", "play_game", "play_now", "play_programs", "scan_games_command", "show_in_steam", "update_feature_tick", "warm_games", "warm_start", "warm_stop", "warm_view"]);
     for (const cmd of new Set(sent)) assert.ok(registered.has(cmd), `${cmd} is sent by the UI but not registered`);
   });
 

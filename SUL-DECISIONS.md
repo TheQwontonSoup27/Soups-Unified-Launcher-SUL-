@@ -2409,3 +2409,21 @@ The append-only rule applies to this file. Any future correction is a new D-NNNN
 - **Claude's calls** (the owner can overrule each): adult and joke pictures are left out for every game; squares first; twenty at a time; at most five questions before SUL shows what it has; nothing is fetched ahead for the whole library.
 - **Own code** (D-168): no new library. New are the questions to SteamGridDB, the list of what was offered, and the group on the page. The question which game it is, and the safe place for a key, serve IGDB and SteamGridDB alike now.
 - **Rationale**: for many games neither Steam nor IGDB has a picture that fits a square card, and SteamGridDB has pictures made for exactly that.
+
+### D-232 — The folder of a game stands between its picture and its buttons (2026-12-30)
+
+- **Status**: the owner asked for it on 2026-12-30: "put the path in between the game icon and the buttons, to do this, move the picture up a little and move the buttons down a little on the pannel so the path is tucker right in between the two". Built, tested, and looked at in SUL's real window on the owner's PC, unseen.
+- **Decision**: the folder has a row of its own on the card, below the picture and above the buttons. Before, it was one more line of the text beside the picture. The picture stands a little higher and the buttons a little lower: there are 14 pixels above and below them instead of 18, and the lines beside the picture are a little closer together.
+- **What it brings besides**: the folder has the whole width of the card now, so fewer are cut off. A pointer that rests on it still shows all of it.
+- **Own code** (D-168): one row in another place, and a few rules of the style sheet. No new library.
+
+### D-233 — SUL looks for new games by itself (2026-12-30)
+
+- **Status**: Claude's idea. The owner was shown it on the same day and can overrule it. Built, tested, and looked at in SUL's real window on the owner's PC, unseen, with a copy of a library that lacked one game.
+- **Decision**: (1) When SUL opens, the saved list stands there at once, and SUL looks through the PC behind it, in the same places as "Scan for games". It looks again when the owner comes back to SUL's window, at most once a minute. (2) A new game is in the list right away, and the line at the top names it. (3) While a game runs SUL does not look: the drives belong to the game. (4) A box under "Your folders" switches it off.
+- **Why**: before, a game that was installed was missing until the owner pressed "Scan for games", and nothing said so.
+- **What is said**: a look that takes longer than half a second is announced, because a drive that sleeps needs some seconds to wake up. Nothing is said about new games marked NSFW: they are shown only while their button is pressed. A look that fails is not announced either, because nobody asked for it; the button still says what is wrong.
+- **Two scans at once**: the button can be pressed while SUL looks. The scan that began later counts, so an older one cannot take out a game that was installed meanwhile. A scan that changes nothing does not write the list any more.
+- **Limits**: SUL does not watch the drives. A game that is installed while SUL's window is in front comes with the next look, or with the button.
+- **Own code** (D-168): when to look, and which of two scans counts. No new library.
+- **Rationale**: a list of games is worth something only when it is complete.

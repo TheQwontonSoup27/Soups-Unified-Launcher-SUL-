@@ -184,6 +184,14 @@ export function describeScan(scan: ScanView): string {
   return `Found ${found} ${noun}${parts.length > 0 ? ` (${parts.join(", ")})` : ""}.${kept}`;
 }
 
+/** What is said about the games that SUL found by itself, or null. Those for adults are shown only while their button is pressed, so nothing is said about them. */
+export function describeNew(games: GameView[]): string | null {
+  const names = games.filter((g) => !g.adult).map((g) => g.name);
+  if (names.length === 0) return null;
+  const rest = names.length - 3;
+  return `New: ${names.slice(0, 3).join(", ")}${rest > 0 ? ` and ${rest} more` : ""}.`;
+}
+
 /**
  * The games that match a search. Every word typed must appear, in any order and in any case, in the
  * game's name, its publisher, its categories or the words for where it comes from ("Steam", "Epic Games"...).
@@ -210,6 +218,7 @@ export interface LibraryState {
   matrices: Record<string, MatrixView>;
   expanded: Record<string, true>;
   scanning: boolean;
+  /** What came of the last scan, or which games SUL found by itself since. */
   scanSummary: string | null;
   /** A problem with the library as a whole (reading it, scanning it, saving a mark in it). */
   error: string | null;
@@ -335,6 +344,13 @@ export class LibraryController implements LibraryActions {
     } catch {
       // Then the page keeps what it knew.
     }
+  }
+
+  /** Read the list again, because SUL found by itself that it has changed, and name those of these games that are new. */
+  async renew(ids: string[]): Promise<void> {
+    await this.freshen();
+    const said = describeNew(this.state.games.filter((g) => ids.includes(g.id)));
+    if (said !== null) this.set({ scanSummary: said });
   }
 
   /** Ask which games run. */

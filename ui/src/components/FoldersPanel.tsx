@@ -4,18 +4,33 @@ import { Drawer } from "./Drawer";
 import { FoldersController, tauriFoldersApi, type FolderView, type FoldersApi } from "../lib/folders";
 import { ADULT, ADULT_MEANS } from "../lib/kinds";
 import type { GameView } from "../lib/library";
+import type { NewGamesController } from "../lib/newGames";
 
 const describeGames = (n: number) => (n === 0 ? "No games found" : n === 1 ? "1 game found" : `${n} games found`);
 
 /**
  * For the head of the library: the folders SUL searches because the owner said so. `api` is the backend to use; `undefined` means
  * the real one and `null` means none. `games` are the games the library lists: when they change, the folders are asked for again.
+ * `finder` finds new games by itself, unless the owner says no here.
  * After a change `onChanged` has to scan. It gets the category of an added folder and whether it is for adults: the owner now wants to
  * see the games in it.
  */
-export function FoldersPanel({ api, games, scanning, onChanged }: { api?: FoldersApi | null; games: GameView[]; scanning: boolean; onChanged: (added?: Pick<FolderView, "kind" | "adult">) => void }) {
+export function FoldersPanel({
+  api,
+  games,
+  scanning,
+  finder,
+  onChanged,
+}: {
+  api?: FoldersApi | null;
+  games: GameView[];
+  scanning: boolean;
+  finder: NewGamesController;
+  onChanged: (added?: Pick<FolderView, "kind" | "adult">) => void;
+}) {
   const controller = useMemo(() => new FoldersController(api === undefined ? tauriFoldersApi() : api), [api]);
   const { folders, busy, error } = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
+  const { wanted } = useSyncExternalStore(finder.subscribe, finder.getSnapshot, finder.getSnapshot);
   const [path, setPath] = useState("");
   const [kind, setKind] = useState("");
   const [adult, setAdult] = useState(false);
@@ -46,6 +61,11 @@ export function FoldersPanel({ api, games, scanning, onChanged }: { api?: Folder
           Is a game missing? SUL finds games from stores and in the usual places by itself. For games in another folder, paste the path of that folder here: in File Explorer, click the folder with the
           right mouse button and choose “Copy as path”. One folder can hold many games. SUL only reads in it.
         </p>
+        {finder.hasBackend && (
+          <label>
+            <input type="checkbox" checked={wanted} onChange={(e) => finder.want(e.target.checked)} /> Look for new games by itself, when SUL opens and when you come back to it
+          </label>
+        )}
         {error && (
           <p className="matrix-error" role="alert">
             {error}

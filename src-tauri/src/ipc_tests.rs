@@ -1117,13 +1117,14 @@ fn play_asks_steam_for_that_app_and_only_that() {
 #[cfg(not(windows))]
 #[test]
 fn scanning_off_windows_says_so_instead_of_returning_an_empty_library() {
-    let e = shell(vec![])
-        .call("scan_games_command", json!({}))
-        .unwrap_err();
-    assert!(
-        e.as_str().unwrap().to_lowercase().contains("windows"),
-        "{e}"
-    );
+    let shell = shell(vec![]);
+    for cmd in ["scan_games_command", "look_for_games"] {
+        let e = shell.call(cmd, json!({})).unwrap_err();
+        assert!(
+            e.as_str().unwrap().to_lowercase().contains("windows"),
+            "{e}"
+        );
+    }
 }
 
 /// On the Windows runner this scans the real machine through the real command.
@@ -1141,6 +1142,8 @@ fn scanning_on_windows_answers_with_the_summary_the_page_reads() {
         listed, scan["games"],
         "the scan was saved: listing afterwards gives the same games"
     );
+    let found = shell.call("look_for_games", json!({}));
+    assert_eq!(found, Ok(Value::Null), "nothing is new a moment later");
 }
 
 #[test]
@@ -2651,30 +2654,33 @@ fn a_slot_is_rolled_back_through_the_command_to_the_build_that_was_active_before
 #[test]
 fn a_game_found_by_a_scan_is_protected_at_once_so_a_root_inside_it_is_refused() {
     use tauri::Manager;
-    // The library starts empty, so only the protection after the scan can know this folder.
-    let shell = shell(vec![]);
-    let base = shell._dir.path().canonicalize().unwrap();
-    let install = base.join("Games").join("Found Later");
-    std::fs::create_dir_all(install.join("data")).unwrap();
-    let mut found = game("gog-9", "Found Later", GameSource::Gog, Some("9"));
-    found.install_dir = install.clone();
-    shell
-        ._app
-        .state::<AppState>()
-        .scan_with(&Found(vec![found]))
-        .unwrap();
+    for by_itself in [false, true] {
+        // The library starts empty, so only the protection after the scan can know this folder.
+        let shell = shell(vec![]);
+        let base = shell._dir.path().canonicalize().unwrap();
+        let install = base.join("Games").join("Found Later");
+        std::fs::create_dir_all(install.join("data")).unwrap();
+        let mut found = game("gog-9", "Found Later", GameSource::Gog, Some("9"));
+        found.install_dir = install.clone();
+        let (state, scanner) = (shell._app.state::<AppState>(), Found(vec![found]));
+        if by_itself {
+            state.look_with(&scanner).unwrap().unwrap();
+        } else {
+            state.scan_with(&scanner).unwrap();
+        }
 
-    let refusal = shell
-        .call(
-            "manager_add_root",
-            json!({ "id": "bad", "label": "Bad", "path": install.join("data").to_str().unwrap(), "kind": "builds" }),
-        )
-        .unwrap_err();
-    assert!(
-        refusal.as_str().unwrap().to_lowercase().contains("protect"),
-        "{refusal}"
-    );
-    assert!(!install.join("data/.sul-root.json").exists());
+        let refusal = shell
+            .call(
+                "manager_add_root",
+                json!({ "id": "bad", "label": "Bad", "path": install.join("data").to_str().unwrap(), "kind": "builds" }),
+            )
+            .unwrap_err();
+        assert!(
+            refusal.as_str().unwrap().to_lowercase().contains("protect"),
+            "{refusal}"
+        );
+        assert!(!install.join("data/.sul-root.json").exists());
+    }
 }
 
 // ---- Mods (old spec 2.1) ----

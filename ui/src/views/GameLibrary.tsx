@@ -27,6 +27,7 @@ import { HoursController } from "../lib/hours";
 import { ADULT, isAdult, useKind } from "../lib/kinds";
 import { LOOK_MS, LibraryController, PLAY_POLL_MS, filterGames, tauriLibraryApi, type GameView, type LibraryApi } from "../lib/library";
 import type { ManagerApi } from "../lib/manager";
+import { NewGamesController } from "../lib/newGames";
 import type { NewVersionApi } from "../lib/newVersion";
 import { OnlineController, type Cards } from "../lib/online";
 import { tauriPicturesApi, type PicturesApi } from "../lib/pictures";
@@ -51,9 +52,9 @@ function headline(game: string): Status {
  * backend of the categories and the game details, `warmApi` the one of the warm-up, `fastDriveApi` the one of the advice about the
  * fast drive, `foldersApi` the one of the folders the owner added, `newVersionApi` the one of the new versions in the details,
  * `storeApi` the one of what Steam's store says, `crashesApi` the one of the crashes and `picturesApi` the one of the pictures that a
- * game can have, treated the same way. `hours`, `covers` and `online` are the app's one controller of the hours, its one store of the
- * pictures on the cards and its one controller for looking games up; without them the cards say nothing about hours and have no
- * picture, and nothing is known from the internet.
+ * game can have, treated the same way. `hours`, `covers`, `online` and `newGames` are the app's one controller of the hours, its one
+ * store of the pictures on the cards, its one controller for looking games up and the one that finds new games by itself; without them
+ * the cards say nothing about hours and have no picture, nothing is known from the internet and only a scan finds games.
  */
 export default function GameLibrary({
   api,
@@ -70,6 +71,7 @@ export default function GameLibrary({
   hours,
   covers,
   online,
+  newGames,
   query = "",
 }: {
   api?: LibraryApi | null;
@@ -86,6 +88,7 @@ export default function GameLibrary({
   hours?: HoursController;
   covers?: Covers;
   online?: OnlineController;
+  newGames?: NewGamesController;
   query?: string;
 }) {
   const controller = useMemo(() => new LibraryController(api === undefined ? tauriLibraryApi() : api), [api]);
@@ -125,6 +128,12 @@ export default function GameLibrary({
   useEffect(() => {
     void controller.load();
   }, [controller]);
+
+  const finder = useMemo(() => newGames ?? new NewGamesController(null), [newGames]);
+  const look = useSyncExternalStore(finder.subscribe, finder.getSnapshot, finder.getSnapshot);
+  useEffect(() => {
+    if (look.news > 0) void controller.renew(finder.take());
+  }, [controller, finder, look.news]);
 
   useEffect(() => {
     void catalogue.load();
@@ -203,15 +212,20 @@ export default function GameLibrary({
               ? "Scanning the registry, Steam libraries, drives and your folders…"
               : summary !== null
                 ? summary + leftOut
-                : (state.scanSummary ??
-                  (state.loaded && state.games.length === 0
-                    ? "No games yet. Scan to find the ones installed on this computer."
-                    : "Scans only read: nothing is installed, moved or changed."))}
+                : look.slow
+                  ? state.games.length === 0
+                    ? "Looking for the games on this computer…"
+                    : "Looking for new games…"
+                  : (state.scanSummary ??
+                    (state.loaded && state.games.length === 0
+                      ? "No games yet. Scan to find the ones installed on this computer."
+                      : "Scans only read: nothing is installed, moved or changed."))}
         </p>
         <FoldersPanel
           api={foldersApi === undefined && api !== undefined ? null : foldersApi}
           games={state.games}
           scanning={state.scanning}
+          finder={finder}
           onChanged={(added) =>
             void controller.scan().then(() => {
               if (!added) return;
