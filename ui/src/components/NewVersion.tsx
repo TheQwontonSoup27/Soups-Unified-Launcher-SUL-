@@ -9,9 +9,9 @@ import { useNotice } from "./useNotice";
 /**
  * In the details of a Steam game that got a new version since it was last played: when, whether it is on this PC, and what can help
  * if the game does not start any more. Nothing is shown when there is none. `api` is the backend to use; `undefined` means the real
- * one and `null` means none.
+ * one and `null` means none. `onWhatIsNew` shows what changed; without it, Steam does.
  */
-export function NewVersion({ game, hours, api }: { game: GameView; hours?: GameHours; api?: NewVersionApi | null }) {
+export function NewVersion({ game, hours, api, onWhatIsNew }: { game: GameView; hours?: GameHours; api?: NewVersionApi | null; onWhatIsNew?: () => void }) {
   const { id, steam_app_id: app } = game;
   const backend = useMemo(() => (api === undefined ? tauriNewVersionApi() : api), [api]);
   const [here, setHere] = useState<NewestHere | null>(null);
@@ -39,7 +39,7 @@ export function NewVersion({ game, hours, api }: { game: GameView; hours?: GameH
           : `Steam has an update for this game${left ? `: ${left} still to load` : ""}.`}
       </p>
       <div className="row">
-        <button type="button" className="btn btn-ghost" onClick={() => tell(backend.show(app, "news"), "Asked Steam to show what is new.")}>
+        <button type="button" className="btn btn-ghost" onClick={onWhatIsNew ?? (() => tell(backend.show(app, "news"), "Asked Steam to show what is new."))}>
           What is new
         </button>
         <button type="button" className="btn btn-ghost" onClick={() => tell(backend.show(app, "properties"), "Asked Steam to open the game.")}>

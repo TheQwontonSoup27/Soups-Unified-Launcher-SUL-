@@ -21,6 +21,7 @@
 //! | How long the games were played: Steam's totals, written down day by day                                | [`hours`]      |
 //! | Which achievements are unlocked, of all games together                                                | [`achievements`] |
 //! | Why a game crashed, from what Windows wrote down                                                      | [`crashes`]    |
+//! | Which versions of a game were on this PC, and since when                                              | [`versions`]   |
 //! | Discord Rich Presence over local IPC (opt-in)                                                         | [`discord`]    |
 //!
 //! Depends on `sul-core`, and on `sul-stats` for the rules of the hours. The optional `steam` feature turns on the real Steamworks bindings.
@@ -52,4 +53,5 @@ pub mod registry;
 mod runs;
 pub mod service;
 pub mod steam;
+pub mod versions;
 pub mod warm;

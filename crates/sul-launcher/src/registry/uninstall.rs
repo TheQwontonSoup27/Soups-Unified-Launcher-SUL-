@@ -15,7 +15,7 @@ use super::access::{Hive, KeyPath, RawKey, RegistryAccess, View};
 use super::paths::{
     clean_dir, name_id, normalize_key, parse_command_path, store_id, windows_parent,
 };
-use super::{GameSource, InstalledGame, expand_env, launchers};
+use super::{GameSource, InstalledGame, expand_env, launchers, version_text};
 use sul_core::Result;
 
 const UNINSTALL: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall";
@@ -81,6 +81,7 @@ struct Candidate {
     name: String,
     dir: String,
     publisher: Option<String>,
+    version: Option<String>,
     /// The other launcher that takes it off the PC.
     launcher: Option<&'static str>,
 }
@@ -145,6 +146,7 @@ fn candidate(key: &RawKey) -> Option<Candidate> {
         name: name.to_owned(),
         dir: install_dir(key, launcher)?,
         publisher: key.string("Publisher").map(str::to_owned),
+        version: key.string("DisplayVersion").and_then(version_text),
         launcher,
     })
 }
@@ -176,6 +178,7 @@ fn into_game(c: Candidate) -> InstalledGame {
     InstalledGame {
         store_id: app_id.map(str::to_owned),
         publisher: c.publisher,
+        version: c.version,
         launcher: c.launcher.filter(|_| app_id.is_none()).map(str::to_owned),
         ..InstalledGame::new(id, c.name, c.dir, source)
     }
@@ -398,11 +401,13 @@ mod tests {
         let more = [
             ("InstallLocation", r"F:\Foo Craft"),
             ("Publisher", "Foo Studio"),
+            ("DisplayVersion", "1.2.3"),
         ];
         assert_eq!(
             entry_of_a_launcher("Foo Craft", command, &more),
             [InstalledGame {
                 publisher: Some("Foo Studio".into()),
+                version: Some("1.2.3".into()),
                 launcher: Some("Battle.net".into()),
                 ..InstalledGame::new(
                     name_id("reg", "Foo Craft", "Foo"),

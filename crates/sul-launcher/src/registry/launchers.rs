@@ -13,7 +13,7 @@ use serde::Deserialize;
 
 use super::access::{Hive, KeyPath, RegistryAccess, View};
 use super::paths::{clean_dir, name_id};
-use super::{GameSource, InstalledGame, expand_env, path_key};
+use super::{GameSource, InstalledGame, expand_env, path_key, version_text};
 use crate::fsys::{DirEntryInfo, FileSystem};
 use sul_core::Result;
 
@@ -96,6 +96,8 @@ struct EpicItem {
     /// Epic installs other things than games, too: its engine, for example.
     #[serde(default)]
     app_categories: Vec<String>,
+    #[serde(default)]
+    app_version_string: String,
 }
 
 impl EpicItem {
@@ -103,6 +105,20 @@ impl EpicItem {
         (self.main_game_app_name.is_empty() || self.main_game_app_name == self.app_name)
             && self.app_categories.iter().any(|one| one == "games")
     }
+}
+
+/// The version of the Xbox game in `dir`. Every one of them brings a file that says what it is.
+pub(super) fn xbox_version<F: FileSystem + ?Sized>(fs: &F, dir: &Path) -> Option<String> {
+    let config = dir.join("Content").join("MicrosoftGame.config");
+    version_in(&fs.read_to_string(&config).ok()?)
+}
+
+/// `1.0.0.0` in `<Identity Name="Foo" Publisher="CN=Foo Studio" Version="1.0.0.0"/>`.
+fn version_in(config: &str) -> Option<String> {
+    let (identity, _) = config.split_once("<Identity")?.1.split_once('>')?;
+    let mut parts = identity.split_whitespace();
+    let version = parts.find_map(|part| part.strip_prefix("Version=\""))?;
+    version_text(version.split_once('"')?.0)
 }
 
 /// Where Epic keeps its lists.
@@ -122,8 +138,13 @@ pub(super) fn of_epic<F: FileSystem + ?Sized>(fs: &F, lists: &Path) -> Vec<Insta
                 tracing::warn!(file = %file.name, %error, "one of Epic's lists could not be read");
             })
             .ok()?;
-        item.is_a_game()
-            .then(|| listed(&item.install_location, Some(&item.display_name), EPIC))?
+        let game = item
+            .is_a_game()
+            .then(|| listed(&item.install_location, Some(&item.display_name), EPIC))??;
+        Some(InstalledGame {
+            version: version_text(&item.app_version_string),
+            ..game
+        })
     };
     let files = fs.list_dir(lists).unwrap_or_default();
     files.into_iter().filter_map(read).collect()
@@ -279,6 +300,54 @@ mod tests {
         );
         for game in &games {
             validate_game_id(&game.id).unwrap();
+        }
+    }
+
+    #[test]
+    fn epics_lists_tell_the_version() {
+        let foo = item("Foo", r"F:\Play\Foo", "abc", "abc", GAME);
+        let with = |version: &str| {
+            let mut item: serde_json::Value = serde_json::from_str(&foo).unwrap();
+            item["AppVersionString"] = version.into();
+            epics(&[("1A2B.item", &item.to_string())])[0]
+                .version
+                .clone()
+        };
+        assert_eq!(with("1.0.7-shipping").as_deref(), Some("1.0.7-shipping"));
+        assert_eq!(with(" "), None);
+        assert_eq!(epics(&[("1A2B.item", &foo)])[0].version, None);
+    }
+
+    #[test]
+    fn an_xbox_game_tells_its_version_itself() {
+        let identity = r#"Name="Foo.Quest" Publisher="CN=Foo Studio""#;
+        for (config, version) in [
+            (
+                format!(
+                    "<?xml version=\"1.0\"?>\r\n<Game configVersion=\"1\">\r\n  <Identity {identity}\r\n    Version=\"1.4.0.0\"/>\r\n</Game>"
+                ),
+                Some("1.4.0.0"),
+            ),
+            (
+                format!(r#"<Game><Identity Version="2.0.1.0" {identity} /></Game>"#),
+                Some("2.0.1.0"),
+            ),
+            // Another version than that of the game.
+            (
+                format!(
+                    r#"<Game configVersion="1"><Identity {identity}/><Foo Version="9.9"/></Game>"#
+                ),
+                None,
+            ),
+            (
+                format!(r#"<Game><Identity {identity} MinVersion="9.9"/></Game>"#),
+                None,
+            ),
+            (r#"<Game><Identity Version=""/></Game>"#.into(), None),
+            ("<Identity Version=\"1.0".into(), None),
+            (String::new(), None),
+        ] {
+            assert_eq!(version_in(&config).as_deref(), version, "{config}");
         }
     }
 

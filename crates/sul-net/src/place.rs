@@ -14,15 +14,18 @@ pub enum Place {
     SteamGridDb,
     /// Has SteamGridDB's pictures.
     SteamGridDbPictures,
+    /// Has what the makers of a game write about it on Steam, for everyone and without a key.
+    SteamNews,
 }
 
 impl Place {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::TwitchSignIn,
         Self::Igdb,
         Self::IgdbPictures,
         Self::SteamGridDb,
         Self::SteamGridDbPictures,
+        Self::SteamNews,
     ];
 
     pub const fn host(self) -> &'static str {
@@ -32,6 +35,7 @@ impl Place {
             Self::IgdbPictures => "images.igdb.com",
             Self::SteamGridDb => "www.steamgriddb.com",
             Self::SteamGridDbPictures => "cdn2.steamgriddb.com",
+            Self::SteamNews => "api.steampowered.com",
         }
     }
 }

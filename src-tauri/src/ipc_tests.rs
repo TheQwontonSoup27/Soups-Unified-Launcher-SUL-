@@ -18,7 +18,7 @@ use sul_launcher::registry::{
     SteamLibrary, SteamStore,
 };
 use sul_launcher::service::LibraryService;
-use sul_launcher::steam::{ClientProbe, SteamManager, UrlOpener};
+use sul_launcher::steam::{ClientProbe, SteamAppInfo, SteamManager, UrlOpener};
 use tauri::http::HeaderMap;
 use tauri::ipc::{CallbackFn, InvokeBody, InvokeResponseBody};
 use tauri::test::{
@@ -248,6 +248,9 @@ fn shell_with(
         json!({ "id": 7, "name": "Alpha", "genres": [{ "id": 1, "name": "Puzzle" }], "cover": { "id": 1, "image_id": "co7" } }),
         json!({ "id": 8, "name": "Alpha Zero", "cover": { "id": 2, "image_id": "co8" } }),
         json!({ "id": 9, "name": "Grown Up", "themes": [{ "id": 42, "name": "Erotic" }], "cover": { "id": 3, "image_id": "co9" } }),
+    ]).with_posts(553_850, vec![
+        json!({ "title": "Patch 1.1", "date": 2000, "contents": "[list][*]Soup[/list]", "feedname": "steam_community_announcements" }),
+        json!({ "title": "Hello", "date": 1000, "contents": "Soon", "feedname": "steam_community_announcements" }),
     ]));
     let vault = Arc::new(MadeUpVault::default());
     let state = state
@@ -530,6 +533,7 @@ fn every_command_the_page_knows_is_reachable_and_its_refusals_are_in_the_log() {
         ("fast_drive", json!({ "utcOffsetMinutes": 0 })),
         ("show_in_steam", json!({ "appId": 480, "page": "news" })),
         ("newest_version", json!({ "gameId": "x" })),
+        ("game_versions", json!({ "gameId": "x" })),
         ("crashes_view", json!({})),
         ("hours_view", json!({ "utcOffsetMinutes": 0 })),
         ("hours_forget", json!({})),
@@ -554,6 +558,7 @@ fn every_command_the_page_knows_is_reachable_and_its_refusals_are_in_the_log() {
         ("fan_art_of", json!({ "gameId": "x", "more": false })),
         ("fan_art_search", json!({ "name": "x" })),
         ("fan_art_choose", json!({ "gameId": "x", "fanId": null })),
+        ("online_news", json!({ "gameId": "x", "until": null })),
         ("folders_view", json!({})),
         (
             "folders_add",
@@ -1398,6 +1403,24 @@ fn the_page_learns_whether_the_newest_version_of_a_game_is_here() {
     assert_eq!(here("gog-1"), Ok(json!(null)));
 }
 
+/// When one is written down is tested where that is written (`sul_launcher::versions`).
+#[test]
+fn the_page_learns_which_versions_of_a_game_were_here() {
+    let mut games = steam_and_gog();
+    games[0].steam = Some(SteamAppInfo {
+        build_id: Some("9".into()),
+        updated: Some(1_760_000_000),
+        ..SteamAppInfo::default()
+    });
+    let shell = shell(games);
+    let versions = |id: &str| shell.call("game_versions", json!({ "gameId": id }));
+    assert_eq!(
+        versions("steam-553850"),
+        Ok(json!([{ "name": "9", "since": 1_760_000_000 }]))
+    );
+    assert_eq!(versions("gog-1"), Ok(json!([])));
+}
+
 /// How the reason is found is tested where that is written (`sul_launcher::crashes`).
 #[test]
 fn the_page_learns_why_the_games_crashed() {
@@ -1625,6 +1648,32 @@ fn the_page_gets_the_picture_of_a_game_as_it_is() {
         let why = format!("the library has no game {id:?}");
         assert_eq!(unknown, Err(json!(why)));
     }
+}
+
+/// How a post is read, and which games there are posts about, is tested where that is written (`sul_net`).
+#[test]
+fn the_page_reads_what_is_written_on_steam_about_a_game() {
+    let shell = shell(steam_and_gog());
+    let news = |id: &str, until: Option<u64>| {
+        shell.call("online_news", json!({ "gameId": id, "until": until }))
+    };
+    let line = |kind: &str, text: &str| json!([{ "kind": kind, "depth": 0, "spoiler": false, "text": text }]);
+    let patch =
+        json!({ "at": 2000, "title": "Patch 1.1", "update": true, "lines": line("point", "Soup") });
+    let hello =
+        json!({ "at": 1000, "title": "Hello", "update": false, "lines": line("text", "Soon") });
+    let with = |posts: Value| {
+        Ok(json!({ "state": "here", "app": 553_850, "found": null, "posts": posts, "older": null }))
+    };
+    assert_eq!(news("steam-553850", None), with(json!([patch, hello])));
+    assert_eq!(news("steam-553850", Some(1500)), with(json!([hello])));
+    assert_eq!(
+        news("gog-1", None),
+        Ok(json!({ "state": "nowhere", "why": "no_key" }))
+    );
+    let heard = shell.internet.heard();
+    assert_eq!(heard.len(), 2);
+    assert!(heard.iter().all(|heard| heard.to == Place::SteamNews));
 }
 
 /// Which game is which, and what can go wrong, is tested where that is written (`sul_net`).
@@ -4190,7 +4239,9 @@ fn a_game_the_library_does_not_list_is_refused_by_every_command_that_names_one()
         ("picture_use", json!({ "gameId": "ghost", "which": null })),
         ("pictures_open_folder", json!({ "gameId": "ghost" })),
         ("newest_version", json!({ "gameId": "ghost" })),
+        ("game_versions", json!({ "gameId": "ghost" })),
         ("online_of", json!({ "gameId": "ghost" })),
+        ("online_news", json!({ "gameId": "ghost", "until": null })),
         (
             "online_choose",
             json!({ "gameId": "ghost", "igdbId": null }),

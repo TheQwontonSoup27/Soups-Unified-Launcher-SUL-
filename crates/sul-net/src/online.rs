@@ -21,6 +21,7 @@ use crate::choose::{self, Choice};
 use crate::fan_art::{FanArt, Gallery};
 use crate::igdb::{Hit, Igdb, OnlinePage, Shows, Size, Trouble};
 use crate::key::{FanKey, Key, NotAKey};
+use crate::news::{News, Post, Posts};
 use crate::vault::{Locked, Vault};
 
 /// For how long SUL takes an answer as good, in seconds: 90 days.
@@ -108,6 +109,41 @@ pub trait Library: Send {
     fn has_picture(&self, id: &str) -> bool;
     /// Whether these games are for adults, as IGDB says. Gives those that the library counts among them only since then.
     fn mark(&self, said: &[(String, bool)]) -> Vec<String>;
+}
+
+/// What the makers of a game write about it on Steam.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub enum GameNews {
+    Here {
+        /// The number of the game in Steam's shop.
+        app: u32,
+        /// What IGDB calls the game, when SUL found it there with IGDB's help. The number of a game from Steam says which one it is.
+        found: Option<String>,
+        /// The newest first.
+        posts: Vec<Post>,
+        /// Older ones come when SUL is asked with this.
+        older: Option<u64>,
+    },
+    Nowhere {
+        why: WhyNoNews,
+    },
+}
+
+/// Why SUL does not know which game on Steam it is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WhyNoNews {
+    /// It is not from Steam, and SUL finds it there only with IGDB's help.
+    NoKey,
+    /// It is a game for adults, and the owner wants those left out.
+    LeftOut,
+    /// SUL did not look it up on IGDB yet.
+    NotYet,
+    /// It is not clear which game on IGDB it is.
+    NotFound,
+    /// IGDB knows it, but on Steam it is not.
+    NotOnSteam,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -280,6 +316,9 @@ pub struct Online(Arc<Inner>);
 
 struct Inner {
     igdb: Igdb,
+    news: News,
+    /// Which numbers in Steam's shop IGDB gave for its games. SUL does not write them down.
+    in_steam: Mutex<BTreeMap<u64, Vec<u32>>>,
     vault: Box<dyn Vault<Key>>,
     book: Kept<Book>,
     gallery: Gallery,
@@ -299,17 +338,26 @@ impl Online {
         fan_vault: Box<dyn Vault<FanKey>>,
     ) -> sul_core::Result<Self> {
         let gallery = Gallery::open(folder, net.clone(), fan_vault)?;
-        Self::with(folder, Igdb::new(net), vault, gallery)
+        Self::with(
+            folder,
+            Igdb::new(net.clone()),
+            News::new(net),
+            vault,
+            gallery,
+        )
     }
 
     fn with(
         folder: &Path,
         igdb: Igdb,
+        news: News,
         vault: Box<dyn Vault<Key>>,
         gallery: Gallery,
     ) -> sul_core::Result<Self> {
         Ok(Self(Arc::new(Inner {
             igdb,
+            news,
+            in_steam: Mutex::default(),
             vault,
             gallery,
             book: Kept::open(folder.join("online.json"))?,
@@ -705,6 +753,57 @@ impl Online {
         Ok(self.0.igdb.picture(&one.id, one.shows, size)?)
     }
 
+    /// What the makers of a game write about it on Steam: the newest posts, or with `until` those that are not newer than that. SUL
+    /// keeps none of it.
+    pub fn news(&self, game: &GameView, until: Option<u64>) -> Result<GameNews> {
+        let nowhere = |why| Ok(GameNews::Nowhere { why });
+        if !self.may_ask(game) {
+            return nowhere(WhyNoNews::LeftOut);
+        }
+        let (apps, found) = match (game.steam_app_id, self.of(game)) {
+            (Some(app), _) => (vec![app], None),
+            (None, OnlineGame::Known { page, .. }) => match self.key() {
+                Err(Problem::NoKey(_)) => return nowhere(WhyNoNews::NoKey),
+                key => (self.in_steam(&key?, page.id)?, Some(page.name)),
+            },
+            (None, OnlineGame::NotAsked { why: Why::NotYet }) => {
+                return nowhere(WhyNoNews::NotYet);
+            }
+            (None, OnlineGame::NotAsked { .. }) => return nowhere(WhyNoNews::NoKey),
+            (None, _) => return nowhere(WhyNoNews::NotFound),
+        };
+        let Some(first) = apps.first().copied() else {
+            return nowhere(WhyNoNews::NotOnSteam);
+        };
+        // It can have more than one number there, such as one for a trial version.
+        for app in apps {
+            let Posts { posts, older } = self.0.news.of(app, until)?;
+            if !posts.is_empty() {
+                return Ok(GameNews::Here {
+                    app,
+                    found,
+                    posts,
+                    older,
+                });
+            }
+        }
+        Ok(GameNews::Here {
+            app: first,
+            found,
+            posts: Vec::new(),
+            older: None,
+        })
+    }
+
+    fn in_steam(&self, key: &Key, id: u64) -> Result<Vec<u32>> {
+        if let Some(apps) = lock(&self.0.in_steam).get(&id) {
+            return Ok(apps.clone());
+        }
+        let apps = self.0.igdb.in_steam(key, id)?;
+        lock(&self.0.in_steam).insert(id, apps.clone());
+        Ok(apps)
+    }
+
     /// The owner says which game on IGDB a game of `library` is, or with `None` that it is not there.
     pub fn choose(
         &self,
@@ -974,9 +1073,10 @@ pub(crate) mod tests {
 
     fn open(folder: &Path, net: &Arc<MadeUp>, vault: &Arc<MadeUpVault>) -> Online {
         let igdb = Igdb::with_wait(net.clone(), |_| {});
+        let news = News::new(net.clone());
         let vaults = (Box::new(vault.clone()), Box::new(vault.clone()));
         let gallery = Gallery::open(folder, net.clone(), vaults.1).unwrap();
-        Online::with(folder, igdb, vaults.0, gallery).unwrap()
+        Online::with(folder, igdb, news, vaults.0, gallery).unwrap()
     }
 
     #[test]
@@ -1249,6 +1349,155 @@ pub(crate) mod tests {
         );
         let other = desk.online.fan_art(&games[0], false).unwrap();
         assert!(matches!(other, FanArt::Known { chosen: true, .. }));
+    }
+
+    /// This many posts about a game, the newest first.
+    fn posts(many: u64) -> Vec<Value> {
+        let post = |n: u64| {
+            json!({
+                "title": format!("Patch 1.{n}"), "contents": "Soup", "date": 1_000 + n,
+                "feedname": "steam_community_announcements",
+            })
+        };
+        (0..many).rev().map(post).collect()
+    }
+
+    /// The number in Steam's shop and the title of the newest post, or why there is none.
+    fn newest(desk: &Desk, game: &GameView) -> Result<(u32, Option<String>), WhyNoNews> {
+        match desk.online.news(game, None).unwrap() {
+            GameNews::Here { app, posts, .. } => Ok((app, posts.first().map(|p| p.title.clone()))),
+            GameNews::Nowhere { why } => Err(why),
+        }
+    }
+
+    /// The name of the game that SUL took this one for.
+    fn taken_for(desk: &Desk, game: &GameView) -> Option<String> {
+        match desk.online.news(game, None).unwrap() {
+            GameNews::Here { found, .. } => found,
+            GameNews::Nowhere { why } => panic!("{why:?}"),
+        }
+    }
+
+    #[test]
+    fn what_is_written_about_a_game_from_steam_needs_no_key() {
+        let net = MadeUp::default().with_posts(100, posts(150));
+        let desk = Desk::new(net, MadeUpVault::default());
+        let quest = of_steam(100, "Soup Quest");
+        assert_eq!(
+            newest(&desk, &quest),
+            Ok((100, Some("Patch 1.149".to_owned())))
+        );
+        assert_eq!(desk.asked(), [Place::SteamNews]);
+
+        let GameNews::Here { posts, older, .. } = desk.online.news(&quest, None).unwrap() else {
+            panic!("no posts");
+        };
+        let GameNews::Here {
+            posts: rest,
+            older: none,
+            ..
+        } = desk.online.news(&quest, older).unwrap()
+        else {
+            panic!("no older posts");
+        };
+        assert_eq!((posts.len() + rest.len(), none), (150, None));
+        assert_eq!(rest.last().unwrap().title, "Patch 1.0");
+
+        // Its makers wrote nothing there.
+        assert_eq!(newest(&desk, &of_steam(200, "Stew")), Ok((200, None)));
+        // Its number says which one it is.
+        assert_eq!(taken_for(&desk, &quest), None);
+    }
+
+    #[test]
+    fn a_game_from_elsewhere_is_found_on_steam_through_igdb() {
+        // It has two numbers there, and nothing is written about the first one.
+        let net = MadeUp::new([
+            igdb_game(3, "Stew"),
+            igdb_game(4, "Broth"),
+            igdb_game(5, "Toast"),
+        ])
+        .in_steam(&[(10, 3), (20, 3), (30, 5)])
+        .with_posts(20, posts(2));
+        let desk = Desk::with_key(net);
+        let [stew, broth, toast] =
+            [("a", "Stew"), ("b", "Broth"), ("c", "Toast")].map(|(id, name)| game(id, name));
+        desk.look_up(&[stew.clone(), broth.clone(), toast.clone()]);
+        desk.net.heard();
+        assert_eq!(newest(&desk, &stew), Ok((20, Some("Patch 1.1".to_owned()))));
+        let steam = [Place::SteamNews, Place::SteamNews];
+        assert_eq!(desk.asked(), [Place::Igdb, steam[0], steam[1]]);
+        // Its numbers are asked for once.
+        newest(&desk, &stew).unwrap();
+        assert_eq!(desk.asked(), steam);
+        assert_eq!(newest(&desk, &broth), Err(WhyNoNews::NotOnSteam));
+        assert_eq!(newest(&desk, &toast), Ok((30, None)));
+
+        // The owner is told which game SUL took it for.
+        for (game, name) in [(&stew, "Stew"), (&toast, "Toast")] {
+            assert_eq!(taken_for(&desk, game).as_deref(), Some(name));
+        }
+    }
+
+    #[test]
+    fn sul_says_why_it_does_not_know_which_game_on_steam_it_is() {
+        let net = MadeUp::new([
+            igdb_game(3, "Stew"),
+            igdb_game(1, "Pie"),
+            igdb_game(2, "Pie"),
+        ])
+        .in_steam(&[(10, 3)]);
+        let desk = Desk::with_key(net);
+        let [stew, pie, cake] =
+            [("a", "Stew"), ("b", "Pie"), ("c", "Cake")].map(|(id, name)| game(id, name));
+        assert_eq!(newest(&desk, &stew), Err(WhyNoNews::NotYet));
+        desk.look_up(&[stew.clone(), pie.clone(), cake.clone()]);
+        assert!(matches!(desk.online.of(&pie), OnlineGame::Several { .. }));
+        desk.net.heard();
+        assert_eq!(newest(&desk, &pie), Err(WhyNoNews::NotFound));
+        assert_eq!(newest(&desk, &cake), Err(WhyNoNews::NotFound));
+        desk.choose(&cake, None).unwrap();
+        assert_eq!(newest(&desk, &cake), Err(WhyNoNews::NotFound));
+        assert_eq!(desk.asked(), []);
+
+        // What was found stays when the key goes, and is of no use without it.
+        newest(&desk, &stew).unwrap();
+        desk.online.remove_key(false).unwrap();
+        desk.net.heard();
+        assert_eq!(newest(&desk, &stew), Err(WhyNoNews::NoKey));
+        assert_eq!(newest(&desk, &game("d", "Soup")), Err(WhyNoNews::NoKey));
+        assert_eq!(desk.asked(), []);
+    }
+
+    #[test]
+    fn nothing_is_asked_about_a_game_that_the_owner_leaves_out() {
+        let desk = Desk::with_key(MadeUp::default().with_posts(100, posts(1)));
+        let spicy = GameView {
+            adult: true,
+            ..of_steam(100, "Spicy")
+        };
+        assert_eq!(
+            newest(&desk, &spicy),
+            Ok((100, Some("Patch 1.0".to_owned())))
+        );
+        desk.online.adult_too(false, &[]).unwrap();
+        desk.net.heard();
+        assert_eq!(newest(&desk, &spicy), Err(WhyNoNews::LeftOut));
+        assert_eq!(desk.asked(), []);
+    }
+
+    #[test]
+    fn what_steam_cannot_say_is_a_problem() {
+        let desk = Desk::with_key(MadeUp::default());
+        desk.net.dies_after(0);
+        let said = desk
+            .online
+            .news(&of_steam(100, "Soup Quest"), None)
+            .unwrap_err();
+        assert_eq!(
+            said.to_string(),
+            "api.steampowered.com cannot be reached. Is this PC online?"
+        );
     }
 
     #[test]
@@ -1867,6 +2116,23 @@ pub(crate) mod tests {
         assert_eq!(
             (&several["state"], &several["hits"][1]["id"]),
             (&json!("several"), &json!(6))
+        );
+        let news = desk.online.news(&stew, None).unwrap();
+        assert_eq!(
+            serde_json::to_value(news).unwrap(),
+            json!({ "state": "nowhere", "why": "not_on_steam" })
+        );
+        let desk = Desk::with_key(MadeUp::default().with_posts(100, posts(1)));
+        let news = desk.online.news(&of_steam(100, "Stew"), None).unwrap();
+        assert_eq!(
+            serde_json::to_value(news).unwrap(),
+            json!({
+                "state": "here", "app": 100, "found": null, "older": null,
+                "posts": [{
+                    "at": 1000, "title": "Patch 1.0", "update": true,
+                    "lines": [{ "kind": "text", "depth": 0, "spoiler": false, "text": "Soup" }],
+                }],
+            })
         );
     }
 }

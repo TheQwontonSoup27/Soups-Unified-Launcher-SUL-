@@ -318,9 +318,9 @@ describe("the page in Settings", () => {
     const page = await mount(<OnlinePanel online={fake.online} />);
     await settle();
     fake.asked.length = 0;
-    // Looking games up, and below that the fan art: each has a key of its own.
-    const [host, fanArt] = page.host.querySelectorAll("section") as unknown as [HTMLElement, HTMLElement];
-    return { fake, host, fanArt, unmount: page.unmount, text: () => host.textContent ?? "" };
+    // Looking games up, and below that the fan art: each has a key of its own. The version history needs none.
+    const [host, fanArt, versions] = page.host.querySelectorAll("section") as unknown as [HTMLElement, HTMLElement, HTMLElement];
+    return { fake, host, fanArt, versions, unmount: page.unmount, text: () => host.textContent ?? "" };
   }
   const field = (host: Element, label: string) => one<HTMLInputElement>([...host.querySelectorAll("label")].find((el) => el.textContent!.trim().startsWith(label))!, "input");
 
@@ -341,6 +341,16 @@ describe("the page in Settings", () => {
     assert.match(text(), /SUL has your key\. Windows keeps it where it keeps passwords: in the Credential Manager\./);
     assert.match(one(host, "[role=status]").textContent ?? "", /Looking games up: 0 of 40\./);
     assert.equal(host.querySelectorAll("input:not([type=checkbox])").length, 0, "the key is not shown any more");
+    unmount();
+  });
+
+  test("what the version history sends stands there, too, and that it needs no key", async () => {
+    const { versions, unmount } = await panel({}, { key: false });
+    assert.match(versions.textContent!, /^Version history.*“Version history” in the details of a game shows what its makers wrote about its updates on Steam\. This needs no key\./);
+    assert.match(versions.textContent!, /SUL asks Steam only when you open that window, and sends only the number that the game has there\./);
+    assert.match(versions.textContent!, /To find this number for a game from elsewhere, SUL asks IGDB, with your key\./);
+    assert.match(versions.textContent!, /Games marked NSFW stay out of this, too, when you leave them out above\./);
+    absent(versions.querySelector("input, button"));
     unmount();
   });
 

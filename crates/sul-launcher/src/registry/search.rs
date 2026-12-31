@@ -125,12 +125,15 @@ fn game_in(dir: PathBuf) -> InstalledGame {
     let mut names = whole.rsplit(['\\', '/']);
     let folder = names.next().unwrap_or_default();
     let around = names.next().unwrap_or_default();
-    InstalledGame::new(
-        name_id("lib", folder, &path_key(&dir)),
-        title::title_in(folder, around),
-        dir,
-        GameSource::Folder,
-    )
+    InstalledGame {
+        version: title::version_from(folder, around).map(str::to_owned),
+        ..InstalledGame::new(
+            name_id("lib", folder, &path_key(&dir)),
+            title::title_in(folder, around),
+            &dir,
+            GameSource::Folder,
+        )
+    }
 }
 
 #[cfg(test)]
@@ -205,12 +208,15 @@ mod tests {
         let dir = mine(&["Short ones", "SomeGame-1.0-pc"]);
         assert_eq!(
             games,
-            [InstalledGame::new(
-                name_id("lib", "SomeGame-1.0-pc", &path_key(&dir)),
-                "Some Game",
-                dir,
-                GameSource::Folder,
-            )]
+            [InstalledGame {
+                version: Some("1.0".into()),
+                ..InstalledGame::new(
+                    name_id("lib", "SomeGame-1.0-pc", &path_key(&dir)),
+                    "Some Game",
+                    dir,
+                    GameSource::Folder,
+                )
+            }]
         );
         validate_game_id(&games[0].id).unwrap();
     }
@@ -226,6 +232,28 @@ mod tests {
             .map(|g| g.name)
             .collect();
         assert_eq!(names, ["Some Good Game", "T"]);
+    }
+
+    #[test]
+    fn the_folders_tell_the_version() {
+        let fs = tree(&[
+            &["Bar", "bar.exe"],
+            &["Foo-1.2-pc", "foo.exe"],
+            &["Some Good Game v0.5", "SGG", "SGG.exe"],
+        ]);
+        let games = search(&fs, &[chosen(r"D:\Mine")]);
+        let versions: Vec<_> = games
+            .iter()
+            .map(|g| (g.name.as_str(), g.version.as_deref()))
+            .collect();
+        assert_eq!(
+            versions,
+            [
+                ("Bar", None),
+                ("Foo", Some("1.2")),
+                ("Some Good Game", Some("0.5"))
+            ]
+        );
     }
 
     #[test]

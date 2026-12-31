@@ -129,6 +129,10 @@ pub struct InstalledGame {
     /// The name of the launcher it belongs to. Steam and GOG are a [`GameSource`] of their own, so their games have none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub launcher: Option<String>,
+    /// The version that is installed, as the launcher, the installer or the folder calls it. Steam counts builds instead
+    /// ([`SteamAppInfo::build_id`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
     /// What Steam's files say about it. Steam games only; recorded, never edited.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub steam: Option<SteamAppInfo>,
@@ -150,6 +154,7 @@ impl InstalledGame {
             store_id: None,
             publisher: None,
             launcher: None,
+            version: None,
             steam: None,
         }
     }
@@ -211,6 +216,13 @@ pub(crate) fn expand_env(value: &str) -> String {
     paths::expand_env_vars(value, |name| std::env::var(name).ok())
 }
 
+/// The version that a file or the registry names, unless the text cannot be one: no version is that long, or two lines.
+fn version_text(text: &str) -> Option<String> {
+    let text = text.trim();
+    let is_one = !text.is_empty() && text.chars().count() <= 80 && !text.contains(char::is_control);
+    is_one.then(|| text.to_owned())
+}
+
 /// `"Foo.EXE"` -> `Some("Foo")`; the name of anything that is not a program -> `None`.
 pub(crate) fn program_name(file: &str) -> Option<&str> {
     let (name, ending) = file.rsplit_once('.')?;
@@ -270,6 +282,7 @@ fn dedupe(mut games: Vec<InstalledGame>) -> Vec<InstalledGame> {
             let mut winners = kept.iter_mut();
             if let Some(winner) = winners.find(|w| path_key(&w.install_dir) == dir_key) {
                 winner.publisher = winner.publisher.take().or(game.publisher);
+                winner.version = winner.version.take().or(game.version);
                 if winner.source.is_only_a_place() {
                     winner.launcher = winner.launcher.take().or(game.launcher);
                 }
@@ -784,6 +797,44 @@ mod tests {
             assert_eq!(kept[0].source, game.source);
             assert_eq!(kept[0].launcher.as_deref(), launcher, "{:?}", game.source);
         }
+    }
+
+    #[test]
+    fn a_game_borrows_its_version_from_its_installer() {
+        let at = |source, version: Option<&str>| InstalledGame {
+            version: version.map(str::to_owned),
+            ..InstalledGame::new("a", "Foo", r"D:\Games\Foo", source)
+        };
+        let installer = InstalledGame {
+            id: "b".into(),
+            ..at(GameSource::Registry, Some("1.2"))
+        };
+        for (game, version) in [
+            (at(GameSource::Gog, None), Some("1.2")),
+            // What it knows itself counts more.
+            (at(GameSource::Gog, Some("1.3")), Some("1.3")),
+        ] {
+            let kept = dedupe(vec![installer.clone(), game.clone()]);
+            assert_eq!(kept.len(), 1);
+            assert_eq!(kept[0].source, game.source);
+            assert_eq!(kept[0].version.as_deref(), version, "{:?}", game.source);
+        }
+    }
+
+    #[test]
+    fn a_version_is_a_short_text() {
+        for (text, version) in [
+            (" 1.0 GOG v1 ", Some("1.0 GOG v1")),
+            ("Ünicorn", Some("Ünicorn")),
+            ("", None),
+            ("  ", None),
+            ("1.0\n2.0", None),
+            ("1.0\0", None),
+        ] {
+            assert_eq!(version_text(text).as_deref(), version, "{text:?}");
+        }
+        assert_eq!(version_text(&"1".repeat(80)), Some("1".repeat(80)));
+        assert_eq!(version_text(&"1".repeat(81)), None);
     }
 
     /// The same machine, on which Epic and Ubisoft list these games, and with these folders of the owner's.

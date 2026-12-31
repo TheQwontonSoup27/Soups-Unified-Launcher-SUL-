@@ -47,6 +47,8 @@ which the operating system hands to the running Steam client or uses to start St
   For Play (D-216): `play_game` starts a game that is not from Steam, or answers with the programs it cannot choose between; `play_programs`,
   all programs the game can be started with; `play_now`, the games that run now, also those that were started without SUL (D-223). The page names a game by its id,
   and a program only as a path below the folder of that game.
+  For the version history (D-234): `game_versions`, which versions of a game were on this PC and since when; `online_news`, what its makers wrote about it on Steam, the newest first,
+  or with a time only what is not newer than that.
   For the fast drive (D-220): `fast_drive`, which games are worth it, or nothing. For new versions (D-221): `newest_version`, whether the
   newest one is on this PC. `show_in_steam` asks Steam for the properties of a game or for its news, and for no other page.
   For crashes (D-222): `crashes_view`, which games crashed lately and why.

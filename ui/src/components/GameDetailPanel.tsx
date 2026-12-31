@@ -11,7 +11,7 @@ import { describeLaunchState } from "../lib/playing";
  * achievements. Then the builds with the adapter, the weakest capability label and plain notes about what is missing.
  *
  * `onChooseProgram` asks for the program that starts it; without it, the game is one that Steam starts. `onChangePicture` opens the
- * pictures that the game can have.
+ * pictures that the game can have, `onVersions` its version history.
  */
 export function GameDetailPanel({
   controller,
@@ -26,6 +26,7 @@ export function GameDetailPanel({
   achievements,
   categories,
   onChangePicture,
+  onVersions,
 }: {
   controller: CatalogueController;
   state: CatalogueState;
@@ -40,6 +41,7 @@ export function GameDetailPanel({
   achievements?: ReactNode;
   categories?: ReactNode;
   onChangePicture?: () => void;
+  onVersions?: () => void;
 }) {
   const d = state.detail;
 
@@ -64,16 +66,23 @@ export function GameDetailPanel({
                 {describeTime(hours.this_month)} this month, {describeTime(hours.this_year)} this year.
               </p>
             )}
-            {onChooseProgram && (
-              <button type="button" className="btn btn-ghost" onClick={onChooseProgram}>
-                Choose another program
-              </button>
-            )}
-            {onChangePicture && (
-              <button type="button" className="btn btn-ghost" onClick={onChangePicture}>
-                Change the picture
-              </button>
-            )}
+            <div className="row">
+              {onChooseProgram && (
+                <button type="button" className="btn btn-ghost" onClick={onChooseProgram}>
+                  Choose another program
+                </button>
+              )}
+              {onChangePicture && (
+                <button type="button" className="btn btn-ghost" onClick={onChangePicture}>
+                  Change the picture
+                </button>
+              )}
+              {onVersions && (
+                <button type="button" className="btn btn-ghost" onClick={onVersions}>
+                  Version history
+                </button>
+              )}
+            </div>
           </div>
           {crashes}
           {newVersion}

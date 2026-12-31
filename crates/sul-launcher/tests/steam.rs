@@ -87,6 +87,7 @@ fn managed_builds_must_stay_outside_steam_libraries() {
 fn app_info_serialises_with_the_field_names_the_ui_reads() {
     let info = SteamAppInfo {
         build_id: Some("12345678".into()),
+        updated: None,
         auto_update_behavior: Some(1),
         adult: None,
     };

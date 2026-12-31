@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use super::launchers::{self, AMAZON, EA, EPIC, GOG, UBISOFT, XBOX};
 use super::paths::name_id;
 use super::{
-    GameSource, InstalledGame, holds_a_program, letters_and_digits, path_key, program_name,
+    GameSource, InstalledGame, holds_a_program, letters_and_digits, path_key, program_name, title,
 };
 use crate::fsys::{DirEntryInfo, FileSystem};
 
@@ -175,8 +175,14 @@ pub(crate) fn probe<F: FileSystem + ?Sized>(fs: &F, roots: &[PathBuf]) -> Vec<In
                 continue;
             }
             let launcher = launcher.or_else(|| launchers::by_mark(&inside));
+            let version = if launcher == Some(XBOX) {
+                launchers::xbox_version(fs, &install_dir)
+            } else {
+                title::version(&entry.name).map(str::to_owned)
+            };
             games.push(InstalledGame {
                 launcher: launcher.map(str::to_owned),
+                version,
                 ..InstalledGame::new(
                     // From the whole folder name, so the id of a game that is already listed stays the same.
                     name_id("lib", &entry.name, &path_key(&install_dir)),
@@ -378,6 +384,43 @@ mod tests {
         assert_eq!(
             launchers(&found(&fs)),
             [("Bar", Some("Epic Games")), ("Foo", None), ("Zoo", None)]
+        );
+    }
+
+    #[test]
+    fn the_version_stands_in_the_name_of_the_folder_or_in_the_file_of_an_xbox_game() {
+        let xbox = |name: &str| root('D').join("XboxGames").join(name).join("Content");
+        let config =
+            |version: &str| format!(r#"<Game><Identity Name="Foo" Version="{version}"/></Game>"#);
+        let fs = FakeFs::new()
+            .file(games(&["Bar v1.2", "bar.exe"]), "")
+            .file(games(&["Cyberpunk-2077", "c.exe"]), "")
+            .file(xbox("Quest").join("quest.exe"), "")
+            .file(
+                xbox("Quest").join("MicrosoftGame.config"),
+                &config("1.4.0.0"),
+            )
+            .file(xbox("Zoo").join("zoo.exe"), "")
+            // Not from the Xbox app: whoever copied the game may have changed it.
+            .file(games(&["Copy", "copy.exe"]), "")
+            .file(
+                games(&["Copy", "Content", "MicrosoftGame.config"]),
+                &config("9.9.0.0"),
+            );
+        let games = found(&fs);
+        let versions: Vec<_> = games
+            .iter()
+            .map(|g| (g.name.as_str(), g.version.as_deref()))
+            .collect();
+        assert_eq!(
+            versions,
+            [
+                ("Bar v1.2", Some("1.2")),
+                ("Copy", None),
+                ("Cyberpunk-2077", None),
+                ("Quest", Some("1.4.0.0")),
+                ("Zoo", None)
+            ]
         );
     }
 

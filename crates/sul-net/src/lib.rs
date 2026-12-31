@@ -10,10 +10,12 @@
 //! | Which of their games is the one in the library, and when the owner has to say it | `choose` |
 //! | What IGDB says about the library, kept on this PC | [`Online`] |
 //! | The fan art of a game, asked for when the owner looks for a picture | `fan_art` |
+//! | What the makers of a game write about it on Steam, and the words of that without its marks | `news`, `post_text` |
 //!
-//! Before the owner gives SUL a key, nothing is asked. With one, SUL sends the number that a game has in Steam, or its name. The secret
-//! half of the key for IGDB goes to Twitch's sign-in and nowhere else, and the key for SteamGridDB only there: into no address, no file
-//! and no line of the log.
+//! Without a key SUL asks one thing only: what is written on Steam about a game from there, and only when the owner opens its version
+//! history (D-234). It sends the game's number in Steam. With a key it sends that number, or the name of a game, to the place that the
+//! key is for. The secret half of the key for IGDB goes to Twitch's sign-in and nowhere else, and the key for SteamGridDB only there:
+//! into no address, no file and no line of the log.
 //!
 //! Limits: Windows is not asked whether a certificate was taken back, and any program that the owner starts can ask Windows for the
 //! keys. The tests use a made-up IGDB and SteamGridDB (`testkit`) and, on Windows, a server on the same PC.
@@ -23,8 +25,10 @@ mod choose;
 mod fan_art;
 mod igdb;
 mod key;
+mod news;
 mod online;
 mod place;
+mod post_text;
 mod steamgriddb;
 pub mod testkit;
 mod vault;
@@ -40,10 +44,13 @@ pub use ask::{Answer, How, Internet, NoAnswer, Question};
 pub use fan_art::{FanArt, FanGame, FanPicture};
 pub use igdb::{Hit, Igdb, OnlinePage, Players, Shows, Size, Trouble};
 pub use key::{FanKey, Hidden, Key, NotAKey};
+pub use news::Post;
 pub use online::{
-    Cards, Library, Online, OnlineGame, OnlinePicture, OnlineView, Problem, Progress, Site, Why,
+    Cards, GameNews, Library, Online, OnlineGame, OnlinePicture, OnlineView, Problem, Progress,
+    Site, Why, WhyNoNews,
 };
 pub use place::Place;
+pub use post_text::{Kind, Line};
 pub use steamgriddb::Form;
 pub use vault::{Locked, Vault};
 

@@ -12,11 +12,11 @@ const everyText = () => [
 ];
 
 describe("the rows", () => {
-  test("there are seven rows with unique ids, each with a real capability label", () => {
-    assert.equal(ALL_ROWS.length, 7);
+  test("there are eight rows with unique ids, each with a real capability label", () => {
+    assert.equal(ALL_ROWS.length, 8);
     assert.equal(new Set([...ALL_ROWS, ...RULES].map((r) => r.id)).size, ALL_ROWS.length + RULES.length);
     for (const row of ALL_ROWS) assert.ok(row.status in STATUS_LABEL, `${row.id}: ${row.status}`);
-    assert.deepEqual(SENDERS.map((r) => r.id), ["online-look-up", "fan-art", "rich-presence", "webhooks"]);
+    assert.deepEqual(SENDERS.map((r) => r.id), ["online-look-up", "fan-art", "version-history", "rich-presence", "webhooks"]);
     assert.deepEqual(PROTECTIONS.map((r) => r.id), ["package-scanning", "quarantine", "integrity-checks"]);
   });
 
@@ -99,6 +99,16 @@ describe("the rows", () => {
     assert.match(row.limitation ?? "", /made-up SteamGridDB, never yet with the real one/);
   });
 
+  test("the version history needs no key, comes only when it is opened, and says what it sends, who sees it, and what it guesses", () => {
+    const row = SENDERS.find((r) => r.id === "version-history")!;
+    assert.equal(row.status, "experimental");
+    assert.match(row.text, /^Needs no key\. Each time you open “Version history” for a game, SUL asks Steam .* and sends the number that the game has there\./);
+    assert.match(row.text, /For a game that is not from Steam, SUL first asks IGDB for this number, with your key\./);
+    assert.match(row.text, /Steam can see the number, and the address of your internet connection\. SUL tells it nothing about you or your account\./);
+    assert.match(row.text, /Games marked NSFW can be left out/);
+    assert.match(row.limitation ?? "", /Which posts are about an update is a guess/);
+  });
+
   test("Rich Presence is Experimental (as in the capability matrix), off until switched on, and says what it sends", () => {
     const row = SENDERS.find((r) => r.id === "rich-presence")!;
     assert.equal(row.status, "experimental");
@@ -144,10 +154,10 @@ describe("the rules", () => {
   });
 
   test("data sharing: nothing by default, and the exceptions and the unchecked parts are named", () => {
-    assert.match(DATA_SHARING.statement, /^By default SUL sends nothing off this PC\./);
-    assert.match(DATA_SHARING.statement, /Four things could send data/);
-    assert.equal(SENDERS.length, 4, "as many as the sentence says");
-    assert.match(DATA_SHARING.evidence, /it can ask five places only: id\.twitch\.tv, api\.igdb\.com, images\.igdb\.com, www\.steamgriddb\.com and cdn2\.steamgriddb\.com\./);
+    assert.match(DATA_SHARING.statement, /^By default SUL sends nothing off this PC by itself\./);
+    assert.match(DATA_SHARING.statement, /Five things could send data/);
+    assert.equal(SENDERS.length, 5, "as many as the sentence says");
+    assert.match(DATA_SHARING.evidence, /it can ask six places only: id\.twitch\.tv, api\.igdb\.com, images\.igdb\.com, www\.steamgriddb\.com, cdn2\.steamgriddb\.com and api\.steampowered\.com\./);
     assert.match(DATA_SHARING.evidence, /traffic was never captured/);
     assert.match(DATA_SHARING.evidence, /WebView2/);
     assert.match(DATA_SHARING.evidence, /not read line by line/);

@@ -26,6 +26,7 @@ use crate::library::{LibraryEntry, LibraryIndex, MergeReport};
 use crate::matrix::{Compatibility, Feature};
 use crate::registry::{self, GameScanner, GameSource, ScanOptions};
 use crate::steam::lock;
+use crate::versions::Version;
 use sul_core::{Error, Result};
 
 /// One game as the library grid shows it.
@@ -273,6 +274,7 @@ impl LibraryService {
             // Otherwise a game that was installed after this one had begun would be missing again.
             if self.merged.load(Relaxed) < began {
                 report = index.merge_scan(scanned);
+                index.note_versions(unix_now());
             }
             Ok(())
         })?;
@@ -374,6 +376,11 @@ impl LibraryService {
         Ok(ProgramsView { programs, now })
     }
 
+    /// The versions of a game that were on this PC, as far as SUL saw them, the oldest first.
+    pub fn versions(&self, game_id: &str) -> Result<Vec<Version>> {
+        Ok(self.entry(game_id)?.versions)
+    }
+
     /// From now on this program starts the game.
     pub fn remember_program(&self, game_id: &str, program: &str) -> Result<()> {
         self.change(|index| index.set_program(game_id, program))
@@ -452,6 +459,7 @@ mod tests {
     use super::*;
     use crate::fsys::fake::FakeFs;
     use crate::registry::InstalledGame;
+    use crate::steam::SteamAppInfo;
 
     struct Fixed(Vec<InstalledGame>);
 
@@ -612,6 +620,59 @@ mod tests {
         let (_dir, service) = fresh();
         let odd = Fixed(vec![game("s", "Odd", GameSource::Steam, Some("12x"))]);
         assert_eq!(service.scan(&odd).unwrap().games[0].steam_app_id, None);
+    }
+
+    #[test]
+    fn a_scan_writes_down_which_version_is_there() {
+        let (dir, service) = fresh();
+        let with = |version: Option<&str>, build: &str, updated| {
+            let mut games = two_games();
+            games.0[0].steam = Some(SteamAppInfo {
+                build_id: Some(build.into()),
+                updated: Some(updated),
+                ..Default::default()
+            });
+            games.0[1].version = version.map(str::to_owned);
+            games
+        };
+        let names = |service: &LibraryService, id: &str| -> Vec<String> {
+            let versions = service.versions(id).unwrap();
+            versions.into_iter().map(|version| version.name).collect()
+        };
+        service.scan(&two_games()).unwrap();
+        assert_eq!(service.versions("gog-1").unwrap(), []);
+
+        let before = unix_now();
+        service
+            .scan(&with(Some("1.0"), "7", 1_700_000_000))
+            .unwrap();
+        let first = service.versions("gog-1").unwrap().remove(0);
+        assert!((before..=unix_now()).contains(&first.since), "{first:?}");
+        let steams = service.versions("steam-553850").unwrap();
+        assert_eq!(
+            (steams[0].name.as_str(), steams[0].since),
+            ("7", 1_700_000_000)
+        );
+
+        // Nothing new, and nothing is written again.
+        let file = fs::read_to_string(service.path()).unwrap();
+        assert_eq!(
+            service
+                .look(&with(Some("1.0"), "7", 1_700_000_000))
+                .unwrap(),
+            None
+        );
+        assert_eq!(fs::read_to_string(service.path()).unwrap(), file);
+
+        service
+            .look(&with(Some("1.1"), "7", 1_700_000_000))
+            .unwrap();
+        // A game that is not there now keeps what is known of it.
+        service.scan(&Fixed(vec![])).unwrap();
+        let again = LibraryService::open(dir.path().join("library.json")).unwrap();
+        assert_eq!(names(&again, "gog-1"), ["1.0", "1.1"]);
+        assert_eq!(names(&again, "steam-553850"), ["7"]);
+        assert!(matches!(again.versions("nope"), Err(Error::UnknownGame(_))));
     }
 
     #[test]

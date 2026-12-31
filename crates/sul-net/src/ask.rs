@@ -56,6 +56,7 @@ pub trait Internet: Send + Sync {
     fn ask(&self, question: &Question<'_>) -> Result<Answer, NoAnswer>;
 }
 
+#[cfg(any(windows, test, feature = "test-support"))]
 impl Question<'_> {
     /// The path, and behind it what more is said.
     #[cfg(any(windows, test, feature = "test-support"))]
@@ -70,7 +71,6 @@ impl Question<'_> {
     }
 
     /// Whether it says only what a question can say. A line break in the wrong place would make two questions out of one.
-    #[cfg(any(windows, test, feature = "test-support"))]
     pub(crate) fn is_proper(&self) -> bool {
         let clean = |text: &str| text.bytes().all(|b| (b' '..=b'~').contains(&b));
         let word = |text: &str| {
@@ -82,7 +82,10 @@ impl Question<'_> {
             && !self.path.contains("..")
             && without_escapes(self.path).is_some_and(|path| path.bytes().all(plain));
         let part = |text: &str| {
-            !text.is_empty() && text.bytes().all(|b| b.is_ascii_alphanumeric() || b == b',')
+            !text.is_empty()
+                && text
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b",_".contains(&b))
         };
         let mut query = self.query.iter();
         let mut headers = self.headers.iter();
@@ -179,6 +182,10 @@ mod tests {
         assert_eq!(
             asks(&[("dimensions", "600x900,342x482"), ("page", "0")]).unwrap(),
             "/v4/games?dimensions=600x900,342x482&page=0"
+        );
+        assert_eq!(
+            asks(&[("feeds", "of_the_makers,others")]).unwrap(),
+            "/v4/games?feeds=of_the_makers,others"
         );
         for bad in [
             ("", "1"),

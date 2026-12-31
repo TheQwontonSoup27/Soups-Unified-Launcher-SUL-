@@ -56,6 +56,9 @@ pub struct SteamAppInfo {
     /// `buildid`: changes with every published Steam build.
     #[serde(default)]
     pub build_id: Option<String>,
+    /// `LastUpdated`: when Steam last changed the files of the game, in seconds since 1970.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub updated: Option<u64>,
     /// `AutoUpdateBehavior`: 0 = always update, 1 = only on launch, 2 = high priority.
     #[serde(default)]
     pub auto_update_behavior: Option<u32>,

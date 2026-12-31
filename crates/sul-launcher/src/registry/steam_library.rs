@@ -254,6 +254,11 @@ fn game_from_manifest<F: FileSystem + ?Sized>(
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .map(str::to_owned),
+        updated: state
+            .get("LastUpdated")
+            .and_then(Value::as_str)
+            .and_then(|s| s.trim().parse().ok())
+            .filter(|&at| at > 0),
         auto_update_behavior: state
             .get("AutoUpdateBehavior")
             .and_then(Value::as_str)
@@ -602,13 +607,15 @@ mod tests {
     fn records_the_build_id_and_update_policy_without_changing_them() {
         let text = "\"AppState\"\n{\n\"appid\" \"553850\"\n\"name\" \"HELLDIVERS 2\"\n\
                     \"StateFlags\" \"4\"\n\"installdir\" \"Helldivers 2\"\n\
-                    \"buildid\" \"12345678\"\n\"AutoUpdateBehavior\" \"1\"\n}\n";
+                    \"buildid\" \"12345678\"\n\"LastUpdated\" \"1700000000\"\n\
+                    \"AutoUpdateBehavior\" \"1\"\n}\n";
         let apps = PathBuf::from(r"C:\Steam\steamapps");
         let game = game_from_manifest(&FakeFs::new(), text, &apps).unwrap();
         assert_eq!(
             game.steam,
             Some(SteamAppInfo {
                 build_id: Some("12345678".into()),
+                updated: Some(1_700_000_000),
                 auto_update_behavior: Some(1),
                 adult: None,
             })
@@ -621,8 +628,12 @@ mod tests {
         let junk = text
             .replace("\"1\"\n}", "\"soon\"\n}")
             .replace("12345678", "  ");
-        let game = game_from_manifest(&FakeFs::new(), &junk, &apps).unwrap();
-        assert_eq!(game.steam, None);
+        // Steam writes a 0 while a game is still on its way.
+        for never in ["0", "", "yesterday"] {
+            let junk = junk.replace("1700000000", never);
+            let game = game_from_manifest(&FakeFs::new(), &junk, &apps).unwrap();
+            assert_eq!(game.steam, None, "{never:?}");
+        }
     }
 
     #[test]

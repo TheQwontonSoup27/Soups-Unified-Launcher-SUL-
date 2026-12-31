@@ -229,6 +229,11 @@ button.tag { background:var(--button); color:var(--button-text); cursor:pointer;
 .fan-art { flex-basis:100%; display:grid; gap:8px; }
 .picture { display:grid; justify-items:center; gap:4px; padding:4px; border:2px solid transparent; border-radius:12px; background:transparent; color:inherit; font:inherit; cursor:pointer; }
 .picture:hover:enabled { border-color:var(--border); } .picture[aria-pressed="true"] { border-color:var(--accent); box-shadow:0 0 0 2px var(--accent); } .picture:disabled { opacity:.7; cursor:progress; }
+/* The version history: by day what was written about a game, and between that what came to this PC. */
+.versions { display:grid; gap:12px; } .versions p { margin:0; }
+.timeline { list-style:none; display:grid; gap:2px; margin:0; padding:0; } .timeline > li { padding:6px 0 6px 12px; border-left:3px solid var(--border); overflow-wrap:anywhere; }
+.timeline summary { cursor:pointer; margin-left:16px; list-style-position:outside; } .timeline time { display:inline-block; min-width:104px; font-variant-numeric:tabular-nums; } .timeline time::first-letter { text-transform:uppercase; } .timeline > li > time { margin-left:16px; }
+.post { display:grid; gap:8px; margin:10px 0 10px 16px; } .post :is(h4,ul) { margin:0; } .post ul { padding-left:20px; } .post h4:not(:first-child) { margin-top:6px; }
 .crash summary { font-weight:700; cursor:pointer; } .crash > :not(summary) { margin-top:10px; } .crash ul { margin-bottom:0; padding-left:20px; } .crash li { overflow-wrap:anywhere; }
 /* What is unlocked and what is still to get stand side by side where there is room. */
 .achievements { display:grid; grid-template-columns:repeat(auto-fit,minmax(max(300px,50% - 16px),1fr)); gap:10px 32px; } .achievements > :not(div) { grid-column:1/-1; } .achievements .btn { justify-self:start; }

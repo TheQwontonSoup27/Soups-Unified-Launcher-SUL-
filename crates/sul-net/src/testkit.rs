@@ -1,4 +1,5 @@
-//! A made-up internet for the tests: Twitch's sign-in, and an IGDB and a SteamGridDB with the games of the test. Tests only.
+//! A made-up internet for the tests: Twitch's sign-in, an IGDB and a SteamGridDB with the games of the test, and what is written about
+//! games on Steam. Tests only.
 //!
 //! Compiled for this crate's own tests and when the `test-support` feature is on (the tests of the app turn it on).
 
@@ -64,6 +65,8 @@ mod kit {
         games: Vec<Value>,
         steam: Vec<(u32, u64)>,
         fan: Vec<Value>,
+        /// What is written on Steam, by the number of the game there.
+        posts: BTreeMap<u32, Vec<Value>>,
         /// Answers that come before the usual ones, for what can go wrong.
         first: VecDeque<Result<Answer, NoAnswer>>,
         heard: Vec<Heard>,
@@ -162,6 +165,12 @@ mod kit {
             self.with(|state| state.fan = games.into_iter().collect());
         }
 
+        /// What stands on Steam about the game with this number, the newest first.
+        pub fn with_posts(self, app: u32, posts: Vec<Value>) -> Self {
+            self.with(|state| state.posts.insert(app, posts));
+            self
+        }
+
         fn with<T>(&self, work: impl FnOnce(&mut State) -> T) -> T {
             work(&mut self.0.lock().unwrap_or_else(PoisonError::into_inner))
         }
@@ -189,7 +198,7 @@ mod kit {
 
     impl Internet for MadeUp {
         fn ask(&self, question: &Question<'_>) -> Result<Answer, NoAnswer> {
-            assert!(question.is_proper(), "{}", question.path);
+            assert!(question.is_proper(), "{}", question.address());
             let text = match question.how {
                 How::Get => "",
                 How::Post(text) => text,
@@ -228,6 +237,7 @@ mod kit {
                         200,
                         [b"\xFF\xD8\xFF\xE0", question.path.as_bytes()].concat(),
                     ),
+                    Place::SteamNews => state.news(question.path, question.query),
                 };
                 if said.body.len() > question.most {
                     return Err(NoAnswer::TooMuch(question.to));
@@ -252,6 +262,35 @@ mod kit {
             answer(200, pass.to_string())
         }
 
+        fn news(&self, path: &str, query: &[(&str, &str)]) -> Answer {
+            if path != "/ISteamNews/GetNewsForApp/v2/" {
+                return answer(404, "<html>Not Found</html>");
+            }
+            let asked = |name: &str| {
+                query
+                    .iter()
+                    .find(|(n, _)| *n == name)
+                    .map(|(_, value)| *value)
+            };
+            let number = |name: &str| asked(name).map(|value| value.parse::<u64>().unwrap());
+            // With another length Steam cuts the texts off and leaves their marks out.
+            assert_eq!(number("maxlength"), Some(0));
+            let app = u32::try_from(number("appid").unwrap()).unwrap();
+            let Some(posts) = self.posts.get(&app) else {
+                return answer(403, "{}");
+            };
+            let until = number("enddate").unwrap_or(u64::MAX);
+            let feeds: Vec<&str> = asked("feeds").unwrap().split(',').collect();
+            let wanted = |post: &&Value| {
+                post["date"].as_u64().unwrap() <= until
+                    && feeds.contains(&post["feedname"].as_str().unwrap())
+            };
+            let there: Vec<&Value> = posts.iter().filter(wanted).collect();
+            let some = &there[..there.len().min(number("count").unwrap() as usize)];
+            let news = json!({ "appid": app, "newsitems": some, "count": there.len() });
+            answer(200, json!({ "appnews": news }).to_string())
+        }
+
         fn igdb(&self, path: &str, headers: &[(String, String)], text: &str) -> Answer {
             let pass = format!("Bearer pass{}", self.passes);
             let right = [("Client-ID", ID), ("Authorization", &pass)];
@@ -270,6 +309,19 @@ mod kit {
             };
             let limit: usize = part("limit ").unwrap().parse().unwrap();
             let rows: Vec<Value> = match (path, part("search "), part("where ")) {
+                ("/v4/external_games", None, Some(filter)) if filter.contains("& game = ") => {
+                    let (source, game) = filter.split_once(" & game = ").unwrap();
+                    assert_eq!(source, "external_game_source = 1");
+                    assert_eq!(part("sort "), Some("id asc"));
+                    let mut rows: Vec<Value> = self
+                        .steam
+                        .iter()
+                        .filter(|(_, id)| *id == game.parse::<u64>().unwrap())
+                        .map(|(app, id)| json!({ "id": app + 7, "uid": app.to_string(), "game": id }))
+                        .collect();
+                    rows.sort_by_key(|row| row["id"].as_u64());
+                    rows
+                }
                 ("/v4/external_games", None, Some(filter)) => {
                     assert!(filter.starts_with("external_game_source = 1 & uid = ("));
                     let uids = between(filter, '(', ')');

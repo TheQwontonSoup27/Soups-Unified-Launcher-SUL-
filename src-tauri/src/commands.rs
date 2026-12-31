@@ -42,6 +42,7 @@ use sul_launcher::service::{
     FolderView, GameView, LibraryService, MatrixView, ProgramsView, ScanView,
 };
 use sul_launcher::steam::{SteamManager, SteamPage};
+use sul_launcher::versions::Version;
 use sul_launcher::warm::{WarmView, Warmer, Why, helps};
 use sul_mod::builder::recipe::{Recipe, RunPlan, RunRecord};
 use sul_mod::builder::tools::{StoredRunRecords, ToolRunPlan};
@@ -771,6 +772,20 @@ pub async fn newest_version(
         let newest = lists.and_then(|lists| lists.newest([id]).remove(&id));
         let build = newest.map(|version| version.build);
         Ok(newest_here(&StdFs, Path::new(&game.install_dir), id, build))
+    })
+    .await
+}
+
+/// The versions of a game that were on this PC, as far as SUL saw them, the oldest first.
+#[tauri::command]
+pub async fn game_versions(
+    game_id: String,
+    state: State<'_, AppState>,
+) -> Result<Vec<Version>, String> {
+    let app = state.inner().clone();
+    blocking(move || {
+        let game = app.game(&game_id)?;
+        app.library()?.versions(&game.id).map_err(told)
     })
     .await
 }

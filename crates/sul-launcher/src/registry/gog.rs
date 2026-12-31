@@ -1,11 +1,11 @@
 //! GOG Galaxy installs, recorded under `HKLM\SOFTWARE\WOW6432Node\GOG.com\Games\<id>`.
 //!
-//! The value names (`gameID`, `gameName`, `path`) reflect how GOG Galaxy registers
+//! The value names (`gameID`, `gameName`, `path`, `ver`, `dependsOn`) reflect how GOG Galaxy registers
 //! games; they have not been checked against a live GOG install from this codebase.
 
 use super::access::{Hive, KeyPath, RegistryAccess, View};
 use super::paths::{clean_dir, store_id};
-use super::{GameSource, InstalledGame, expand_env};
+use super::{GameSource, InstalledGame, expand_env, version_text};
 use sul_core::Result;
 
 pub(crate) fn discover<R: RegistryAccess + ?Sized>(registry: &R) -> Result<Vec<InstalledGame>> {
@@ -28,10 +28,15 @@ pub(crate) fn discover<R: RegistryAccess + ?Sized>(registry: &R) -> Result<Vec<I
         else {
             continue;
         };
+        // An add-on names the game it belongs to, and lies in its folder.
+        if key.string("dependsOn").is_some() {
+            continue;
+        }
         let game_id = key.string("gameID").unwrap_or(&key.name);
 
         games.push(InstalledGame {
             store_id: Some(game_id.to_owned()),
+            version: key.string("ver").and_then(version_text),
             ..InstalledGame::new(store_id("gog", game_id), name, dir, GameSource::Gog)
         });
     }
@@ -44,6 +49,40 @@ mod tests {
 
     use super::*;
     use crate::registry::access::{MemoryRegistry, s};
+
+    fn listed(games: &[(&str, &[(&str, &str)])]) -> Vec<InstalledGame> {
+        let mut reg = MemoryRegistry::default();
+        for (key, values) in games {
+            let values: Vec<_> = values.iter().map(|(name, text)| (*name, s(text))).collect();
+            let key = format!(r"SOFTWARE\GOG.com\Games\{key}");
+            reg.add(Hive::LocalMachine, View::Registry32, &key, &values);
+        }
+        discover(&reg).unwrap()
+    }
+
+    #[test]
+    fn gog_notes_the_version() {
+        // The first is how GOG writes it now, the second how it did years ago.
+        for (name, path, ver) in [("gameName", "path", "ver"), ("GAMENAME", "PATH", "VER")] {
+            let at = (path, r"D:\GOG Games\Foo");
+            let games = listed(&[("7", &[(name, "Foo"), at, (ver, "1.0 GOG v1")])]);
+            assert_eq!(games[0].version.as_deref(), Some("1.0 GOG v1"), "{ver}");
+        }
+        let without = listed(&[("7", &[("gameName", "Foo"), ("path", r"D:\Foo")])]);
+        assert_eq!(without[0].version, None);
+    }
+
+    #[test]
+    fn an_add_on_is_no_game() {
+        // It lies in the folder of its game. With the lower number it would stand in the list instead of the game.
+        let at = ("path", r"D:\GOG Games\Foo");
+        let games = listed(&[
+            ("5", &[("gameName", "More Foo"), at, ("dependsOn", "7")]),
+            ("7", &[("gameName", "Foo"), at, ("dependsOn", "")]),
+        ]);
+        let names: Vec<_> = games.iter().map(|game| game.name.as_str()).collect();
+        assert_eq!(names, ["Foo"]);
+    }
 
     #[test]
     fn reads_gog_entries_and_skips_incomplete_ones() {

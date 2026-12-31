@@ -12,6 +12,7 @@ import { GameDetailPanel } from "../components/GameDetailPanel";
 import { GameLibraryGrid } from "../components/GameLibraryGrid";
 import { KindChips } from "../components/KindChips";
 import { StatusBadge } from "../components/StatusBadge";
+import { VersionHistory } from "../components/VersionHistory";
 import { ManagedBuildsPanel } from "../components/ManagedBuildsPanel";
 import { NewVersion } from "../components/NewVersion";
 import { PlayPanel } from "../components/PlayPanel";
@@ -33,6 +34,7 @@ import { OnlineController, type Cards } from "../lib/online";
 import { tauriPicturesApi, type PicturesApi } from "../lib/pictures";
 import type { PlayApi } from "../lib/playing";
 import { tauriStorePageApi, type StorePageApi } from "../lib/storePage";
+import { tauriVersionsApi, type VersionsApi } from "../lib/versions";
 import { WARM_POLL_MS, WarmController, tauriWarmApi, type WarmApi } from "../lib/warm";
 import type { Status } from "../types";
 
@@ -68,6 +70,7 @@ export default function GameLibrary({
   storeApi,
   crashesApi,
   picturesApi,
+  versionsApi,
   hours,
   covers,
   online,
@@ -85,6 +88,7 @@ export default function GameLibrary({
   storeApi?: StorePageApi | null;
   crashesApi?: CrashesApi | null;
   picturesApi?: PicturesApi | null;
+  versionsApi?: VersionsApi | null;
   hours?: HoursController;
   covers?: Covers;
   online?: OnlineController;
@@ -110,6 +114,10 @@ export default function GameLibrary({
   const [pictured, setPictured] = useState<GameView | null>(null);
   const closePictures = useCallback(() => setPictured(null), []);
   const newPicture = useCallback(() => pictured && covers?.again(pictured.id), [covers, pictured]);
+  const history = useMemo(() => (versionsApi === undefined ? (api === undefined ? tauriVersionsApi() : null) : versionsApi), [versionsApi, api]);
+  /** The game whose version history is open. */
+  const [told, setTold] = useState<GameView | null>(null);
+  const closeHistory = useCallback(() => setTold(null), []);
   const [steam, setSteam] = useState<Record<string, string[]>>({});
   const internet = useMemo(() => online ?? new OnlineController(null), [online]);
   const { news } = useSyncExternalStore(internet.subscribe, internet.getSnapshot, internet.getSnapshot);
@@ -297,7 +305,9 @@ export default function GameLibrary({
                     running={state.running.includes(game.id)}
                     onChooseProgram={game.present && game.steam_app_id === null ? () => controller.choose(game) : undefined}
                     crashes={<Crashes api={windows} game={game} found={crashed.get(game.id)} hours={played.get(game.id)} />}
-                    newVersion={<NewVersion api={newVersionApi === undefined && api !== undefined ? null : newVersionApi} game={game} hours={played.get(game.id)} />}
+                    newVersion={
+                      <NewVersion api={newVersionApi === undefined && api !== undefined ? null : newVersionApi} game={game} hours={played.get(game.id)} onWhatIsNew={history ? () => setTold(game) : undefined} />
+                    }
                     about={
                       <AboutGame
                         api={store}
@@ -321,6 +331,7 @@ export default function GameLibrary({
                       />
                     }
                     onChangePicture={pictures ? () => setPictured(game) : undefined}
+                    onVersions={history ? () => setTold(game) : undefined}
                   />
                 ),
               }
@@ -330,6 +341,7 @@ export default function GameLibrary({
 
       <WhichProgram controller={controller} state={state} />
       {pictures && pictured && <ChoosePicture api={pictures} game={pictured} onNew={newPicture} onClose={closePictures} />}
+      {history && told && <VersionHistory api={history} game={told} hours={played.get(told.id)} onClose={closeHistory} />}
 
       <section className="card">
         <p className="eyebrow">Your library, builds and mods</p>

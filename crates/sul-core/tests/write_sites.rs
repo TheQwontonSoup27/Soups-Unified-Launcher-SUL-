@@ -822,6 +822,7 @@ fn the_page_names_every_place_that_sul_can_ask() {
             "images.igdb.com",
             "www.steamgriddb.com",
             "cdn2.steamgriddb.com",
+            "api.steampowered.com",
         ]
     );
     let page = fs::read_to_string(root.join("ui/src/security.ts")).unwrap();

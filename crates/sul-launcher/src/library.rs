@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use crate::folders::GameFolder;
 use crate::matrix::{CompatibilityMatrix, Feature};
 use crate::registry::{GameScanner, GameSource, InstalledGame, path_key};
+use crate::versions::{self, Version};
 use sul_core::{Error, Result};
 
 pub const INDEX_SCHEMA: u32 = 1;
@@ -33,6 +34,9 @@ pub struct LibraryEntry {
     /// Whether IGDB calls it erotic, as far as SUL looked it up there.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub adult_online: bool,
+    /// The versions of it that SUL saw on this PC, the oldest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub versions: Vec<Version>,
 }
 
 /// What a merge changed, by game id.
@@ -161,6 +165,7 @@ impl LibraryIndex {
                             program: None,
                             adult: None,
                             adult_online: false,
+                            versions: Vec::new(),
                         },
                     );
                     report.added.push(id);
@@ -175,6 +180,13 @@ impl LibraryIndex {
             }
         }
         report
+    }
+
+    /// Write down which versions of the games are there `now`, in seconds since 1970.
+    pub fn note_versions(&mut self, now: u64) {
+        for entry in self.games.values_mut().filter(|entry| entry.present) {
+            versions::note(&mut entry.versions, &entry.game, now);
+        }
     }
 
     /// Run a scan and merge it. If the scan fails the index is left untouched, so a
@@ -316,6 +328,25 @@ mod tests {
         let a = index.get("a").unwrap();
         assert!(a.present);
         assert_eq!(a.matrix.iter().count(), Feature::ALL.len());
+    }
+
+    #[test]
+    fn a_version_is_written_down_only_while_the_game_is_there() {
+        let foo = InstalledGame {
+            version: Some("1.0".into()),
+            ..game("a", GameSource::Gog)
+        };
+        let mut index = LibraryIndex::new();
+        index.merge_scan(vec![foo.clone()]);
+        // It was gone before SUL wrote down any version.
+        index.merge_scan(vec![]);
+        index.note_versions(100);
+        assert_eq!(index.get("a").unwrap().versions, []);
+
+        index.merge_scan(vec![foo]);
+        index.note_versions(200);
+        let version = &index.get("a").unwrap().versions[0];
+        assert_eq!((version.name.as_str(), version.since), ("1.0", 200));
     }
 
     #[test]

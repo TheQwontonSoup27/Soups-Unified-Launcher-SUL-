@@ -51,17 +51,17 @@ export const DATA_SHARING: TrustRule = {
   id: "data-sharing",
   title: "Data sharing",
   statement:
-    "By default SUL sends nothing off this PC. It has no telemetry and no upload code. Four things could send data; they are listed below.",
+    "By default SUL sends nothing off this PC by itself. It has no telemetry and no upload code. Five things could send data; they are listed below.",
   evidence:
-    `On ${CHECKED_ON} SUL's own Rust code was searched: one file of it talks to the internet, through the web functions of Windows, and it can ask five places only: ` +
-    "id.twitch.tv, api.igdb.com, images.igdb.com, www.steamgriddb.com and cdn2.steamgriddb.com. A test fails if another file uses a network API, or if a place is added. For the Windows build, the list of libraries " +
+    `On ${CHECKED_ON} SUL's own Rust code was searched: one file of it talks to the internet, through the web functions of Windows, and it can ask six places only: ` +
+    "id.twitch.tv, api.igdb.com, images.igdb.com, www.steamgriddb.com, cdn2.steamgriddb.com and api.steampowered.com. A test fails if another file uses a network API, or if a place is added. For the Windows build, the list of libraries " +
     "that go into the app was read from the build tool and contains no HTTP, socket, TLS or WebSocket library and no networking feature (a check that runs on every change). " +
     "The window may only load the app's own files, and it has no file, shell or network permission. " +
     "Not checked: network traffic was never captured; what Microsoft's WebView2 (the browser engine inside the window) does on its own was not audited; " +
     "and the inside of the Tauri, tokio and Windows libraries was searched for network calls as text but not read line by line.",
 };
 
-/** The four things that could send data off this PC. */
+/** The five things that could send data off this PC. */
 export const SENDERS: TrustRow[] = [
   {
     id: "online-look-up",
@@ -82,6 +82,16 @@ export const SENDERS: TrustRow[] = [
       "or its name, and gets back the pictures that people made for it. SteamGridDB can see for which games your key asks, and the address of your internet connection. " +
       "Games marked NSFW can be left out.",
     limitation: "Tried with a made-up SteamGridDB, never yet with the real one.",
+  },
+  {
+    id: "version-history",
+    title: "Version history of a game",
+    status: "experimental",
+    text:
+      "Needs no key. Each time you open “Version history” for a game, SUL asks Steam what its makers wrote about its updates, and sends the number that the game has there. " +
+      "For a game that is not from Steam, SUL first asks IGDB for this number, with your key. Steam can see the number, and the address of your internet connection. " +
+      "SUL tells it nothing about you or your account. Games marked NSFW can be left out.",
+    limitation: "Which posts are about an update is a guess: SUL goes by a mark that Steam gives them and by their title, so it misses some and takes some others for one.",
   },
   {
     id: "rich-presence",

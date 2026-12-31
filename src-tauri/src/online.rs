@@ -2,7 +2,7 @@
 
 use sul_launcher::hours::Clock;
 use sul_launcher::service::GameView;
-use sul_net::{Cards, FanArt, Hidden, Hit, Online, OnlineGame, OnlineView, Problem};
+use sul_net::{Cards, FanArt, GameNews, Hidden, Hit, Online, OnlineGame, OnlineView, Problem};
 use tauri::State;
 use tauri::ipc::Response;
 
@@ -199,4 +199,16 @@ pub async fn fan_art_choose(
 ) -> Result<FanArt, String> {
     let choose = move |online: &Online, game: &GameView| online.choose_fan_game(game, fan_id);
     ask_about(state, game_id, choose).await
+}
+
+/// What the makers of a game write about its updates on Steam. SUL asks there only when the page does, and the page does when the owner
+/// opens the version history of the game. With `until` come the posts that are not newer than that.
+#[tauri::command]
+pub async fn online_news(
+    game_id: String,
+    until: Option<u64>,
+    state: State<'_, AppState>,
+) -> Result<GameNews, String> {
+    let news = move |online: &Online, game: &GameView| online.news(game, until);
+    ask_about(state, game_id, news).await
 }

@@ -6,8 +6,8 @@ import { OnlineController, describeFound, describeLookUp } from "../lib/online";
 import { FanArtPanel } from "./FanArtPanel";
 
 /**
- * Looking games up on the internet: what is sent, the key for it, and what SUL found so far. Below that the same for the fan art.
- * `online` is the app's one controller for it.
+ * Looking games up on the internet: what is sent, the key for it, and what SUL found so far. Below that the same for the fan art and
+ * for the version history, which needs no key. `online` is the app's one controller for it.
  */
 export function OnlinePanel({ online }: { online?: OnlineController }) {
   const internet = useMemo(() => online ?? new OnlineController(null), [online]);
@@ -121,6 +121,16 @@ export function OnlinePanel({ online }: { online?: OnlineController }) {
         )}
       </section>
       <FanArtPanel online={internet} view={view} />
+      <section className="card online">
+        <h3>
+          Version history <StatusBadge status="experimental" />
+        </h3>
+        <p>“Version history” in the details of a game shows what its makers wrote about its updates on Steam. This needs no key.</p>
+        <p className="muted">
+          SUL asks Steam only when you open that window, and sends only the number that the game has there. To find this number for a game from elsewhere, SUL asks IGDB, with your key. Games marked {ADULT}{" "}
+          stay out of this, too, when you leave them out above.
+        </p>
+      </section>
     </>
   );
 }

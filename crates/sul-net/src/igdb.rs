@@ -324,6 +324,20 @@ impl Igdb {
         Ok(found)
     }
 
+    /// The numbers that this game on IGDB has in Steam's shop. Mostly it is one. More are for other editions, and SUL takes the three that
+    /// IGDB knew first.
+    pub fn in_steam(&self, key: &Key, game: u64) -> Result<Vec<u32>, Trouble> {
+        #[derive(Deserialize)]
+        struct Row {
+            uid: String,
+        }
+        let text = format!(
+            "fields uid; where external_game_source = 1 & game = {game}; sort id asc; limit 3;"
+        );
+        let rows = each::<Row>(self.rows(key, "/v4/external_games", &text)?);
+        Ok(rows.filter_map(|row| row.uid.parse().ok()).collect())
+    }
+
     /// The games whose names have the words of `name`, the best first.
     pub fn named(&self, key: &Key, name: &str) -> Result<Vec<Hit>, Trouble> {
         // What could end the name and begin something else is left out. IGDB looks for words, so it finds the game all the same.
@@ -914,6 +928,19 @@ mod tests {
         assert_eq!(
             net.heard()[0].text,
             "fields uid, game; where external_game_source = 1 & uid = (\"5\",\"6\") & game != null; limit 500;"
+        );
+    }
+
+    #[test]
+    fn a_game_can_have_some_numbers_in_steam() {
+        let net =
+            Arc::new(MadeUp::default().in_steam(&[(40, 7), (30, 7), (10, 7), (20, 8), (50, 7)]));
+        let (igdb, _) = igdb(&net);
+        assert_eq!(igdb.in_steam(&key(), 7).unwrap(), [10, 30, 40]);
+        assert!(igdb.in_steam(&key(), 9).unwrap().is_empty());
+        assert_eq!(
+            net.heard()[1].text,
+            "fields uid; where external_game_source = 1 & game = 7; sort id asc; limit 3;"
         );
     }
 

@@ -2,6 +2,9 @@
 //!
 //! The program that packs a game names its folder: `SomeGame-1.0-pc`, `Some_Game_v0.5`. The version and the system are left
 //! out, and words that were run together are taken apart. Only what is shown changes: a game's id comes from the folder.
+//! What was left out as the version is what SUL knows of the version of such a game ([`version`]).
+
+use super::letters_and_digits;
 
 /// The systems a game is packed for, as they stand behind its name.
 const SYSTEMS: [&str; 11] = [
@@ -12,7 +15,7 @@ const SYSTEMS: [&str; 11] = [
 const BREAKS: [char; 7] = [' ', '_', '-', '.', '(', '[', '{'];
 
 pub(super) fn title(folder: &str) -> String {
-    let name = without_version(folder);
+    let name = taken_out(folder).0;
     let words: Vec<String> = if name.contains([' ', '_']) {
         name.split([' ', '_']).map(str::to_owned).collect()
     } else {
@@ -50,6 +53,20 @@ pub(super) fn title_in(folder: &str, around: &str) -> String {
     }
 }
 
+/// The version of the game that was unpacked into `folder`, if its name tells it.
+pub(super) fn version(folder: &str) -> Option<&str> {
+    taken_out(folder).1
+}
+
+/// The version of the game in `folder`, which lies in the folder `around`. The outer one is asked too if it is called like
+/// the game: unpacking `SomeGame-1.0-pc` can put a folder `SomeGame` into it.
+pub(super) fn version_from<'a>(folder: &'a str, around: &'a str) -> Option<&'a str> {
+    version(folder).or_else(|| {
+        let game = letters_and_digits(&title_in(folder, around));
+        version(around).filter(|_| game == letters_and_digits(&title(around)))
+    })
+}
+
 /// Whether a folder is called after a version and not after a game: `v1.0`, `2.0-pc`.
 pub(super) fn is_only_a_version(folder: &str) -> bool {
     let mut words = folder.split([' ', '_', '-']).filter(|w| !w.is_empty());
@@ -61,8 +78,9 @@ pub(super) fn is_only_a_version(folder: &str) -> bool {
     }) && has_a_version
 }
 
-/// `folder` up to its version or system. What stands first is always part of the name, so the result is never empty.
-fn without_version(folder: &str) -> &str {
+/// `folder` up to its version or system, and the version by itself. What stands first is always part of the name, so the name
+/// is never empty.
+fn taken_out(folder: &str) -> (&str, Option<&str>) {
     let mut words = Vec::new();
     let mut at = 0;
     for word in folder.split([' ', '_', '-']) {
@@ -72,24 +90,32 @@ fn without_version(folder: &str) -> &str {
 
     for (i, &(at, word)) in words.iter().enumerate() {
         let before = &folder[..at];
-        let name = if let Some(version) = version_in(word) {
-            without_mark(&folder[..at + version])
+        let (name, version) = if let Some(begins) = version_in(word) {
+            let (name, version) = folder[..at + word.len()].split_at(at + begins);
+            (without_mark(name), Some(only_the_number(version)))
         } else if is_a_system(word)
             && before.ends_with(['_', '-'])
             && words[i..]
                 .iter()
                 .all(|(_, w)| is_a_system(w) || is_a_number(w))
         {
-            before
+            (before, None)
         } else {
             continue;
         };
         let name = name.trim_end_matches(BREAKS);
         if !name.is_empty() {
-            return name;
+            return (name, version);
         }
     }
-    folder
+    (folder, None)
+}
+
+/// `1.0` of `v1.0`, and of `(v1.0)`.
+fn only_the_number(version: &str) -> &str {
+    version
+        .trim_start_matches(|c: char| !c.is_ascii_digit())
+        .trim_end_matches([')', ']', '}', '.', ','])
 }
 
 fn is_a_system(word: &str) -> bool {
@@ -167,7 +193,7 @@ fn taken_apart(word: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_only_a_version, title, title_in};
+    use super::{is_only_a_version, title, title_in, version, version_from};
 
     #[track_caller]
     fn check(cases: &[(&str, &str)]) {
@@ -316,6 +342,53 @@ mod tests {
             "",
         ] {
             assert!(!is_only_a_version(folder), "{folder:?}");
+        }
+    }
+
+    #[test]
+    fn the_name_of_a_folder_tells_the_version() {
+        for (folder, is) in [
+            ("SomeGame-1.0-pc", Some("1.0")),
+            ("SomeGame-0.9.2b-win", Some("0.9.2b")),
+            ("SomeGame-version0.5-market", Some("0.5")),
+            ("Some_Game_v1.0_Windows", Some("1.0")),
+            ("Some Game v20", Some("20")),
+            ("Some Game v 1.0", Some("1.0")),
+            ("Some Game (v1.0) (PC)", Some("1.0")),
+            ("Some Game ver.1.02 [Some Maker]", Some("1.02")),
+            ("Some Game [[1.0]]", Some("1.0")),
+            ("Some Game (Demo1.0)", Some("1.0")),
+            ("SomeGame0.3.1-0.3.1-pc", Some("0.3.1")),
+            ("SomeGameV1.0.2", Some("1.0.2")),
+            ("SomeGame.v.0.12-pc", Some("0.12")),
+            // The same words that stay in the name are no version.
+            ("2.0 Worlds-1.3-pc", Some("1.3")),
+            ("2.0 Worlds", None),
+            ("Some Game 2", None),
+            ("Space 2077", None),
+            ("Some Area51.Returns", None),
+            ("SomeGame-pc-2026-01-05", None),
+            ("Some Game", None),
+            ("1.0", None),
+            ("", None),
+        ] {
+            assert_eq!(version(folder), is, "{folder:?}");
+        }
+    }
+
+    #[test]
+    fn the_folder_around_tells_the_version_if_it_is_called_like_the_game() {
+        for (folder, around, is) in [
+            ("SomeGame", "SomeGame-1.0-pc", Some("1.0")),
+            ("Some Game", "Some Game Second Edition v1.1", Some("1.1")),
+            ("SGG", "Some Good Game 0.5", Some("0.5")),
+            // Its own name counts more.
+            ("SomeGame-1.0-pc", "Some Game 0.9", Some("1.0")),
+            // A group of games has a version of its own.
+            ("SomeGame", "Puzzle games v2", None),
+            ("SomeGame", "Some Game", None),
+        ] {
+            assert_eq!(version_from(folder, around), is, "{folder:?} in {around:?}");
         }
     }
 

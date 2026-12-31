@@ -19,10 +19,10 @@
 | Ch. 13 — Hardware-Tailored Integration and Advanced Optimization | 9403 | 9835 |
 | Ch. 14 — Autonomous Hive-Mind and Safety Protocol | 9836 | 10691 |
 | Ch. 15 — Sensing, Security, and Handoff Features | 10692 | 12106 |
-| Ch. 16 — Threat Model, Licensing, Anti-Cheat | 12107 | 12829 |
-| Ch. 17 — References | 12830 | 14397 |
-| Ch. 18 — Soup Code | 14398 | 14642 |
-| Ch. 19 — Soup Models | 14643 | 14797 |
+| Ch. 16 — Threat Model, Licensing, Anti-Cheat | 12107 | 12831 |
+| Ch. 17 — References | 12832 | 14399 |
+| Ch. 18 — Soup Code | 14400 | 14644 |
+| Ch. 19 — Soup Models | 14645 | 14799 |
 
 
 SUL-ARCHITECTURE/Ch. 01 — Core Platform.md
@@ -12800,6 +12800,7 @@ Owner addition (D-227, 2026-12-30; the first of these surfaces that is built):
 
 - Looking games up: Twitch's sign-in (id.twitch.tv), IGDB (api.igdb.com) and IGDB's pictures (images.igdb.com) — only with a key that the user made and gave to SUL. Sent are the key and, for each game, its number in Steam or its name; read back are details and pictures (D-228). The key is kept in Windows Credential Manager. The client is WinHTTP, in one file of `sul-net`.
 - Fan art (D-231): SteamGridDB (www.steamgriddb.com) and its pictures (cdn2.steamgriddb.com) — only with a second key that the user made and gave to SUL, and only for the game whose window "Change the picture" is open. Sent are the key, to the first of the two places only, and the number in Steam or the name of that game; read back are pictures. Kept and asked the same way.
+- Update notes (D-234): Steam's news of a game (api.steampowered.com, ISteamNews) — without a key, and only for the game whose version history is open. Sent is the number of the game in Steam; read back are words, and SUL keeps none of them.
 
 Nothing else. The agent, the search pipeline, the vault, the STT pipeline, the audio pipeline, the music player, the broadcast engine, the emulator pipeline, CSI, BCI, and VoiceStudio do not have their own HTTP clients.
 
