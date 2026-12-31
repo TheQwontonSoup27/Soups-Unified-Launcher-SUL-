@@ -578,12 +578,19 @@ fn the_secret_name_detector_sees_fields_and_keys_and_skips_look_alikes() {
     }
 }
 
-/// Where such a name has to stand: the file and the line. This one is what the web calls the header with SUL's pass for IGDB, which
-/// is in memory only. The key itself is in Windows' store for passwords (`sul_goes_online_in_one_file_and_keeps_its_key_in_one_other`).
-const NAMED_BUT_NOT_KEPT: (&str, &str) = (
-    "crates/sul-net/src/igdb.rs",
-    "headers: &[(\"Client-ID\", key.id()), (\"Authorization\", &says)],",
-);
+/// Where such a name has to stand: the file and the line. It is what the web calls the header that shows IGDB SUL's pass, which is in
+/// memory only, and SteamGridDB the owner's key. Both keys are in Windows' store for passwords
+/// (`sul_goes_online_in_one_file_and_keeps_its_key_in_one_other`).
+const NAMED_BUT_NOT_KEPT: [(&str, &str); 2] = [
+    (
+        "crates/sul-net/src/igdb.rs",
+        "headers: &[(\"Client-ID\", key.id()), (\"Authorization\", &says)],",
+    ),
+    (
+        "crates/sul-net/src/steamgriddb.rs",
+        "headers: &[(\"Authorization\", &says)],",
+    ),
+];
 
 #[test]
 fn no_field_or_key_is_named_like_a_secret_except_the_webhook_type() {
@@ -595,7 +602,7 @@ fn no_field_or_key_is_named_like_a_secret_except_the_webhook_type() {
             continue;
         }
         for (n, line) in production(&name, &text).lines().enumerate() {
-            if (name.as_str(), line.trim()) != NAMED_BUT_NOT_KEPT
+            if !NAMED_BUT_NOT_KEPT.contains(&(name.as_str(), line.trim()))
                 && SECRET_WORDS.iter().any(|w| looks_like_field(line, w))
             {
                 hits.push(format!("{name}:{}: {}", n + 1, line.trim()));
@@ -807,7 +814,16 @@ fn the_page_names_every_place_that_sul_can_ask() {
         .lines()
         .filter_map(|line| line.split('"').nth(1))
         .collect();
-    assert_eq!(hosts, ["id.twitch.tv", "api.igdb.com", "images.igdb.com"]);
+    assert_eq!(
+        hosts,
+        [
+            "id.twitch.tv",
+            "api.igdb.com",
+            "images.igdb.com",
+            "www.steamgriddb.com",
+            "cdn2.steamgriddb.com",
+        ]
+    );
     let page = fs::read_to_string(root.join("ui/src/security.ts")).unwrap();
     for host in hosts {
         assert!(page.contains(host), "the page does not name {host}");

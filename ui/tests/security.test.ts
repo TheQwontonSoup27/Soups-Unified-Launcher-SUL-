@@ -12,11 +12,11 @@ const everyText = () => [
 ];
 
 describe("the rows", () => {
-  test("there are six rows with unique ids, each with a real capability label", () => {
-    assert.equal(ALL_ROWS.length, 6);
+  test("there are seven rows with unique ids, each with a real capability label", () => {
+    assert.equal(ALL_ROWS.length, 7);
     assert.equal(new Set([...ALL_ROWS, ...RULES].map((r) => r.id)).size, ALL_ROWS.length + RULES.length);
     for (const row of ALL_ROWS) assert.ok(row.status in STATUS_LABEL, `${row.id}: ${row.status}`);
-    assert.deepEqual(SENDERS.map((r) => r.id), ["online-look-up", "rich-presence", "webhooks"]);
+    assert.deepEqual(SENDERS.map((r) => r.id), ["online-look-up", "fan-art", "rich-presence", "webhooks"]);
     assert.deepEqual(PROTECTIONS.map((r) => r.id), ["package-scanning", "quarantine", "integrity-checks"]);
   });
 
@@ -79,14 +79,24 @@ describe("the rows", () => {
     assert.match(row.text, /Windows Credential Manager, not in a settings file/);
   });
 
-  test("looking games up is off until there is a key, says what it sends and who sees it, and was never tried with the real IGDB", () => {
+  test("looking games up is off until there is a key, says what it sends and who sees it, and what nobody checked", () => {
     const row = SENDERS.find((r) => r.id === "online-look-up")!;
     assert.equal(row.status, "experimental");
     assert.match(row.text, /^Off until you give SUL a key for IGDB \(Settings > Online\)\./);
     assert.match(row.text, /sends the number that each of your games has in Steam, or its name/);
     assert.match(row.text, /Twitch can see for which games your key asks/);
     assert.match(row.text, /Games marked NSFW can be left out/);
-    assert.match(row.limitation ?? "", /made-up IGDB, never yet with the real one/);
+    assert.match(row.limitation ?? "", /Whether each game that it found is the right one was not checked/);
+  });
+
+  test("fan art is off until there is a key, comes only when it is asked for, and was never tried with the real SteamGridDB", () => {
+    const row = SENDERS.find((r) => r.id === "fan-art")!;
+    assert.equal(row.status, "experimental");
+    assert.match(row.text, /^Off until you give SUL a key for SteamGridDB \(Settings > Online\)\./);
+    assert.match(row.text, /each time you open “Change the picture” for a game, SUL sends the number that this game has in Steam, or its name/);
+    assert.match(row.text, /SteamGridDB can see for which games your key asks/);
+    assert.match(row.text, /Games marked NSFW can be left out/);
+    assert.match(row.limitation ?? "", /made-up SteamGridDB, never yet with the real one/);
   });
 
   test("Rich Presence is Experimental (as in the capability matrix), off until switched on, and says what it sends", () => {
@@ -122,11 +132,12 @@ describe("the rules", () => {
     }
   });
 
-  test("credentials: SUL keeps no password and never handles the Steam login, and says where the one key goes and who could read it", () => {
+  test("credentials: SUL keeps no password and never handles the Steam login, and says where the two keys go and who could read them", () => {
     assert.match(CREDENTIALS.statement, /keeps no passwords/);
     assert.match(CREDENTIALS.statement, /never handles your Steam login/);
-    assert.match(CREDENTIALS.statement, /your own key for IGDB\. That goes into the Credential Manager of Windows, and into no file of SUL's/);
-    assert.match(CREDENTIALS.evidence, /goes only to Twitch's sign-in/);
+    assert.match(CREDENTIALS.statement, /your own keys for IGDB and for SteamGridDB\. They go into the Credential Manager of Windows, and into no file of SUL's/);
+    assert.match(CREDENTIALS.evidence, /The secret half of your key for IGDB goes only to Twitch's sign-in/);
+    assert.match(CREDENTIALS.evidence, /Your key for SteamGridDB goes only to SteamGridDB, and not to the place where its pictures are/);
     assert.match(CREDENTIALS.evidence, /any program that you start can ask Windows for what the Credential Manager keeps for you/);
     assert.match(CREDENTIALS.evidence, /a test fails if a new one appears/);
     assert.match(CREDENTIALS.evidence, /Not checked: what Steam, Discord or Windows keep on their own/);
@@ -134,9 +145,9 @@ describe("the rules", () => {
 
   test("data sharing: nothing by default, and the exceptions and the unchecked parts are named", () => {
     assert.match(DATA_SHARING.statement, /^By default SUL sends nothing off this PC\./);
-    assert.match(DATA_SHARING.statement, /Three things could send data/);
-    assert.equal(SENDERS.length, 3, "as many as the sentence says");
-    assert.match(DATA_SHARING.evidence, /it can ask three places only: id\.twitch\.tv, api\.igdb\.com and images\.igdb\.com/);
+    assert.match(DATA_SHARING.statement, /Four things could send data/);
+    assert.equal(SENDERS.length, 4, "as many as the sentence says");
+    assert.match(DATA_SHARING.evidence, /it can ask five places only: id\.twitch\.tv, api\.igdb\.com, images\.igdb\.com, www\.steamgriddb\.com and cdn2\.steamgriddb\.com\./);
     assert.match(DATA_SHARING.evidence, /traffic was never captured/);
     assert.match(DATA_SHARING.evidence, /WebView2/);
     assert.match(DATA_SHARING.evidence, /not read line by line/);

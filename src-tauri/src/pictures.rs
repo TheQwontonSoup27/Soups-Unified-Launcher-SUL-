@@ -1,7 +1,9 @@
-//! The commands about the picture that a game has: Steam's, an official one from IGDB, or one of the owner's own.
+//! The commands about the picture that a game has: Steam's, an official one from IGDB, fan art from SteamGridDB, or one of the
+//! owner's own.
 //!
-//! Whatever the owner picks lies in SUL's folder for the pictures of that game, so it stays when Steam throws its picture away or
-//! IGDB takes one down. The page never names a file on this PC: it can ask only for what [`PicturesView`] offered it.
+//! Whatever the owner picks lies in SUL's folder for the pictures of that game, so it stays when Steam throws its picture away or a
+//! website takes one down. The page never names a file on this PC: it can ask only for what [`PicturesView`] offered it, and for the
+//! fan art that `fan_art_of` offered.
 
 use std::path::PathBuf;
 
@@ -30,19 +32,33 @@ pub enum Which {
     Igdb {
         id: String,
     },
+    /// From SteamGridDB, by its number there.
+    FanArt {
+        id: u64,
+    },
     /// The game has it, but it lies somewhere else: older versions of SUL took any file.
     Elsewhere,
 }
 
 impl Which {
-    /// What SUL calls its copy of a picture that Steam or IGDB offers.
-    fn copy(&self) -> Option<String> {
+    /// Whether a file in the folder of a game is the copy that SUL made of this picture. Its name says so.
+    fn is_copied_as(&self, file: &str) -> bool {
         match self {
-            Self::Steam { file } => Some(kept_as("steam", file)),
-            Self::Igdb { id } => Some(kept_as("igdb", &format!("{id}.jpg"))),
-            Self::Own { .. } | Self::Elsewhere => None,
+            Self::Steam { file: name } => kept_as("steam", name) == file,
+            Self::Igdb { id } => kept_as("igdb", &format!("{id}.jpg")) == file,
+            Self::FanArt { id } => fan_art(file) == Some(*id),
+            Self::Own { .. } | Self::Elsewhere => false,
         }
     }
+}
+
+/// The number that a picture has on SteamGridDB, if a file in the folder of a game is SUL's copy of one.
+fn fan_art(file: &str) -> Option<u64> {
+    let (id, ending) = file
+        .strip_prefix(&kept_as("steamgriddb", ""))?
+        .split_once('.')?;
+    let whole = id.bytes().all(|sign| sign.is_ascii_digit()) && !ending.contains('.');
+    whole.then(|| id.parse().ok())?
 }
 
 /// What a picture was made for.
@@ -87,7 +103,7 @@ pub struct PicturesView {
     /// The one that the owner picked, if there still is one.
     chosen: Option<Which>,
     automatic: Option<Automatic>,
-    /// The owner's own first.
+    /// The owner's own first, and last the fan art that the game had once.
     tiles: Vec<Tile>,
     /// How many files in the folder of the game are no pictures that SUL can show.
     others: usize,
@@ -100,10 +116,19 @@ impl AppState {
         let (of_igdb, online) = self.offered_by_igdb(game);
         offered.extend(of_igdb);
         let InFolder { pictures, others } = self.own_pictures.list(&game.id).map_err(words)?;
+        for id in pictures.iter().filter_map(|name| fan_art(name)) {
+            let one = Tile {
+                which: Which::FanArt { id },
+                shows: None,
+            };
+            if !offered.contains(&one) {
+                offered.push(one);
+            }
+        }
         // A copy of what is offered anyway would only be the same picture again.
         let original = |name: &str| {
             let mut all = offered.iter().map(|tile| &tile.which);
-            all.find(|which| which.copy().as_deref() == Some(name))
+            all.find(|which| which.is_copied_as(name))
         };
         let chosen = self.chosen_picture(&game.id).map(|file| {
             let Some(file) = self.own_pictures.name_of(&game.id, &file) else {
@@ -182,14 +207,14 @@ impl AppState {
 
     /// One picture for the list to choose from. Without `which` it is the one that the game has when the owner chose none.
     fn small_picture(&self, game: &GameView, which: Option<&Which>) -> Result<Vec<u8>, String> {
-        let here = match which {
-            None => self.automatic_picture(game).map(|(_, bytes)| bytes),
-            Some(Which::Igdb { id }) => return self.fetched(game, id, Size::Small),
-            Some(which) => self
-                .file_of(game, which)
-                .and_then(|file| pictures::read(&file)),
+        let Some(which) = which else {
+            let automatic = self.automatic_picture(game).map(|(_, bytes)| bytes);
+            return automatic.ok_or_else(gone);
         };
-        here.ok_or_else(gone)
+        match self.file_of(game, which) {
+            Some(file) => pictures::read(&file).ok_or_else(gone),
+            None => self.fetched(game, which, Size::Small),
+        }
     }
 
     /// Give a game one of the pictures that are offered, or with none the one it has by itself.
@@ -204,29 +229,29 @@ impl AppState {
             .map_err(words)
     }
 
-    /// The file of a picture, after SUL made its copy of one that Steam or IGDB offers.
+    /// The file of a picture, after SUL made its copy of one that is offered somewhere else.
     fn kept_here(&self, game: &GameView, which: &Which) -> Result<PathBuf, String> {
-        let own = &self.own_pictures;
-        let kept =
-            |place, name: &str, bytes: &[u8]| own.keep(&game.id, place, name, bytes).map_err(words);
+        let kept = |place, name: &str, bytes: &[u8]| {
+            let kept = self.own_pictures.keep(&game.id, place, name, bytes);
+            kept.map_err(words)
+        };
+        let here = self.file_of(game, which);
+        // Steam can have another picture under this name tomorrow.
+        if let Which::Steam { file } = which {
+            let bytes = here.and_then(|file| pictures::read(&file));
+            return kept("steam", file, &bytes.ok_or_else(gone)?);
+        }
+        if let Some(here) = here {
+            return Ok(here);
+        }
+        let bytes = self.fetched(game, which, Size::Large)?;
         match which {
-            Which::Steam { file } => {
-                let found = self.file_of(game, which);
-                let bytes = found.and_then(|file| pictures::read(&file));
-                kept("steam", file, &bytes.ok_or_else(gone)?)
+            Which::Igdb { id } => kept("igdb", &format!("{id}.jpg"), &bytes),
+            Which::FanArt { id } => {
+                let ending = pictures::ending(&bytes).unwrap_or_default();
+                kept("steamgriddb", &format!("{id}.{ending}"), &bytes)
             }
-            Which::Igdb { id } => {
-                // The picture behind an id never changes.
-                let copy = which.copy().and_then(|name| own.named(&game.id, &name));
-                copy.map_or_else(
-                    || {
-                        let bytes = self.fetched(game, id, Size::Large)?;
-                        kept("igdb", &format!("{id}.jpg"), &bytes)
-                    },
-                    Ok,
-                )
-            }
-            Which::Own { .. } | Which::Elsewhere => self.file_of(game, which).ok_or_else(gone),
+            Which::Own { .. } | Which::Steam { .. } | Which::Elsewhere => Err(gone()),
         }
     }
 
@@ -235,14 +260,23 @@ impl AppState {
         match which {
             Which::Own { file } => self.own_pictures.named(&game.id, file),
             Which::Steam { file } => self.steam_pictures()?.named(game.steam_app_id?, file),
-            Which::Igdb { .. } => None,
+            // SUL's copy, when the game had this picture once. What is behind such a number never changes.
+            Which::Igdb { .. } | Which::FanArt { .. } => {
+                let listed = self.own_pictures.list(&game.id).ok()?.pictures;
+                let copy = listed.iter().find(|name| which.is_copied_as(name))?;
+                self.own_pictures.named(&game.id, copy)
+            }
             // The page saw it already: it is the one that the game has.
             Which::Elsewhere => self.chosen_picture(&game.id),
         }
     }
 
-    fn fetched(&self, game: &GameView, id: &str, size: Size) -> Result<Vec<u8>, String> {
-        let fetched = self.online()?.picture(game, id, size);
+    fn fetched(&self, game: &GameView, which: &Which, size: Size) -> Result<Vec<u8>, String> {
+        let fetched = match which {
+            Which::Igdb { id } => self.online()?.picture(game, id, size),
+            Which::FanArt { id } => self.online()?.fan_picture(game, *id, size),
+            Which::Own { .. } | Which::Steam { .. } | Which::Elsewhere => return Err(gone()),
+        };
         fetched.map_err(|problem| problem.to_string())
     }
 }

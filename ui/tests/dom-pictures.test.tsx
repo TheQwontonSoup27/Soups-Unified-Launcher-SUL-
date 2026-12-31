@@ -2,12 +2,12 @@ import { absent, act, click, key, mount, one, resetBrowser, settle, withText, ty
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { ChoosePicture } from "../src/components/ChoosePicture";
-import type { PicturesView, Tile } from "../src/lib/pictures";
+import type { FanArt, PicturesView, Tile } from "../src/lib/pictures";
 import GameLibrary from "../src/views/GameLibrary";
 import { fakeCatalogue } from "./catalogue-fake";
 import { FakeWatcher, fakeCovers, fakePictures, watcherOf } from "./covers-fake";
 import { aLibrary, gogGame, steamGame } from "./fixtures";
-import { fakePicturesApi } from "./pictures-fake";
+import { fakePicturesApi, fanArt } from "./pictures-fake";
 
 const pages: Mounted[] = [];
 beforeEach(() => {
@@ -20,12 +20,12 @@ const upright: Tile = { which: { from: "steam", file: "library_600x900.jpg" }, s
 const wide: Tile = { which: { from: "steam", file: "header.jpg" }, shows: "wide" };
 const official: Tile = { which: { from: "igdb", id: "co7" }, shows: "cover" };
 const art: Tile = { which: { from: "igdb", id: "ar7" }, shows: "artwork" };
-const fanArt: Tile = { which: { from: "own", file: "fan art.png" }, shows: null };
-const EVERY: Partial<PicturesView> = { automatic: "steam", tiles: [fanArt, upright, wide, official, art] };
+const mine: Tile = { which: { from: "own", file: "from a friend.png" }, shows: null };
+const EVERY: Partial<PicturesView> = { automatic: "steam", tiles: [mine, upright, wide, official, art] };
 
 /** The window in which the owner picks a picture for a game, and how often the game got another one. */
-async function choosing(start: Partial<PicturesView> = EVERY) {
-  const fake = fakePicturesApi(start);
+async function choosing(start: Partial<PicturesView> = EVERY, fan: FanArt = { state: "not_asked", why: "no_key" }) {
+  const fake = Object.assign(fakePicturesApi(start), { fan });
   const seen = { changed: 0, closed: 0 };
   const page = await mount(<ChoosePicture api={fake.api} game={gogGame} onNew={() => seen.changed++} onClose={() => seen.closed++} />);
   pages.push(page);
@@ -54,9 +54,9 @@ async function pick(dialog: Element, file: File): Promise<HTMLInputElement> {
 }
 
 /** The owner presses Ctrl+V. */
-async function paste(files: File[]): Promise<void> {
+async function paste(files: File[], into: Element = document.body): Promise<void> {
   const event = Object.assign(new window.Event("paste", { bubbles: true, cancelable: true }), { clipboardData: { files } });
-  await act(async () => void document.body.dispatchEvent(event));
+  await act(async () => void into.dispatchEvent(event));
   await settle();
 }
 
@@ -71,9 +71,13 @@ describe("the pictures that a game can have", () => {
       ["Yours", ["Your picture 1"]],
       ["From Steam", ["Upright", "Wide"]],
       ["From IGDB", ["Cover", "Artwork"]],
+      ["Fan art", []],
     ]);
     assert.deepEqual(pressed(dialog), ["Automatic: From Steam"]);
-    assert.deepEqual(fake.heard(), [["of", gogGame.id]]);
+    assert.deepEqual(fake.heard(), [
+      ["of", gogGame.id],
+      ["fanArt", gogGame.id, false],
+    ]);
 
     const { dialog: other } = await choosing({ ...EVERY, automatic: "igdb", chosen: { from: "steam", file: "header.jpg" } });
     assert.deepEqual(pressed(other), ["From Steam: Wide"]);
@@ -82,7 +86,7 @@ describe("the pictures that a game can have", () => {
 
   test("a group without a picture is not there, and a game without any shows its letter", async () => {
     const { dialog } = await choosing({ tiles: [official], automatic: null });
-    assert.deepEqual([...dialog.querySelectorAll("[role=group]")].map((g) => g.getAttribute("aria-label")), ["Automatic", "From IGDB"]);
+    assert.deepEqual([...dialog.querySelectorAll("[role=group]")].map((g) => g.getAttribute("aria-label")), ["Automatic", "From IGDB", "Fan art"]);
     assert.equal(nameOf(tiles(dialog, "Automatic")[0]!), "None");
     const cover = one(group(dialog, "Automatic"), ".cover");
     assert.equal(cover.textContent, gogGame.name[0]);
@@ -91,9 +95,9 @@ describe("the pictures that a game can have", () => {
 
   test("the owner's own pictures have the name of their file at hand", async () => {
     const { dialog } = await choosing();
-    assert.equal(tiles(dialog, "Yours")[0]!.title, "fan art.png");
-    const { dialog: old } = await choosing({ chosen: { from: "elsewhere" }, tiles: [{ which: { from: "elsewhere" }, shows: null }, fanArt] });
-    assert.deepEqual(tiles(old, "Yours").map((b) => [nameOf(b), b.title]), [["Your picture 1", ""], ["Your picture 2", "fan art.png"]]);
+    assert.equal(tiles(dialog, "Yours")[0]!.title, "from a friend.png");
+    const { dialog: old } = await choosing({ chosen: { from: "elsewhere" }, tiles: [{ which: { from: "elsewhere" }, shows: null }, mine] });
+    assert.deepEqual(tiles(old, "Yours").map((b) => [nameOf(b), b.title]), [["Your picture 1", ""], ["Your picture 2", "from a friend.png"]]);
     assert.deepEqual(pressed(old), ["Yours: Your picture 1"]);
   });
 
@@ -140,7 +144,7 @@ describe("another picture for a game", () => {
     fake.heard();
     const release = fake.hold();
     await click(tiles(dialog, "From IGDB")[1]!);
-    assert.equal(one(dialog, "[role=status]").textContent, "One moment…");
+    assert.equal(one(dialog, "div.row > [role=status]").textContent, "One moment…");
     assert.ok([...dialog.querySelectorAll<HTMLButtonElement>("[role=group] button")].every((b) => b.disabled));
     assert.equal(withText<HTMLButtonElement>(dialog, "button", "Add a picture…").disabled, true);
     assert.equal(seen.changed, 0, "not before the game has it");
@@ -148,7 +152,7 @@ describe("another picture for a game", () => {
     await settle();
     assert.deepEqual(fake.heard(), [["use", gogGame.id, art.which]]);
     assert.deepEqual(pressed(dialog), ["From IGDB: Artwork"]);
-    assert.equal(one(dialog, "[role=status]").textContent, "");
+    assert.equal(one(dialog, "div.row > [role=status]").textContent, "");
     assert.equal(tiles(dialog, "Yours")[0]!.disabled, false);
     assert.equal(seen.changed, 1);
 
@@ -221,13 +225,23 @@ describe("another picture for a game", () => {
     assert.deepEqual(fake.heard(), []);
   });
 
+  test("words that are pasted into a field are no picture, and that is no mistake", async () => {
+    const { dialog, fake } = await choosing(EVERY, { state: "unknown" });
+    fake.heard();
+    const field = one(dialog, "input[type=text]");
+    await paste([], field);
+    assert.equal(alertOf(dialog), "");
+    await paste([new File(["1234"], "image.png", { type: "image/png" })], field);
+    assert.deepEqual(fake.heard(), [["add", gogGame.id, 4]]);
+  });
+
   test("the owner opens the folder, puts a picture there and finds it when they come back", async () => {
     const { dialog, fake, seen } = await choosing({ automatic: "steam", tiles: [upright] });
     fake.heard();
     await click(withText(dialog, "button", "Open the folder"));
     assert.deepEqual(fake.heard(), [["openFolder", gogGame.id]]);
     assert.doesNotMatch(dialog.textContent!, /in the folder (is|are) no/);
-    fake.now = { ...fake.now, tiles: [fanArt, upright], others: 1 };
+    fake.now = { ...fake.now, tiles: [mine, upright], others: 1 };
     await comesBack();
     await settle();
     assert.equal(tiles(dialog, "Yours").length, 1);
@@ -248,7 +262,7 @@ describe("another picture for a game", () => {
     const release = fake.hold("of");
     await comesBack();
     await click(tiles(dialog, "Yours")[0]!);
-    assert.deepEqual(fake.heard(), [["of", gogGame.id], ["use", gogGame.id, fanArt.which]]);
+    assert.deepEqual(fake.heard(), [["of", gogGame.id], ["use", gogGame.id, mine.which]]);
     assert.deepEqual(pressed(dialog), ["Yours: Your picture 1"]);
     // Only now comes the answer to the first question, and it does not know of the change.
     release();
@@ -288,7 +302,7 @@ describe("another picture for a game", () => {
       const { dialog } = await choosing({ online });
       assert.match(dialog.textContent!, words);
     }
-    const { dialog } = await choosing({ online: "here", tiles: [official] });
+    const { dialog } = await choosing({ online: "here", tiles: [official] }, fanArt([3]));
     assert.doesNotMatch(dialog.textContent!, /Settings|cannot tell|knows of no/);
   });
 

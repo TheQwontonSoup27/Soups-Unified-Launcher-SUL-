@@ -76,7 +76,7 @@ pub struct Players {
     pub drop_in: bool,
 }
 
-/// A game that IGDB offers for a name.
+/// A game that is offered for a name.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Hit {
@@ -86,7 +86,7 @@ pub struct Hit {
     /// When it came out, in seconds since 1970.
     pub out: Option<i64>,
     pub main: bool,
-    /// IGDB knows that it is for a PC.
+    /// It is known to be for a PC.
     pub pc: bool,
     /// It is an erotic game.
     pub adult: bool,
@@ -132,6 +132,8 @@ pub enum Trouble {
         "Twitch does not accept this key. Copy the Client ID and the Client Secret once more, or make a new secret there"
     )]
     KeyRefused,
+    #[error("SteamGridDB does not accept this key. Copy it once more, or make a new one there")]
+    FanKeyRefused,
     #[error("{} has too much to do at the moment. Try again later", .0.host())]
     Busy(Place),
     #[error("{} did not do what SUL asked (it said {status})", place.host())]
@@ -218,6 +220,7 @@ impl Igdb {
         let said = self.net.ask(&Question {
             to: place,
             path: "/oauth2/token",
+            query: &[],
             how: How::Post(&text),
             headers: &[("Content-Type", "application/x-www-form-urlencoded")],
             most: 100_000,
@@ -281,6 +284,7 @@ impl Igdb {
         Ok(self.net.ask(&Question {
             to: Place::Igdb,
             path,
+            query: &[],
             how: How::Post(text),
             headers: &[("Client-ID", key.id()), ("Authorization", &says)],
             most: MOST,
@@ -366,6 +370,7 @@ impl Igdb {
         let said = self.net.ask(&Question {
             to: place,
             path: &format!("/igdb/image/upload/t_{size}/{id}.jpg"),
+            query: &[],
             how: How::Get,
             headers: &[],
             most: MOST_OF_A_PICTURE,
@@ -559,7 +564,7 @@ fn players(rows: &[Multiplayer]) -> Players {
 }
 
 /// Every row that can be read. One that is odd does not spoil the others.
-fn each<T: DeserializeOwned>(rows: Vec<Value>) -> impl Iterator<Item = T> {
+pub(crate) fn each<T: DeserializeOwned>(rows: Vec<Value>) -> impl Iterator<Item = T> {
     rows.into_iter()
         .filter_map(|row| serde_json::from_value(row).ok())
 }
@@ -590,7 +595,7 @@ fn few(texts: impl IntoIterator<Item = String>) -> Vec<String> {
 }
 
 /// A text from the internet, without what is around it, and no longer than `most` letters.
-fn short(text: String, most: usize) -> String {
+pub(crate) fn short(text: String, most: usize) -> String {
     text.trim().chars().take(most).collect()
 }
 

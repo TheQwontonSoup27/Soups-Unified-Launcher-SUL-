@@ -35,12 +35,13 @@ export const CREDENTIALS: TrustRule = {
   title: "Credentials",
   statement:
     "SUL keeps no passwords, and it never handles your Steam login: to start a Steam game, or to show Steam's own page about it, it asks the Steam app to open a steam:// address. " +
-    "One thing of this kind it can keep, if you give it one: your own key for IGDB. That goes into the Credential Manager of Windows, and into no file of SUL's.",
+    "Two things of this kind it can keep, if you give them to it: your own keys for IGDB and for SteamGridDB. They go into the Credential Manager of Windows, and into no file of SUL's.",
   evidence:
     `Rule from decision 0003. On ${CHECKED_ON} the settings the window keeps were listed: theme and colours, background (and the picture you choose), display density, ` +
     "the Discord switch and the Discord small-image name. No credential is among them. Every place SUL's Rust code creates, moves or deletes a file was listed and " +
     "given a reason, and a test fails if a new one appears, if a field or key named like a secret is added, or if a second file of the code uses the Credential Manager. " +
-    "The secret half of your key goes only to Twitch's sign-in. What Twitch gives SUL for it stays in memory, until SUL closes. " +
+    "The secret half of your key for IGDB goes only to Twitch's sign-in. What Twitch gives SUL for it stays in memory, until SUL closes. " +
+    "Your key for SteamGridDB goes only to SteamGridDB, and not to the place where its pictures are. " +
     "Logs hide any value kept under a name such as password, token, secret, cookie or webhook, and any Discord webhook address inside text (unit tests). " +
     "Known limit: any program that you start can ask Windows for what the Credential Manager keeps for you. " +
     "Not checked: what Steam, Discord or Windows keep on their own, and what a future change might add that the lists above do not describe.",
@@ -50,17 +51,17 @@ export const DATA_SHARING: TrustRule = {
   id: "data-sharing",
   title: "Data sharing",
   statement:
-    "By default SUL sends nothing off this PC. It has no telemetry and no upload code. Three things could send data; they are listed below.",
+    "By default SUL sends nothing off this PC. It has no telemetry and no upload code. Four things could send data; they are listed below.",
   evidence:
-    `On ${CHECKED_ON} SUL's own Rust code was searched: one file of it talks to the internet, through the web functions of Windows, and it can ask three places only: ` +
-    "id.twitch.tv, api.igdb.com and images.igdb.com. A test fails if another file uses a network API, or if a place is added. For the Windows build, the list of libraries " +
+    `On ${CHECKED_ON} SUL's own Rust code was searched: one file of it talks to the internet, through the web functions of Windows, and it can ask five places only: ` +
+    "id.twitch.tv, api.igdb.com, images.igdb.com, www.steamgriddb.com and cdn2.steamgriddb.com. A test fails if another file uses a network API, or if a place is added. For the Windows build, the list of libraries " +
     "that go into the app was read from the build tool and contains no HTTP, socket, TLS or WebSocket library and no networking feature (a check that runs on every change). " +
     "The window may only load the app's own files, and it has no file, shell or network permission. " +
     "Not checked: network traffic was never captured; what Microsoft's WebView2 (the browser engine inside the window) does on its own was not audited; " +
     "and the inside of the Tauri, tokio and Windows libraries was searched for network calls as text but not read line by line.",
 };
 
-/** The three things that could send data off this PC. */
+/** The four things that could send data off this PC. */
 export const SENDERS: TrustRow[] = [
   {
     id: "online-look-up",
@@ -70,7 +71,17 @@ export const SENDERS: TrustRow[] = [
       "Off until you give SUL a key for IGDB (Settings > Online). With it, SUL sends the number that each of your games has in Steam, or its name, and gets back how many can play, " +
       "what kind of game it is, a few sentences and pictures. IGDB belongs to Twitch, and Twitch can see for which games your key asks. Like every website that you open, it also sees " +
       "the address of your internet connection. Games marked NSFW can be left out.",
-    limitation: "Tried with a made-up IGDB, never yet with the real one.",
+    limitation: "The real IGDB was asked for the first time on 2026-12-30. Whether each game that it found is the right one was not checked.",
+  },
+  {
+    id: "fan-art",
+    title: "Fan art for a game",
+    status: "experimental",
+    text:
+      "Off until you give SUL a key for SteamGridDB (Settings > Online). With it, each time you open “Change the picture” for a game, SUL sends the number that this game has in Steam, " +
+      "or its name, and gets back the pictures that people made for it. SteamGridDB can see for which games your key asks, and the address of your internet connection. " +
+      "Games marked NSFW can be left out.",
+    limitation: "Tried with a made-up SteamGridDB, never yet with the real one.",
   },
   {
     id: "rich-presence",

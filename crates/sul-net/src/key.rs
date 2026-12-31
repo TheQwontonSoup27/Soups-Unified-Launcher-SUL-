@@ -1,4 +1,5 @@
-//! The owner's key for IGDB, and keeping its secret out of every place where it could leak.
+//! The owner's keys, one for IGDB and one for SteamGridDB, and keeping what is secret about them out of every place where it could
+//! leak.
 
 use std::fmt;
 
@@ -47,6 +48,28 @@ pub enum NotAKey {
         "The same text is in both fields. The Client Secret comes from the button “New Secret”."
     )]
     Twice,
+    #[error(
+        "This is not the whole key: it is one word of about 30 letters and digits, without spaces."
+    )]
+    Fan,
+}
+
+/// The one text that SteamGridDB gives to whoever has an account there.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FanKey(Hidden);
+
+impl FanKey {
+    /// Takes the text as it was copied, with spaces or line breaks around it.
+    pub fn new(text: &str) -> Result<Self, NotAKey> {
+        let text = text.trim();
+        let of_a_key = |b: u8| b.is_ascii_alphanumeric() || b"-._~+/=".contains(&b);
+        let whole = (20..=200).contains(&text.len()) && text.bytes().all(of_a_key);
+        whole.then(|| Self(Hidden::new(text))).ok_or(NotAKey::Fan)
+    }
+
+    pub(crate) fn proof(&self) -> &Hidden {
+        &self.0
+    }
 }
 
 impl Key {
@@ -118,6 +141,31 @@ mod tests {
             assert_eq!(Key::new(id, proof), Err(why), "{id:?} {proof:?}");
             assert!(!why.to_string().contains(cut), "{why}");
         }
+    }
+
+    #[test]
+    fn a_key_for_steamgriddb_is_one_text_as_it_was_copied() {
+        for text in [
+            "0123456789abcdef0123456789abcdef",
+            "AbC-._~+/0123456789xyz==",
+        ] {
+            let key = FanKey::new(&format!(" {text}\r\n")).unwrap();
+            assert_eq!(key.proof().expose(), text);
+            assert!(!format!("{key:?}").contains(&text[..6]), "{key:?}");
+        }
+        let long = "0123456789".repeat(21);
+        for text in [
+            "",
+            "0123456789abcdef",
+            &long,
+            "0123456789abcdef 0123456789abcdef",
+            "0123456789abcdef\r\nHost: example",
+            "********************************",
+            "https://example.org/key?0123456789abcdef",
+        ] {
+            assert_eq!(FanKey::new(text), Err(NotAKey::Fan), "{text:?}");
+        }
+        assert!(!NotAKey::Fan.to_string().contains("0123"));
     }
 
     #[test]

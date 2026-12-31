@@ -5,6 +5,7 @@
 //! about which game it is, and can leave the games for adults out.
 
 use std::collections::BTreeMap;
+use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -17,8 +18,9 @@ use sul_launcher::service::GameView;
 
 use crate::ask::Internet;
 use crate::choose::{self, Choice};
+use crate::fan_art::{FanArt, Gallery};
 use crate::igdb::{Hit, Igdb, OnlinePage, Shows, Size, Trouble};
-use crate::key::{Key, NotAKey};
+use crate::key::{FanKey, Key, NotAKey};
 use crate::vault::{Locked, Vault};
 
 /// For how long SUL takes an answer as good, in seconds: 90 days.
@@ -29,8 +31,10 @@ const AT_ONCE: usize = 20;
 /// What the page shows about looking games up.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct OnlineView {
-    /// Whether SUL has a key.
+    /// Whether SUL has a key for IGDB.
     pub key: bool,
+    /// Whether SUL has one for SteamGridDB.
+    pub fan_key: bool,
     /// Whether games for adults are looked up, too.
     pub adult_too: bool,
     /// Games that were found.
@@ -115,17 +119,33 @@ pub enum Why {
     NotYet,
 }
 
+/// Somebody who gives out a key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Site {
+    Igdb,
+    SteamGridDb,
+}
+
+impl fmt::Display for Site {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Igdb => "IGDB",
+            Self::SteamGridDb => "SteamGridDB",
+        })
+    }
+}
+
 /// Why something did not work, in words for the page.
 #[derive(Debug, thiserror::Error)]
 pub enum Problem {
-    #[error("SUL has no key for IGDB")]
-    NoKey,
+    #[error("SUL has no key for {0}")]
+    NoKey(Site),
     #[error("SUL leaves games for adults out")]
     LeftOut,
-    #[error("IGDB does not know this game")]
-    Gone,
-    #[error("IGDB does not show this picture for the game any more")]
-    NoPicture,
+    #[error("{0} does not know this game")]
+    Gone(Site),
+    #[error("{0} does not show this picture for the game any more")]
+    NoPicture(Site),
     #[error("SUL stopped looking")]
     Stopped,
     #[error(transparent)]
@@ -147,7 +167,7 @@ fn without_its_file(problem: &sul_core::Error) -> String {
     }
 }
 
-type Result<T, E = Problem> = std::result::Result<T, E>;
+pub(crate) type Result<T, E = Problem> = std::result::Result<T, E>;
 
 /// Everything SUL knows from the internet, as it is written down.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -260,8 +280,9 @@ pub struct Online(Arc<Inner>);
 
 struct Inner {
     igdb: Igdb,
-    vault: Box<dyn Vault>,
+    vault: Box<dyn Vault<Key>>,
     book: Kept<Book>,
+    gallery: Gallery,
     /// The folder of the covers.
     covers: PathBuf,
     /// Held while covers are written or emptied.
@@ -274,19 +295,23 @@ impl Online {
     pub fn open(
         folder: &Path,
         net: Arc<dyn Internet>,
-        vault: Box<dyn Vault>,
+        vault: Box<dyn Vault<Key>>,
+        fan_vault: Box<dyn Vault<FanKey>>,
     ) -> sul_core::Result<Self> {
-        Self::with_igdb(folder, Igdb::new(net), vault)
+        let gallery = Gallery::open(folder, net.clone(), fan_vault)?;
+        Self::with(folder, Igdb::new(net), vault, gallery)
     }
 
-    pub(crate) fn with_igdb(
+    fn with(
         folder: &Path,
         igdb: Igdb,
-        vault: Box<dyn Vault>,
+        vault: Box<dyn Vault<Key>>,
+        gallery: Gallery,
     ) -> sul_core::Result<Self> {
         Ok(Self(Arc::new(Inner {
             igdb,
             vault,
+            gallery,
             book: Kept::open(folder.join("online.json"))?,
             covers: folder.join("online-covers"),
             files: Mutex::default(),
@@ -296,6 +321,7 @@ impl Online {
 
     pub fn view(&self) -> OnlineView {
         let key = self.0.vault.read();
+        let fan_key = self.0.gallery.key();
         let progress = lock(&self.0.run)
             .as_ref()
             .map_or(Progress::Idle, |run| lock(&run.progress).clone());
@@ -304,6 +330,7 @@ impl Online {
                 |is: fn(&Found) -> bool| book.games.values().filter(|g| is(&g.found)).count();
             OnlineView {
                 key: matches!(key, Ok(Some(_))),
+                fan_key: fan_key.is_ok(),
                 adult_too: !book.leave_adult_out,
                 known: count(|found| matches!(found, Found::Game { .. })),
                 unclear: count(|found| matches!(found, Found::Several { .. })),
@@ -315,7 +342,7 @@ impl Online {
     }
 
     fn key(&self) -> Result<Key> {
-        self.0.vault.read()?.ok_or(Problem::NoKey)
+        self.0.vault.read()?.ok_or(Problem::NoKey(Site::Igdb))
     }
 
     /// Keep a key, once Twitch has taken it.
@@ -365,6 +392,7 @@ impl Online {
         if !gone.is_empty() {
             let forget = |book: &mut Book| book.games.retain(|id, _| !gone.contains(&id.as_str()));
             self.0.book.change(forget).1?;
+            self.0.gallery.forget(&gone)?;
             self.empty_covers(|id| gone.contains(&id))?;
         }
         Ok(())
@@ -672,7 +700,8 @@ impl Online {
     /// One of these pictures.
     pub fn picture(&self, game: &GameView, id: &str, size: Size) -> Result<Vec<u8>> {
         let mut all = self.pictures(game)?.into_iter();
-        let one = all.find(|one| one.id == id).ok_or(Problem::NoPicture)?;
+        let one = all.find(|one| one.id == id);
+        let one = one.ok_or(Problem::NoPicture(Site::Igdb))?;
         Ok(self.0.igdb.picture(&one.id, one.shows, size)?)
     }
 
@@ -692,7 +721,7 @@ impl Online {
             Some(id) => {
                 let page = self.0.igdb.pages(&self.key()?, &[id])?.pop();
                 Found::Game {
-                    page: Box::new(page.ok_or(Problem::Gone)?),
+                    page: Box::new(page.ok_or(Problem::Gone(Site::Igdb))?),
                     chosen: true,
                 }
             }
@@ -719,6 +748,53 @@ impl Online {
         Ok(self.of(game))
     }
 
+    /// Keep a key for SteamGridDB, once it has taken it.
+    pub fn save_fan_key(&self, text: &str) -> Result<()> {
+        self.0.gallery.save_key(text)
+    }
+
+    /// Remove it, and forget which games the owner chose there.
+    pub fn remove_fan_key(&self) -> Result<()> {
+        self.0.gallery.remove_key()
+    }
+
+    /// The fan art of a game: the first pictures, or `more` of them than were offered until now.
+    pub fn fan_art(&self, game: &GameView, more: bool) -> Result<FanArt> {
+        if !self.may_ask(game) {
+            return Ok(FanArt::NotAsked { why: Why::LeftOut });
+        }
+        self.0.gallery.of(game, &self.best_name(game), more)
+    }
+
+    /// A game that is not from Steam is often only a folder. What IGDB calls it is the better name to look for.
+    fn best_name(&self, game: &GameView) -> String {
+        match self.of(game) {
+            OnlineGame::Known { page, .. } => page.name,
+            _ => game.name.clone(),
+        }
+    }
+
+    /// The games that SteamGridDB finds for a name that the owner typed.
+    pub fn fan_games(&self, name: &str) -> Result<Vec<Hit>> {
+        self.0.gallery.named(name)
+    }
+
+    /// The owner says which game on SteamGridDB it is, or with none that SUL is to find it by itself. Gives its fan art.
+    pub fn choose_fan_game(&self, game: &GameView, id: Option<u64>) -> Result<FanArt> {
+        if !self.may_ask(game) {
+            return Err(Problem::LeftOut);
+        }
+        self.0.gallery.choose(game, &self.best_name(game), id)
+    }
+
+    /// One of the pictures that were offered for a game.
+    pub fn fan_picture(&self, game: &GameView, id: u64, size: Size) -> Result<Vec<u8>> {
+        if !self.may_ask(game) {
+            return Err(Problem::LeftOut);
+        }
+        self.0.gallery.picture(game, id, size)
+    }
+
     pub fn cards(&self) -> Cards {
         let mut cards = Cards::default();
         self.0.book.read(|book| {
@@ -737,12 +813,12 @@ impl Online {
     }
 }
 
-fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+pub(crate) fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::path::PathBuf;
 
     use serde_json::{Value, json};
@@ -751,11 +827,11 @@ mod tests {
 
     use super::*;
     use crate::place::Place;
-    use crate::testkit::{ID, MadeUp, MadeUpVault, PROOF, answer, key};
+    use crate::testkit::{FAN_KEY, ID, MadeUp, MadeUpVault, PROOF, answer, grid, key};
 
     const NOW: u64 = 1_800_000_000;
 
-    fn game(id: &str, name: &str) -> GameView {
+    pub(crate) fn game(id: &str, name: &str) -> GameView {
         GameView {
             id: id.to_owned(),
             name: name.to_owned(),
@@ -773,7 +849,7 @@ mod tests {
         }
     }
 
-    fn of_steam(app: u32, name: &str) -> GameView {
+    pub(crate) fn of_steam(app: u32, name: &str) -> GameView {
         GameView {
             steam_app_id: Some(app),
             source: GameSource::Steam,
@@ -898,7 +974,9 @@ mod tests {
 
     fn open(folder: &Path, net: &Arc<MadeUp>, vault: &Arc<MadeUpVault>) -> Online {
         let igdb = Igdb::with_wait(net.clone(), |_| {});
-        Online::with_igdb(folder, igdb, Box::new(vault.clone())).unwrap()
+        let vaults = (Box::new(vault.clone()), Box::new(vault.clone()));
+        let gallery = Gallery::open(folder, net.clone(), vaults.1).unwrap();
+        Online::with(folder, igdb, vaults.0, gallery).unwrap()
     }
 
     #[test]
@@ -972,9 +1050,9 @@ mod tests {
             OnlineGame::NotAsked { why: Why::NoKey }
         );
         assert!(!desk.online.view().key);
-        assert!(matches!(desk.online.search("Stew"), Err(Problem::NoKey)));
+        assert!(matches!(desk.online.search("Stew"), Err(Problem::NoKey(_))));
         let cover = desk.online.small_cover("co3");
-        assert!(matches!(cover, Err(Problem::NoKey)));
+        assert!(matches!(cover, Err(Problem::NoKey(_))));
         assert_eq!(desk.asked(), []);
     }
 
@@ -1036,7 +1114,7 @@ mod tests {
         desk.net.heard();
         for id in ["co4", "", "../co3"] {
             let said = desk.online.picture(&games[0], id, Size::Small);
-            assert!(matches!(said, Err(Problem::NoPicture)), "{id}: {said:?}");
+            assert!(matches!(said, Err(Problem::NoPicture(_))), "{id}: {said:?}");
         }
         assert_eq!(desk.online.pictures(&games[1]).unwrap().len(), 4);
 
@@ -1050,10 +1128,127 @@ mod tests {
         desk.online.remove_key(false).unwrap();
         assert_eq!(desk.found(&games[0]), "Stew");
         let said = desk.online.pictures(&games[0]);
-        assert!(matches!(said, Err(Problem::NoKey)), "{said:?}");
+        assert!(matches!(said, Err(Problem::NoKey(_))), "{said:?}");
         let said = desk.online.picture(&games[0], "co3", Size::Small);
-        assert!(matches!(said, Err(Problem::NoKey)), "{said:?}");
+        assert!(matches!(said, Err(Problem::NoKey(_))), "{said:?}");
         assert_eq!(desk.asked(), []);
+    }
+
+    /// A game as SteamGridDB has it, with two pictures.
+    fn fan_game(id: u64, name: &str) -> Value {
+        let grids = [id * 10, id * 10 + 1].map(|id| grid(id, 512, 512));
+        json!({ "id": id, "name": name, "types": ["steam"], "verified": true, "grids": grids })
+    }
+
+    /// The numbers of the pictures that are offered.
+    fn offered(art: &FanArt) -> Vec<u64> {
+        match art {
+            FanArt::Known { pictures, .. } => pictures.iter().map(|one| one.id).collect(),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn fan_art_needs_only_its_own_key() {
+        let desk = Desk::new(MadeUp::default(), MadeUpVault::default().with_fan_key());
+        desk.net.has_fan_art([fan_game(5, "Stew")]);
+        let view = desk.online.view();
+        assert_eq!((view.key, view.fan_key), (false, true));
+        let stew = game("a", "Stew");
+        assert_eq!(
+            offered(&desk.online.fan_art(&stew, false).unwrap()),
+            [50, 51]
+        );
+        let bytes = desk.online.fan_picture(&stew, 51, Size::Small).unwrap();
+        assert!(pictures::is_picture(&bytes));
+        assert_eq!(desk.online.fan_games("stew").unwrap()[0].id, 5);
+        let chosen = desk.online.choose_fan_game(&stew, Some(5)).unwrap();
+        assert!(matches!(chosen, FanArt::Known { chosen: true, .. }));
+
+        desk.online.remove_fan_key().unwrap();
+        assert!(!desk.online.view().fan_key);
+        let none = FanArt::NotAsked { why: Why::NoKey };
+        assert_eq!(desk.online.fan_art(&stew, false).unwrap(), none);
+        desk.online.save_fan_key(FAN_KEY).unwrap();
+        assert!(desk.online.view().fan_key);
+    }
+
+    #[test]
+    fn each_key_goes_by_itself() {
+        let vault = MadeUpVault::with_key().with_fan_key();
+        let desk = Desk::new(MadeUp::new([igdb_game(3, "Stew")]), vault);
+        desk.net.has_fan_art([fan_game(5, "Stew")]);
+        let stew = game("a", "Stew");
+        desk.look_up(std::slice::from_ref(&stew));
+        desk.online.choose_fan_game(&stew, Some(5)).unwrap();
+        let desk = desk.again();
+        let chosen = |desk: &Desk| match desk.online.fan_art(&stew, false).unwrap() {
+            FanArt::Known { chosen, .. } => chosen,
+            other => panic!("{other:?}"),
+        };
+        desk.online.remove_key(true).unwrap();
+        let view = desk.online.view();
+        assert_eq!((view.key, view.fan_key, view.known), (false, true, 0));
+        assert!(chosen(&desk));
+
+        desk.online.save_key(ID, PROOF).unwrap();
+        desk.look_up(std::slice::from_ref(&stew));
+        desk.online.remove_fan_key().unwrap();
+        let view = desk.online.view();
+        assert_eq!((view.key, view.fan_key, view.known), (true, false, 1));
+    }
+
+    #[test]
+    fn fan_art_is_looked_for_under_the_name_that_igdb_knows() {
+        let net = MadeUp::new([igdb_game(3, "Soup Quest")]);
+        let desk = Desk::new(net, MadeUpVault::with_key().with_fan_key());
+        desk.net
+            .has_fan_art([fan_game(5, "Soup Quest"), fan_game(6, "SQ")]);
+        let soup = game("a", "SQ");
+        assert_eq!(
+            offered(&desk.online.fan_art(&soup, false).unwrap()),
+            [60, 61]
+        );
+        desk.choose(&soup, Some(3)).unwrap();
+        assert_eq!(
+            offered(&desk.online.fan_art(&soup, false).unwrap()),
+            [50, 51]
+        );
+        // The owner can still say that it is another one, and take that back.
+        let art = desk.online.choose_fan_game(&soup, Some(6)).unwrap();
+        assert_eq!(offered(&art), [60, 61]);
+        let art = desk.online.choose_fan_game(&soup, None).unwrap();
+        assert_eq!(offered(&art), [50, 51]);
+    }
+
+    #[test]
+    fn fan_art_for_games_for_adults_is_left_out_with_them() {
+        let desk = Desk::new(MadeUp::default(), MadeUpVault::default().with_fan_key());
+        desk.net
+            .has_fan_art([fan_game(5, "Stew"), fan_game(6, "Broth")]);
+        let games = [game("a", "Stew"), adult("b", "Broth")];
+        for game in &games {
+            desk.online.choose_fan_game(game, Some(5)).unwrap();
+        }
+        desk.net.heard();
+
+        desk.online.adult_too(false, &games).unwrap();
+        let left_out = FanArt::NotAsked { why: Why::LeftOut };
+        assert_eq!(desk.online.fan_art(&games[1], false).unwrap(), left_out);
+        let said = desk.online.choose_fan_game(&games[1], Some(6));
+        assert!(matches!(said, Err(Problem::LeftOut)), "{said:?}");
+        let said = desk.online.fan_picture(&games[1], 50, Size::Large);
+        assert!(matches!(said, Err(Problem::LeftOut)), "{said:?}");
+        assert_eq!(desk.asked(), []);
+
+        // What the owner chose for them is forgotten. The rest stays.
+        desk.online.adult_too(true, &games).unwrap();
+        assert_eq!(
+            offered(&desk.online.fan_art(&games[1], false).unwrap()),
+            [60, 61]
+        );
+        let other = desk.online.fan_art(&games[0], false).unwrap();
+        assert!(matches!(other, FanArt::Known { chosen: true, .. }));
     }
 
     #[test]
@@ -1417,7 +1612,10 @@ mod tests {
         let desk = Desk::with_key(MadeUp::new([igdb_game(3, "Stew")]));
         let stew = game("a", "Stew");
         desk.look_up(std::slice::from_ref(&stew));
-        assert!(matches!(desk.choose(&stew, Some(99)), Err(Problem::Gone)));
+        assert!(matches!(
+            desk.choose(&stew, Some(99)),
+            Err(Problem::Gone(_))
+        ));
         assert_eq!(desk.found(&stew), "Stew");
     }
 
@@ -1633,7 +1831,7 @@ mod tests {
         let stew = game("a", "Stew");
         assert_eq!(
             serde_json::to_value(desk.online.view()).unwrap(),
-            json!({ "key": true, "adult_too": true, "known": 0, "unclear": 0, "unknown": 0, "progress": { "state": "idle" }, "problem": null })
+            json!({ "key": true, "fan_key": false, "adult_too": true, "known": 0, "unclear": 0, "unknown": 0, "progress": { "state": "idle" }, "problem": null })
         );
         assert_eq!(
             serde_json::to_value(desk.online.of(&stew)).unwrap(),
@@ -1644,6 +1842,31 @@ mod tests {
         assert_eq!(
             (&known["state"], &known["chosen"], &known["page"]["id"]),
             (&json!("known"), &json!(false), &json!(3))
+        );
+
+        let shape = |art: FanArt| serde_json::to_value(art).unwrap();
+        let of = |desk: &Desk| shape(desk.online.fan_art(&stew, false).unwrap());
+        let no_key = json!({ "state": "not_asked", "why": "no_key" });
+        assert_eq!(of(&desk), no_key);
+        desk.online.save_fan_key(FAN_KEY).unwrap();
+        assert_eq!(of(&desk), json!({ "state": "unknown" }));
+        let pictures = [grid(1, 600, 900), grid(2, 1024, 1024)];
+        let mut there = fan_game(5, "Stew");
+        (there["grids"], there["release_date"]) = (json!(pictures), json!(1_600_000_000));
+        desk.net.has_fan_art([there]);
+        assert_eq!(
+            of(&desk),
+            json!({
+                "state": "known", "game": { "id": 5, "name": "Stew", "out": 1_600_000_000 }, "chosen": false, "more": false,
+                "pictures": [{ "id": 2, "shows": "square" }, { "id": 1, "shows": "upright" }],
+            })
+        );
+        desk.net
+            .has_fan_art([fan_game(5, "Stew"), fan_game(6, "Stew")]);
+        let several = of(&desk);
+        assert_eq!(
+            (&several["state"], &several["hits"][1]["id"]),
+            (&json!("several"), &json!(6))
         );
     }
 }

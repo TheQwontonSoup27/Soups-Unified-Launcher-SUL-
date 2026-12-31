@@ -1,14 +1,12 @@
 import { useEffect, useId, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { WhichGame } from "./WhichGame";
 import type { GameView } from "../lib/library";
-import { OnlineController, describeLookUp, yearOf, type OnlineGame, type OnlinePage } from "../lib/online";
+import { OnlineController, called, describeLookUp, type OnlineGame } from "../lib/online";
 import { factsOf, tauriStorePageApi, type StorePage, type StorePageApi } from "../lib/storePage";
 import { StatusBadge } from "./StatusBadge";
 
 /** A page on which Steam says nothing is as good as none. */
 const something = (page: StorePage | null): StorePage | null => (page !== null && (page.about !== null || page.tags.length > 0 || factsOf(page).length > 0) ? page : null);
-
-const called = ({ name, out }: OnlinePage): string => [`“${name}”`, out && `(${yearOf(out)})`].filter(Boolean).join(" ");
 
 /**
  * In the details of a game: what kind of game it is, whether and how many can play it together, and so on. A game of Steam has a page in
@@ -46,7 +44,12 @@ export function AboutGame({ game, api, online, onChoose }: { game: GameView; api
   const tags = steam && steam.tags.length > 0 ? steam.tags : (igdb?.kinds ?? []);
   const facts = factsOf(steam, igdb);
   const offered = found?.state === "several" ? found.hits : [];
-  const which = <WhichGame online={internet} game={game} offered={offered} onChoose={onChoose} onChosen={() => setAsks(false)} />;
+  const choose = async (igdbId: number | null) => {
+    onChoose?.();
+    await internet.choose(id, igdbId);
+    setAsks(false);
+  };
+  const which = <WhichGame place="IGDB" game={game} offered={offered} search={internet.search} choose={choose} none="It is not on IGDB" cover={internet.smallCover} />;
 
   const source = [
     igdb && `This is ${steam ? "what Steam keeps on this PC, and " : ""}what IGDB says about ${called(igdb)}.`,

@@ -24,6 +24,7 @@ export const hit = (id: number, about: Partial<Hit> = {}): Hit => ({ id, name: `
 
 export const view = (about: Partial<OnlineView> = {}): OnlineView => ({
   key: true,
+  fan_key: false,
   adult_too: true,
   known: 0,
   unclear: 0,
@@ -54,6 +55,8 @@ export function fakeOnline(games: Record<string, OnlineGame> = {}, start: Partia
     smallCover: async (cover) => (fake.asked.push(["smallCover", cover]), new ArrayBuffer(cover.length)),
     choose: (gameId, igdbId) =>
       said(["choose", gameId, igdbId], () => (fake.games[gameId] = igdbId === null ? { state: "none_of_these" } : { state: "known", chosen: true, page: onlinePage({ id: igdbId, name: `Soup ${igdbId}` }) })),
+    saveFanKey: (key) => change(["saveFanKey", key], { fan_key: true }),
+    removeFanKey: () => change(["removeFanKey"], { fan_key: false }),
     cards: () =>
       said(["cards"], () => {
         const all = Object.entries(fake.games);

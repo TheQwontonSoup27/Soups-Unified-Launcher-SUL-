@@ -38,7 +38,7 @@ unsafe extern "system" {
     fn WinHttpOpenRequest(
         connection: *mut c_void,
         verb: *const u16,
-        path: *const u16,
+        address: *const u16,
         version: *const u16,
         from: *const u16,
         accept: *const *const u16,
@@ -225,7 +225,7 @@ fn ask(
         How::Get => ("GET", ""),
         How::Post(text) => ("POST", text),
     };
-    let [host, verb, path] = [host, verb, question.path].map(wide);
+    let [host, verb, address] = [host, verb, &question.address()].map(wide);
     // The owner's pass can be in them, so they are wiped afterwards.
     let mut headers = Zeroizing::new(Vec::new());
     for (name, value) in question.headers {
@@ -242,7 +242,7 @@ fn ask(
         WinHttpOpenRequest(
             connection.0,
             verb.as_ptr(),
-            path.as_ptr(),
+            address.as_ptr(),
             null(),
             null(),
             null(),
@@ -451,6 +451,7 @@ mod tests {
         Question {
             to: Place::Igdb,
             path: "/v4/games",
+            query: &[],
             how: How::Get,
             headers: &[],
             most,
@@ -503,6 +504,24 @@ mod tests {
         assert_eq!(value("authorization"), "Bearer def");
         assert_eq!(value("client-id"), "abc");
         assert_eq!(value("user-agent"), "SUL");
+    }
+
+    #[test]
+    fn it_asks_for_exactly_the_path_that_it_was_told() {
+        let client = WindowsClient::new(PATIENCE);
+        let place = MadeUpPlace::new([answer("200 OK", "", "")]);
+        let question = Question {
+            path: "/v2/grids/Soup%20Quest%3A%20caf%C3%A9%21",
+            query: &[("dimensions", "600x900,342x482"), ("page", "0")],
+            ..question(100)
+        };
+        place.ask(&client, &question).unwrap();
+        assert_eq!(
+            place.heard().remove(0).lines().next(),
+            Some(
+                "GET /v2/grids/Soup%20Quest%3A%20caf%C3%A9%21?dimensions=600x900,342x482&page=0 HTTP/1.1"
+            )
+        );
     }
 
     #[test]

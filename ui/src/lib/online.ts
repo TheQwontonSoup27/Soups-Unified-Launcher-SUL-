@@ -8,8 +8,10 @@ export type LookUp = { state: "idle" } | { state: "looking"; done: number; of: n
 
 /** How things stand with looking games up online. Mirrors `sul_net::OnlineView` (serde). */
 export interface OnlineView {
-  /** Whether SUL has a key. */
+  /** Whether SUL has a key for IGDB. */
   key: boolean;
+  /** Whether it has one for SteamGridDB, where the fan art comes from. */
+  fan_key: boolean;
   /** Whether games for adults are looked up, too. */
   adult_too: boolean;
   known: number;
@@ -55,7 +57,7 @@ export interface OnlinePage {
   screenshots: string[];
 }
 
-/** A game that IGDB offers for a name. */
+/** A game that IGDB or SteamGridDB offers for a name. */
 export interface Hit {
   id: number;
   name: string;
@@ -100,6 +102,9 @@ export interface OnlineApi {
   /** Which game on IGDB it is; null when it is not there. */
   choose(gameId: string, igdbId: number | null): Promise<OnlineGame>;
   cards(): Promise<Cards>;
+  /** The key for SteamGridDB. It never comes back. */
+  saveFanKey(key: string): Promise<OnlineView>;
+  removeFanKey(): Promise<OnlineView>;
 }
 
 /** The real backend, or null in a plain browser where there is none. */
@@ -118,18 +123,20 @@ export function tauriOnlineApi(): OnlineApi | null {
     smallCover: (cover) => invoke<ArrayBuffer>("online_small_cover", { cover }),
     choose: async (gameId, igdbId) => expectGame(await invoke<unknown>("online_choose", { gameId, igdbId })),
     cards: async () => expectCards(await invoke<unknown>("online_cards")),
+    saveFanKey: (key) => view("fan_art_save_key", { key }),
+    removeFanKey: () => view("fan_art_remove_key"),
   };
 }
 
 function expectView(answer: unknown): OnlineView {
-  if (has(answer, ["key", "adult_too", "known", "unclear", "unknown", "progress", "problem"]) && has((answer as OnlineView).progress, ["state"])) return answer as OnlineView;
+  if (has(answer, ["key", "fan_key", "adult_too", "known", "unclear", "unknown", "progress", "problem"]) && has((answer as OnlineView).progress, ["state"])) return answer as OnlineView;
   throw notUnderstood("state of looking games up");
 }
 
 const HIT = ["id", "name", "other_names", "out", "main", "pc", "adult", "cover"];
 const LISTS = ["kinds", "modes", "developers", "publishers", "artworks", "screenshots"] as const;
 
-function expectHits(answer: unknown): Hit[] {
+export function expectHits(answer: unknown): Hit[] {
   if (isList(answer, HIT)) return answer as Hit[];
   throw notUnderstood("games that were found");
 }
@@ -187,6 +194,9 @@ export function describeFound({ known, unclear, unknown }: OnlineView): string {
 
 /** The year in which a game came out. IGDB gives the moment when that day began in London. */
 export const yearOf = (out: number | null): string => (out === null ? "" : String(new Date(out * 1000).getUTCFullYear()));
+
+/** How somebody else calls a game, with the year in which it came out. */
+export const called = ({ name, out }: { name: string; out: number | null }): string => (out === null ? `“${name}”` : `“${name}” (${yearOf(out)})`);
 
 /** How many can play, as IGDB says it. Empty when it says nothing. */
 export function howManyPlay(p: Players): string {
@@ -265,6 +275,14 @@ export class OnlineController {
   saveKey = (id: string, proof: string): Promise<boolean> => this.change((api) => api.saveKey(id, proof));
   removeKey = (forget: boolean): Promise<boolean> => this.change((api) => api.removeKey(forget), true);
   adultToo = (too: boolean): Promise<boolean> => this.change((api) => api.adultToo(too), true);
+
+  /** What goes wrong with this key is no news for everybody: whoever asks hears it. */
+  saveFanKey = async (key: string): Promise<void> => {
+    if (this.api) this.take(await this.api.saveFanKey(key));
+  };
+  removeFanKey = async (): Promise<void> => {
+    if (this.api) this.take(await this.api.removeFanKey());
+  };
 
   /** Null in a plain browser. */
   of = async (gameId: string): Promise<OnlineGame | null> => (this.api ? this.api.of(gameId) : null);

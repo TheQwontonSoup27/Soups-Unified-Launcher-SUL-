@@ -2,12 +2,13 @@
 //! shows it under Control Panel, Credential Manager, where the owner can also remove it.
 
 use std::ffi::c_void;
+use std::marker::PhantomData;
 use std::ptr::{null, null_mut};
 use std::{io, slice};
 
 use zeroize::Zeroize;
 
-use crate::key::Key;
+use crate::key::{FanKey, Hidden, Key};
 use crate::vault::{Locked, Vault};
 
 /// `CREDENTIALW`.
@@ -43,15 +44,45 @@ const NOT_FOUND: u32 = 1168;
 /// The longest name of a user that Windows takes.
 const MOST_LETTERS: usize = 513;
 
-pub(crate) struct WindowsVault {
-    /// The name under which Windows shows it.
-    target: Vec<u16>,
+/// A key as Windows keeps it: with a name, which Windows shows, and what is secret about it.
+pub(crate) trait Kept: Sized {
+    fn parts(&self) -> (&str, &Hidden);
+    /// None when it is no key.
+    fn from_parts(name: &str, proof: &str) -> Option<Self>;
 }
 
-impl WindowsVault {
+impl Kept for Key {
+    fn parts(&self) -> (&str, &Hidden) {
+        (self.id(), self.proof())
+    }
+
+    fn from_parts(name: &str, proof: &str) -> Option<Self> {
+        Self::new(name, proof).ok()
+    }
+}
+
+impl Kept for FanKey {
+    fn parts(&self) -> (&str, &Hidden) {
+        ("API key", self.proof())
+    }
+
+    fn from_parts(_: &str, proof: &str) -> Option<Self> {
+        Self::new(proof).ok()
+    }
+}
+
+/// The safe place for one key of the kind `K`.
+pub(crate) struct WindowsVault<K> {
+    /// The name under which Windows shows it.
+    target: Vec<u16>,
+    kind: PhantomData<fn() -> K>,
+}
+
+impl<K> WindowsVault<K> {
     pub fn new(target: &str) -> Self {
         Self {
             target: wide(target),
+            kind: PhantomData,
         }
     }
 
@@ -84,7 +115,7 @@ impl WindowsVault {
 struct Found(*mut Entry);
 
 impl Found {
-    fn key(&self) -> Option<Key> {
+    fn key<K: Kept>(&self) -> Option<K> {
         // SAFETY: Windows filled it in, and it stays until this is dropped.
         let Entry {
             user,
@@ -102,7 +133,7 @@ impl Found {
         let user: Vec<u16> = letters.collect();
         // SAFETY: `blob` is as long as Windows says.
         let blob = unsafe { slice::from_raw_parts(*blob, *blob_size as usize) };
-        Key::new(&String::from_utf16(&user).ok()?, str::from_utf8(blob).ok()?).ok()
+        K::from_parts(&String::from_utf16(&user).ok()?, str::from_utf8(blob).ok()?)
     }
 }
 
@@ -121,8 +152,8 @@ impl Drop for Found {
     }
 }
 
-impl Vault for WindowsVault {
-    fn read(&self) -> Result<Option<Key>, Locked> {
+impl<K: Kept> Vault<K> for WindowsVault<K> {
+    fn read(&self) -> Result<Option<K>, Locked> {
         let mut found = null_mut();
         // SAFETY: the name ends with a zero, and both outlive the call.
         if unsafe { CredReadW(self.target.as_ptr(), GENERIC, 0, &mut found) } == 0 {
@@ -134,8 +165,9 @@ impl Vault for WindowsVault {
         Ok(Found(found).key())
     }
 
-    fn write(&self, key: &Key) -> Result<(), Locked> {
-        self.put(key.id(), key.proof().expose().as_bytes())
+    fn write(&self, key: &K) -> Result<(), Locked> {
+        let (name, proof) = key.parts();
+        self.put(name, proof.expose().as_bytes())
     }
 
     fn remove(&self) -> Result<(), Locked> {
@@ -161,13 +193,13 @@ fn wide(text: &str) -> Vec<u16> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testkit::{ID, PROOF};
+    use crate::testkit::{ID, PROOF, fan_key, key};
 
     /// A place of its own for each test, which is empty again when the test ends. The owner's real one is never touched: these tests
     /// run on the owner's PC, too.
-    struct Mine(WindowsVault);
+    struct Mine<K: Kept>(WindowsVault<K>);
 
-    impl Mine {
+    impl<K: Kept> Mine<K> {
         fn new(test: &str) -> Self {
             let mine = Self(WindowsVault::new(&format!(
                 "SUL test {test} {}",
@@ -178,17 +210,15 @@ mod tests {
         }
     }
 
-    impl Drop for Mine {
+    impl<K: Kept> Drop for Mine<K> {
         fn drop(&mut self) {
             let _ = self.0.remove();
         }
     }
 
-    #[test]
-    fn a_key_is_there_until_it_is_removed() {
-        let mine = Mine::new("one key");
+    fn stays_until_it_is_removed<K: Kept + PartialEq + std::fmt::Debug>(test: &str, key: K) {
+        let mine = Mine::new(test);
         assert_eq!(mine.0.read(), Ok(None));
-        let key = Key::new(ID, PROOF).unwrap();
         mine.0.write(&key).unwrap();
         assert_eq!(mine.0.read(), Ok(Some(key)));
         mine.0.remove().unwrap();
@@ -197,9 +227,15 @@ mod tests {
     }
 
     #[test]
+    fn a_key_is_there_until_it_is_removed() {
+        stays_until_it_is_removed("one key", key());
+        stays_until_it_is_removed("one key of one text", fan_key());
+    }
+
+    #[test]
     fn a_new_key_takes_the_place_of_the_old_one() {
         let mine = Mine::new("two keys");
-        mine.0.write(&Key::new(ID, PROOF).unwrap()).unwrap();
+        mine.0.write(&key()).unwrap();
         let new = Key::new(&PROOF.repeat(2), &ID.repeat(2)).unwrap();
         mine.0.write(&new).unwrap();
         assert_eq!(mine.0.read(), Ok(Some(new)));
@@ -207,14 +243,14 @@ mod tests {
 
     #[test]
     fn places_with_other_names_do_not_know_of_each_other() {
-        let (one, other) = (Mine::new("here"), Mine::new("there"));
-        one.0.write(&Key::new(ID, PROOF).unwrap()).unwrap();
+        let (one, other) = (Mine::new("here"), Mine::<FanKey>::new("there"));
+        one.0.write(&key()).unwrap();
         assert_eq!(other.0.read(), Ok(None));
     }
 
     #[test]
     fn what_is_no_key_counts_as_none() {
-        let mine = Mine::new("odd");
+        let mine = Mine::<Key>::new("odd");
         for (user, blob) in [("someone", PROOF.as_bytes()), (ID, b"\xFF\xFE")] {
             mine.0.put(user, blob).unwrap();
             assert_eq!(mine.0.read(), Ok(None));

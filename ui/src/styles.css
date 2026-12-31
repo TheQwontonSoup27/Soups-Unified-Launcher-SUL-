@@ -166,7 +166,7 @@ button.tag { background:var(--button); color:var(--button-text); cursor:pointer;
 @media (max-width:760px){ .shell{grid-template-columns:1fr; grid-template-rows:40px auto 1fr;} .titlebar{grid-column:1;} .sidebar{flex-direction:column;max-height:50vh;} .legend div{grid-template-columns:1fr;} .titlebar-note{display:none;} }
 .status { margin-top:auto; padding:8px 12px; border:1px solid var(--border); border-radius:8px; background:var(--panel); color:var(--text); font-size:12px; }
 .pane { margin-top:18px; }
-.card input:is([type=text],[type=password]) { padding:6px 10px; border:1px solid #000; border-radius:6px; background:#fff; color:#111; min-width:240px; }
+:is(.card,.pictures) input:is([type=text],[type=password]) { padding:6px 10px; border:1px solid #000; border-radius:6px; background:#fff; color:#111; min-width:240px; }
 .primary:disabled { opacity:.5; cursor:not-allowed; }
 /* Display density and the measurement panels. Colours come from the existing tokens only. */
 .density-row { display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px; margin:8px 0; }
@@ -185,7 +185,7 @@ button.tag { background:var(--button); color:var(--button-text); cursor:pointer;
 .trust-list .steps { margin:6px 0 0; padding-left:22px; } .trust-list .steps li { padding:2px 0; border-bottom:0; }
 
 .online ol { padding-left:22px; } .online ol li { margin:6px 0; }
-.online .field { display:flex; flex-direction:column; gap:4px; font-size:13px; } .online form.row { align-items:flex-end; } .online .row + .matrix-error { margin-top:12px; }
+:is(.online,.pictures) .field { display:flex; flex-direction:column; gap:4px; font-size:13px; } :is(.online,.pictures) form.row { align-items:flex-end; } .online .row + .matrix-error { margin-top:12px; }
 
 /* Library folders and managed builds (spec 1.2, 1.3, 1.5). Existing tokens only. */
 .managed { display:flex; flex-direction:column; gap:14px; margin-top:14px; }
@@ -224,7 +224,8 @@ button.tag { background:var(--button); color:var(--button-text); cursor:pointer;
 .hits .btn { display:flex; align-items:center; gap:12px; width:100%; height:100%; padding:6px; text-align:left; } .hits .cover { width:48px; height:68px; border-radius:4px; }
 /* The pictures that a game can have, each cut as the card cuts it. Small groups stand side by side. */
 .pictures { display:flex; flex-wrap:wrap; gap:14px 24px; } .pictures > :not([role=group]) { flex-basis:100%; } .pictures :is(h4,p) { margin:0; }
-.pictures [role=group] > div { display:flex; flex-wrap:wrap; gap:10px; margin:6px 0 0 -4px; }
+.pictures .tiles { display:flex; flex-wrap:wrap; gap:10px; margin:6px 0 0 -4px; }
+.fan-art { flex-basis:100%; display:grid; gap:8px; }
 .picture { display:grid; justify-items:center; gap:4px; padding:4px; border:2px solid transparent; border-radius:12px; background:transparent; color:inherit; font:inherit; cursor:pointer; }
 .picture:hover:enabled { border-color:var(--border); } .picture[aria-pressed="true"] { border-color:var(--accent); box-shadow:0 0 0 2px var(--accent); } .picture:disabled { opacity:.7; cursor:progress; }
 .crash summary { font-weight:700; cursor:pointer; } .crash > :not(summary) { margin-top:10px; } .crash ul { margin-bottom:0; padding-left:20px; } .crash li { overflow-wrap:anywhere; }

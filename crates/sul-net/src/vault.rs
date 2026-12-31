@@ -1,12 +1,10 @@
-//! Where the owner's key lies while SUL is closed.
+//! Where the owner's keys lie while SUL is closed.
 
-use crate::key::Key;
-
-/// A safe place for one key. The real one is Windows' own; the tests make one up.
-pub trait Vault: Send + Sync {
-    fn read(&self) -> Result<Option<Key>, Locked>;
+/// A safe place for one key of the kind `K`. The real one is Windows' own; the tests make one up.
+pub trait Vault<K>: Send + Sync {
+    fn read(&self) -> Result<Option<K>, Locked>;
     /// In place of the one that was there.
-    fn write(&self, key: &Key) -> Result<(), Locked>;
+    fn write(&self, key: &K) -> Result<(), Locked>;
     /// Nothing is wrong when there was none.
     fn remove(&self) -> Result<(), Locked>;
 }

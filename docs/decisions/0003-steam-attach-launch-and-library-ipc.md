@@ -41,6 +41,8 @@ which the operating system hands to the running Steam client or uses to start St
   For the pictures (D-212): `game_cover`, which answers with the bytes of one picture, or none. A game from Steam need not be installed for it (D-217).
   For changing it (D-228): `pictures_of`, the pictures that a game can have and the one it has; `picture_small`, one of them for the list; `picture_use`, which gives one to the game;
   `picture_add`, which takes the bytes of a new one; `pictures_open_folder`. The page names a picture only the way `pictures_of` did, never as a path.
+  For fan art (D-231): `fan_art_of`, what SteamGridDB has for one game, the first pictures or more of them; `fan_art_search` and `fan_art_choose`, for the question which game there it is;
+  `fan_art_save_key` and `fan_art_remove_key`, which answer like `online_view`. The page gives such a picture to a game with `picture_use`, by its number.
   For the achievements (D-215): `achievements_view`, how far the owner is with every game, which also writes down what is new, and `achievements_of`, those of one game.
   For Play (D-216): `play_game` starts a game that is not from Steam, or answers with the programs it cannot choose between; `play_programs`,
   all programs the game can be started with; `play_now`, the games that run now, also those that were started without SUL (D-223). The page names a game by its id,

@@ -19,8 +19,8 @@ import { tauriNewVersionApi } from "../src/lib/newVersion";
 import { tauriOnlineApi } from "../src/lib/online";
 import { tauriPicturesApi } from "../src/lib/pictures";
 import { tauriWarmApi } from "../src/lib/warm";
-import { view as onlineView } from "./online-fake";
-import { picturesView } from "./pictures-fake";
+import { hit, view as onlineView } from "./online-fake";
+import { fanArt, picturesView } from "./pictures-fake";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const text = (rel: string) => readFileSync(join(ROOT, rel), "utf8");
@@ -75,6 +75,8 @@ function answer(cmd: string): unknown {
   if (/^online_(of|choose)$/.test(cmd)) return { state: "unknown" };
   if (cmd === "online_cards") return { kinds: {}, unclear: [] };
   if (/^picture(s_of|_use|_add)$/.test(cmd)) return picturesView();
+  if (/^fan_art_(save|remove)_key$/.test(cmd)) return onlineView();
+  if (/^fan_art_(of|choose)$/.test(cmd)) return fanArt([3]);
   return [];
 }
 beforeEach(() => {
@@ -132,12 +134,17 @@ describe("commands the UI sends", () => {
     await online.smallCover("co1");
     await online.choose("g", null);
     await online.cards();
+    await online.saveFanKey("key");
+    await online.removeFanKey();
     const pictures = tauriPicturesApi()!;
     await pictures.of("g");
     await pictures.small("g", null);
     await pictures.use("g", { from: "igdb", id: "co1" });
     await pictures.add("g", new ArrayBuffer(3));
     await pictures.openFolder("g");
+    await pictures.fanArt("g", false);
+    await pictures.fanGames("Soup");
+    await pictures.chooseFanGame("g", null);
     await getAppInfo();
     await setPresence(true, getInvoker(), "corner");
     const { host, unmount } = await mount(<TitleBar />);
@@ -152,7 +159,7 @@ describe("commands the UI sends", () => {
   test("every app command the UI sends is registered in src-tauri", async () => {
     const registered = new Set(registeredCommands());
     const sent = (await everythingTheUiSends()).map((c) => c.cmd).filter((c) => !c.startsWith("plugin:"));
-    assert.deepEqual([...new Set(sent)].sort(), ["achievements_of", "achievements_view", "app_info", "crashes_view", "discord_set_enabled", "fast_drive", "folders_add", "folders_remove", "folders_view", "game_cover", "get_game_matrix", "hours_forget", "hours_view", "launch_game_command", "library_mark_adult", "list_games", "newest_version", "online_adult_too", "online_cards", "online_choose", "online_look_up", "online_of", "online_remove_key", "online_save_key", "online_search", "online_small_cover", "online_stop", "online_view", "picture_add", "picture_small", "picture_use", "pictures_of", "pictures_open_folder", "play_game", "play_now", "play_programs", "scan_games_command", "show_in_steam", "update_feature_tick", "warm_games", "warm_start", "warm_stop", "warm_view"]);
+    assert.deepEqual([...new Set(sent)].sort(), ["achievements_of", "achievements_view", "app_info", "crashes_view", "discord_set_enabled", "fan_art_choose", "fan_art_of", "fan_art_remove_key", "fan_art_save_key", "fan_art_search", "fast_drive", "folders_add", "folders_remove", "folders_view", "game_cover", "get_game_matrix", "hours_forget", "hours_view", "launch_game_command", "library_mark_adult", "list_games", "newest_version", "online_adult_too", "online_cards", "online_choose", "online_look_up", "online_of", "online_remove_key", "online_save_key", "online_search", "online_small_cover", "online_stop", "online_view", "picture_add", "picture_small", "picture_use", "pictures_of", "pictures_open_folder", "play_game", "play_now", "play_programs", "scan_games_command", "show_in_steam", "update_feature_tick", "warm_games", "warm_start", "warm_stop", "warm_view"]);
     for (const cmd of new Set(sent)) assert.ok(registered.has(cmd), `${cmd} is sent by the UI but not registered`);
   });
 
@@ -187,6 +194,28 @@ describe("commands the UI sends", () => {
     }
     tauri.remove();
     assert.equal(tauriPicturesApi(), null, "in a plain browser there is no backend");
+  });
+
+  test("fan art that comes in another shape is not used", async () => {
+    const known = fanArt([3]);
+    const several = { state: "several", hits: [hit(1)] };
+    const broken = [
+      null,
+      {},
+      { ...known, pictures: null },
+      { ...known, pictures: [{ id: 3 }] },
+      { ...known, game: undefined },
+      { ...known, game: { id: 3 } },
+      { ...several, hits: [{ id: 1 }] },
+    ];
+    let said: unknown;
+    tauri.remove();
+    tauri = installTauri(() => said);
+    const api = tauriPicturesApi()!;
+    for (said of broken) for (const answer of [api.fanArt("g", false), api.chooseFanGame("g", 3)]) await assert.rejects(answer, /does not understand/, JSON.stringify(said));
+    for (said of [known, fanArt([], { game: null }), several, { state: "unknown" }, { state: "not_asked", why: "no_key" }]) assert.deepEqual(await api.fanArt("g", true), said);
+    said = [{ id: 1 }];
+    await assert.rejects(api.fanGames("Soup"), /does not understand/);
   });
 
   test("the parser really reads the Rust signatures (guards this test against going blind)", () => {

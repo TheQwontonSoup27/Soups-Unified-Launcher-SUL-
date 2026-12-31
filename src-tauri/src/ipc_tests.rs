@@ -31,7 +31,7 @@ use sul_builds::process::{Child, ExitInfo, ProcessLauncher, ProcessSpec};
 use sul_builds::roots::DiskSpace;
 use sul_core::drive::Kind;
 use sul_launcher::capability::CapabilityEntry;
-use sul_net::testkit::{ID, MadeUp, MadeUpVault, PROOF};
+use sul_net::testkit::{FAN_KEY, ID, MadeUp, MadeUpVault, PROOF, grid};
 use sul_net::{Online, Place};
 use sul_stats::LocalGame;
 
@@ -265,7 +265,15 @@ fn shell_with(
             free: Box::new(|_| None),
         })
         .with_crash_notes(|| Ok(Vec::new()))
-        .with_online(Online::open(dir.path(), internet.clone(), Box::new(vault)).unwrap());
+        .with_online(
+            Online::open(
+                dir.path(),
+                internet.clone(),
+                Box::new(vault.clone()),
+                Box::new(vault),
+            )
+            .unwrap(),
+        );
     let (app, webview) = window(state);
     Shell {
         webview,
@@ -403,6 +411,19 @@ impl Shell {
         self.wait_for_the_look_up("ended");
     }
 
+    /// Give SUL the owner's key for SteamGridDB, which has these games then.
+    fn take_the_fan_key(&self, games: impl IntoIterator<Item = Value>) {
+        self.internet.has_fan_art(games);
+        let view = self.call("fan_art_save_key", json!({ "key": FAN_KEY }));
+        assert_eq!(view.unwrap()["fan_key"], true);
+        self.internet.heard();
+    }
+
+    fn fan_art(&self, id: &str, more: bool) -> Value {
+        self.call("fan_art_of", json!({ "gameId": id, "more": more }))
+            .unwrap()
+    }
+
     /// Wait while games are looked up. `end` is the state after that.
     fn wait_for_the_look_up(&self, end: &str) {
         let state = || self.call("online_view", json!({})).unwrap()["progress"]["state"].clone();
@@ -528,6 +549,11 @@ fn every_command_the_page_knows_is_reachable_and_its_refusals_are_in_the_log() {
         ("online_small_cover", json!({ "cover": "x" })),
         ("online_choose", json!({ "gameId": "x", "igdbId": null })),
         ("online_cards", json!({})),
+        ("fan_art_save_key", json!({ "key": "x" })),
+        ("fan_art_remove_key", json!({})),
+        ("fan_art_of", json!({ "gameId": "x", "more": false })),
+        ("fan_art_search", json!({ "name": "x" })),
+        ("fan_art_choose", json!({ "gameId": "x", "fanId": null })),
         ("folders_view", json!({})),
         (
             "folders_add",
@@ -1604,7 +1630,7 @@ fn games_are_looked_up_online_once_the_owner_gave_a_key() {
     let shell = shell(steam_and_gog());
     let call = |cmd: &str, args: Value| shell.call(cmd, args);
     let nothing_yet = json!({
-        "key": false, "adult_too": true, "known": 0, "unclear": 0, "unknown": 0, "progress": { "state": "idle" }, "problem": null,
+        "key": false, "fan_key": false, "adult_too": true, "known": 0, "unclear": 0, "unknown": 0, "progress": { "state": "idle" }, "problem": null,
     });
     assert_eq!(
         call("online_look_up", json!({ "again": true })),
@@ -1796,6 +1822,160 @@ fn a_picture_from_igdb_is_fetched_when_the_owner_picks_it() {
     assert_eq!(view["automatic"], Value::Null);
 }
 
+/// A game as SteamGridDB has it.
+fn on_steamgriddb(id: u64, name: &str, pictures: std::ops::RangeInclusive<u64>) -> Value {
+    let grids: Vec<Value> = pictures.map(|id| grid(id, 512, 512)).collect();
+    json!({ "id": id, "name": name, "types": [], "verified": true, "release_date": 1_600_000_000, "grids": grids })
+}
+
+fn fan_art(id: u64) -> Value {
+    json!({ "from": "fan_art", "id": id })
+}
+
+/// Which game there is which, and what can go wrong, is tested where that is written (`sul_net`).
+#[test]
+fn fan_art_is_fetched_when_the_owner_picks_it() {
+    let shell = shell(steam_and_gog());
+    let not_asked = json!({ "state": "not_asked", "why": "no_key" });
+    assert_eq!(shell.fan_art("gog-1", false), not_asked);
+    assert_eq!(shell.internet.heard().len(), 0);
+
+    shell.take_the_fan_key([on_steamgriddb(5, "Alpha", 1..=60)]);
+    let known = shell.fan_art("gog-1", false);
+    let game = json!({ "id": 5, "name": "Alpha", "out": 1_600_000_000 });
+    assert_eq!(
+        (
+            &known["state"],
+            &known["game"],
+            &known["chosen"],
+            &known["more"]
+        ),
+        (&json!("known"), &game, &json!(false), &json!(true))
+    );
+    assert_eq!(known["pictures"].as_array().unwrap().len(), 50);
+    assert_eq!(known["pictures"][6], json!({ "id": 7, "shows": "square" }));
+    let more = shell.fan_art("gog-1", true);
+    assert_eq!(
+        (&more["pictures"][9]["id"], &more["more"]),
+        (&json!(60), &json!(false))
+    );
+    // Nothing of it is a picture that the game has already.
+    assert_eq!(shell.pictures("gog-1")["tiles"], json!([]));
+
+    shell.internet.heard();
+    let small = shell.small_picture("gog-1", fan_art(60)).unwrap();
+    assert!(small.contains(&format!("/thumb/{:032x}.jpg", 60)));
+    let view = shell.use_picture("gog-1", fan_art(60)).unwrap();
+    let tiles = json!([{ "which": fan_art(60), "shows": null }]);
+    assert_eq!((&view["chosen"], &view["tiles"]), (&fan_art(60), &tiles));
+    let large = |id: u64| format!("/grid/{id:032x}.png");
+    assert!(shell.cover("gog-1").ends_with(&large(60)));
+    assert_eq!(shell.internet.heard().len(), 2);
+    shell.use_picture("gog-1", fan_art(7)).unwrap();
+    assert!(shell.cover("gog-1").ends_with(&large(7)));
+    // The owner can see in the folder which is which, and open them: the ending says what is in them.
+    let folder = shell._dir.path().join("pictures").join("gog-1");
+    for name in ["steamgriddb-60.jpg", "steamgriddb-7.jpg"] {
+        assert!(folder.join(name).is_file(), "{name}");
+    }
+
+    // Both stay theirs, also without the key, and nothing is fetched for them again.
+    shell.use_picture("gog-1", Value::Null).unwrap();
+    assert_eq!(shell.cover("gog-1"), "");
+    let view = shell.call("fan_art_remove_key", json!({})).unwrap();
+    assert_eq!(view["fan_key"], false);
+    assert_eq!(shell.fan_art("gog-1", false), not_asked);
+    let view = shell.pictures("gog-1");
+    assert_eq!(view["tiles"].as_array().unwrap().len(), 2);
+    shell.internet.heard();
+    for id in [60, 7] {
+        let tile = json!({ "which": fan_art(id), "shows": null });
+        assert!(view["tiles"].as_array().unwrap().contains(&tile));
+        let small = shell.small_picture("gog-1", fan_art(id)).unwrap();
+        assert!(small.ends_with(&large(id)));
+        shell.use_picture("gog-1", fan_art(id)).unwrap();
+        assert!(shell.cover("gog-1").ends_with(&large(id)));
+    }
+    assert_eq!(shell.internet.heard().len(), 0);
+}
+
+#[test]
+fn the_fan_art_that_is_here_already_is_told_from_the_owners_own_pictures() {
+    let shell = shell(steam_and_gog());
+    let folder = shell._dir.path().join("pictures").join("gog-1");
+    std::fs::create_dir_all(&folder).unwrap();
+    for name in [
+        "steamgriddb-7.webp",
+        "steamgriddb-7.png",
+        "steamgriddb-.png",
+        "steamgriddb-7 (2).png",
+        "steamgriddb-+7.png",
+        "steamgriddb-7.old.png",
+    ] {
+        std::fs::write(folder.join(name), BY_THE_OWNER).unwrap();
+    }
+    let view = shell.pictures("gog-1");
+    let tiles = view["tiles"].as_array().unwrap();
+    let of = |from: &str| {
+        tiles
+            .iter()
+            .filter(|tile| tile["which"]["from"] == from)
+            .count()
+    };
+    assert_eq!((of("own"), of("fan_art"), tiles.len()), (4, 1, 5));
+    assert!(tiles.contains(&json!({ "which": fan_art(7), "shows": null })));
+}
+
+#[test]
+fn the_owner_says_which_game_the_fan_art_is_for() {
+    let shell = shell(steam_and_gog());
+    let call = |cmd: &str, args: Value| shell.call(cmd, args);
+    for (cmd, args) in [
+        ("fan_art_search", json!({ "name": "Alpha" })),
+        ("fan_art_choose", json!({ "gameId": "gog-1", "fanId": 5 })),
+    ] {
+        assert_eq!(
+            call(cmd, args),
+            Err(json!("SUL has no key for SteamGridDB"))
+        );
+    }
+    let refused = call("fan_art_save_key", json!({ "key": ID })).unwrap_err();
+    assert!(
+        text_of(&refused).starts_with("SteamGridDB does not accept this key."),
+        "{refused}"
+    );
+    let half = call("fan_art_save_key", json!({ "key": "half" })).unwrap_err();
+    assert!(
+        text_of(&half).starts_with("This is not the whole key"),
+        "{half}"
+    );
+
+    shell.take_the_fan_key([
+        on_steamgriddb(5, "Alpha One", 1..=2),
+        on_steamgriddb(6, "Alpha Two", 3..=4),
+    ]);
+    let several = shell.fan_art("gog-1", false);
+    assert_eq!(several["state"], "several");
+    assert_eq!(several["hits"][1]["name"], "Alpha Two");
+    let hits = call("fan_art_search", json!({ "name": "two" })).unwrap();
+    assert_eq!(
+        (&hits[0]["id"], hits.as_array().unwrap().len()),
+        (&json!(6), 1)
+    );
+
+    let chosen = call("fan_art_choose", json!({ "gameId": "gog-1", "fanId": 6 })).unwrap();
+    assert_eq!(
+        (&chosen["chosen"], &chosen["game"]["id"]),
+        (&json!(true), &json!(6))
+    );
+    assert_eq!(shell.fan_art("gog-1", false), chosen);
+    let by_itself = call(
+        "fan_art_choose",
+        json!({ "gameId": "gog-1", "fanId": null }),
+    );
+    assert_eq!(by_itself.unwrap(), several);
+}
+
 #[test]
 fn the_page_learns_why_there_are_no_pictures_from_igdb() {
     let shell = shell(steam_and_gog());
@@ -1825,6 +2005,8 @@ fn a_game_that_is_left_out_online_shows_nothing_from_there() {
     shell.take_the_key();
     assert_eq!(shell.pictures("steam-553850")["online"], "nothing");
     assert_eq!(shell.pictures("gog-1")["online"], "here");
+    shell.take_the_fan_key([on_steamgriddb(5, "Alpha", 1..=2)]);
+    assert_eq!(shell.fan_art("gog-1", false)["state"], "known");
     let adult = json!({ "gameId": "gog-1", "adult": true });
     shell.call("library_mark_adult", adult).unwrap();
     shell
@@ -1836,13 +2018,19 @@ fn a_game_that_is_left_out_online_shows_nothing_from_there() {
         (&view["online"], &view["tiles"]),
         (&json!("left_out"), &json!([]))
     );
-    let cover = json!({ "from": "igdb", "id": "co7" });
-    for said in [
-        shell.small_picture("gog-1", cover.clone()).map(Value::from),
-        shell.use_picture("gog-1", cover),
-    ] {
-        assert_eq!(said, Err(json!("SUL leaves games for adults out")));
+    let left_out = json!({ "state": "not_asked", "why": "left_out" });
+    assert_eq!(shell.fan_art("gog-1", false), left_out);
+    for one in [json!({ "from": "igdb", "id": "co7" }), fan_art(1)] {
+        for said in [
+            shell.small_picture("gog-1", one.clone()).map(Value::from),
+            shell.use_picture("gog-1", one),
+        ] {
+            assert_eq!(said, Err(json!("SUL leaves games for adults out")));
+        }
     }
+    let choose = json!({ "gameId": "gog-1", "fanId": 5 });
+    let said = shell.call("fan_art_choose", choose);
+    assert_eq!(said, Err(json!("SUL leaves games for adults out")));
     assert_eq!(shell.internet.heard().len(), 0);
 }
 
@@ -1850,6 +2038,8 @@ fn a_game_that_is_left_out_online_shows_nothing_from_there() {
 fn the_page_can_ask_only_for_pictures_that_sul_offered() {
     let shell = shell(steam_and_gog());
     shell.take_the_key();
+    shell.take_the_fan_key([on_steamgriddb(5, "Alpha", 1..=2)]);
+    shell.fan_art("gog-1", false);
     shell.add_picture("steam-553850", BY_THE_OWNER).unwrap();
     std::fs::write(shell._dir.path().join("secret.png"), BY_THE_OWNER).unwrap();
     for which in [
@@ -1858,6 +2048,7 @@ fn the_page_can_ask_only_for_pictures_that_sul_offered() {
         json!({ "from": "steam", "file": "header.jpg" }),
         json!({ "from": "steam", "file": "../../../../secret.png" }),
         json!({ "from": "igdb", "id": "co8" }),
+        fan_art(3),
         json!({ "from": "elsewhere" }),
     ] {
         for said in [
@@ -3997,6 +4188,11 @@ fn a_game_the_library_does_not_list_is_refused_by_every_command_that_names_one()
         (
             "online_choose",
             json!({ "gameId": "ghost", "igdbId": null }),
+        ),
+        ("fan_art_of", json!({ "gameId": "ghost", "more": false })),
+        (
+            "fan_art_choose",
+            json!({ "gameId": "ghost", "fanId": null }),
         ),
     ] {
         let e = shell.call(cmd, args).unwrap_err();

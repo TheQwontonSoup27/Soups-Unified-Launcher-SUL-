@@ -40,6 +40,7 @@ A row is not proof that a thing works or is safe: read its current documentation
 | Service | Used for | Terms |
 |---|---|---|
 | IGDB (`api.igdb.com`, pictures from `images.igdb.com`), signed in to at Twitch (`id.twitch.tv`) | Details and pictures of games, with the owner's own key (D-227, D-228) | Free as long as nothing is earned with it; answers may be kept. Twitch Developer Services Agreement. Read 2026-12-30 |
+| SteamGridDB (`www.steamgriddb.com/api/v2`, pictures from `cdn2.steamgriddb.com`) | Fan art for games, with the owner's own key (D-231) | Free for personal use, as long as nothing is earned with it; its API is the way for programs. Terms of 2019-07-31, read 2026-12-30 |
 
 ## Test runs on GitHub (used there only, nothing of them is in SUL; licences read 2026-12-29)
 | Building block | Used for | Licence |

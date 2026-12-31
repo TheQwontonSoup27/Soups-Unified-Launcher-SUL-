@@ -300,7 +300,7 @@ describe("the way to the app", () => {
     const several = (hits: unknown) => ({ state: "several", hits });
     const page = (about: unknown) => ({ state: "known", chosen: false, page: about });
     const wrong: [ask: (api: OnlineApi) => Promise<unknown>, answers: unknown[]][] = [
-      [(api) => api.view(), [null, without(view(), "unclear"), { ...view(), progress: null }, { ...view(), progress: {} }]],
+      [(api) => api.view(), [null, without(view(), "unclear"), without(view(), "fan_key"), { ...view(), progress: null }, { ...view(), progress: {} }]],
       [(api) => api.search("Soup"), [null, [without(hit(1), "adult")]]],
       [(api) => api.of("a"), [null, {}, several(undefined), several([without(hit(1), "cover")]), page(null), page(without(soup, "players")), page({ ...soup, modes: null })]],
       [(api) => api.cards(), [null, { kinds: {} }, { kinds: null, unclear: [] }, { kinds: { a: "RPG" }, unclear: [] }, { kinds: { a: [1] }, unclear: [] }, { kinds: {}, unclear: [5] }]],
@@ -315,10 +315,12 @@ describe("the page in Settings", () => {
   async function panel(...start: Parameters<typeof fakeOnline>) {
     const fake = fakeOnline(...start);
     await fake.online.poll();
-    const { host, unmount } = await mount(<OnlinePanel online={fake.online} />);
+    const page = await mount(<OnlinePanel online={fake.online} />);
     await settle();
     fake.asked.length = 0;
-    return { fake, host, unmount, text: () => host.textContent ?? "" };
+    // Looking games up, and below that the fan art: each has a key of its own.
+    const [host, fanArt] = page.host.querySelectorAll("section") as unknown as [HTMLElement, HTMLElement];
+    return { fake, host, fanArt, unmount: page.unmount, text: () => host.textContent ?? "" };
   }
   const field = (host: Element, label: string) => one<HTMLInputElement>([...host.querySelectorAll("label")].find((el) => el.textContent!.trim().startsWith(label))!, "input");
 
@@ -431,13 +433,96 @@ describe("the page in Settings", () => {
   });
 
   test("why SUL cannot have a key here is said", async () => {
-    const { fake, host, unmount } = await panel({}, { key: false, problem: "a key can be kept only on Windows" });
+    const { fake, host, fanArt, unmount } = await panel({}, { key: false, problem: "a key can be kept only on Windows" });
     assert.equal(one(host, "[role=alert]").textContent, "SUL cannot look for its key: a key can be kept only on Windows.");
-    absent(host.querySelector("form"));
+    for (const section of [host, fanArt]) absent(section.querySelector("form"));
     fake.fails = "The disk is full.";
     await click(field(host, "Also look up games marked NSFW"));
     await settle();
     assert.equal(all(host, "[role=alert]").at(-1), fake.fails);
+    unmount();
+  });
+
+  test("the key for the fan art: it says how to get one, and takes one", async () => {
+    const { fake, host, fanArt, unmount } = await panel({}, { key: false });
+    assert.match(fanArt.textContent!, /^Fan art.*“Change the picture” in the details of a game shows the pictures that people made for it, too/);
+    assert.match(fanArt.textContent!, /SUL sends the number that the game has in Steam, or its name, and only when you open that window\. Games marked NSFW stay out of this, too, when you leave them out above\./);
+    assert.ok(fanArt.querySelectorAll("ol li").length >= 3);
+    const proof = field(fanArt, "API key");
+    assert.equal(proof.type, "password");
+    assert.equal(button(fanArt, "Save the key").disabled, true);
+    await type(proof, "abc");
+    await click(button(fanArt, "Save the key"));
+    await settle();
+    assert.deepEqual(fake.asked, [["saveFanKey", "abc"]]);
+    assert.match(fanArt.textContent!, /SUL has your key for SteamGridDB\. Windows keeps it where it keeps passwords: in the Credential Manager\./);
+    absent(fanArt.querySelector("input"), "the key is not shown any more");
+    assert.ok(field(host, "Client ID"), "the other key is another matter");
+    // The page does not remember it either.
+    await click(button(fanArt, "Remove the key"));
+    await click(button(one(fanArt, "[role=dialog]"), "Remove"));
+    await settle();
+    assert.equal(field(fanArt, "API key").value, "");
+    unmount();
+  });
+
+  test("while a key for the fan art is tried, that is said, and it is tried once", async () => {
+    const { fake, fanArt, unmount } = await panel({}, {});
+    let answer = () => {};
+    fake.api.saveFanKey = () => new Promise((resolve) => (answer = () => resolve(view({ fan_key: true }))));
+    await type(field(fanArt, "API key"), "abc");
+    await click(button(fanArt, "Save the key"));
+    assert.equal(button(fanArt, "Asking SteamGridDB…").disabled, true);
+    await act(async () => answer());
+    assert.match(fanArt.textContent!, /SUL has your key/);
+    unmount();
+  });
+
+  test("what goes wrong with a key is said beside that key", async () => {
+    const { fake, host, fanArt, unmount } = await panel({}, { key: false });
+    fake.fails = "SteamGridDB does not accept this key.";
+    assert.equal(await loadsAnew(one(fanArt, "form")), false);
+    await type(field(fanArt, "API key"), "abc");
+    await click(button(fanArt, "Save the key"));
+    await settle();
+    assert.equal(one(fanArt, "form + [role=alert]").textContent, fake.fails);
+    assert.equal(field(fanArt, "API key").value, "abc");
+    absent(host.querySelector("[role=alert]"));
+    await type(field(host, "Client ID"), "abc");
+    await type(field(host, "Client Secret"), "def");
+    fake.fails = "Twitch does not accept this key.";
+    await click(button(host, "Save the key"));
+    await settle();
+    assert.equal(one(host, "[role=alert]").textContent, fake.fails);
+    assert.equal(one(fanArt, "[role=alert]").textContent, "SteamGridDB does not accept this key.");
+    fake.fails = null;
+    await click(button(fanArt, "Save the key"));
+    await settle();
+    absent(fanArt.querySelector("[role=alert]"));
+    unmount();
+  });
+
+  test("the key for the fan art goes only after a question", async () => {
+    const { fake, fanArt, unmount } = await panel({}, { fan_key: true });
+    const question = () => one(fanArt, "[role=dialog]");
+    await click(button(fanArt, "Remove the key"));
+    assert.match(question().textContent!, /The pictures that your games have stay\. .*At SteamGridDB the key still exists: you can delete it where you made it\./);
+    await click(button(question(), "Cancel"));
+    absent(fanArt.querySelector("[role=dialog]"));
+    assert.deepEqual(fake.asked, []);
+    fake.fails = "Windows does not let SUL at its keys.";
+    await click(button(fanArt, "Remove the key"));
+    await click(button(question(), "Remove"));
+    await settle();
+    absent(fanArt.querySelector("[role=dialog]"));
+    assert.equal(one(fanArt, ".row + [role=alert]").textContent, fake.fails);
+    fake.fails = null;
+    await click(button(fanArt, "Remove the key"));
+    await click(button(question(), "Remove"));
+    await settle();
+    assert.deepEqual(fake.asked, [["removeFanKey"], ["removeFanKey"]]);
+    assert.ok(field(fanArt, "API key"));
+    absent(fanArt.querySelector("[role=alert]"));
     unmount();
   });
 

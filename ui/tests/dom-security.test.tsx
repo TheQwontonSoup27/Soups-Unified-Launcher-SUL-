@@ -36,13 +36,13 @@ describe("the page", () => {
     const overall = card(host, "Security & Trust");
     assert.equal(badge(overall), "Not investigated");
     assert.match(overall.textContent ?? "", /This page only reports\. It has no switches and changes nothing\./);
-    assert.match(overall.textContent ?? "", new RegExp(`6 rows; checked against the code on ${CHECKED_ON}`));
+    assert.match(overall.textContent ?? "", new RegExp(`7 rows; checked against the code on ${CHECKED_ON}`));
     unmount();
   });
 
   test("every row carries its capability label", async () => {
     const { host, unmount } = await panel();
-    assert.equal(items(host).length, 6);
+    assert.equal(items(host).length, 7);
     assert.equal(badge(row(host, "Looking games up online")), "Experimental");
     assert.equal(badge(row(host, "Discord Rich Presence")), "Experimental");
     assert.equal(badge(row(host, "Automated Social/Discord Webhooks")), "Not investigated");

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Cover } from "./Cover";
 import { Dialog } from "./Dialog";
+import { FanArt } from "./FanArt";
 import { Covers } from "../lib/covers";
 import { ADULT } from "../lib/kinds";
 import { messageOf, type GameView } from "../lib/library";
@@ -20,8 +21,8 @@ const NOTHING_ONLINE = {
 const others = (n: number) => (n === 1 ? "1 file in the folder is no picture that SUL can show." : `${n} files in the folder are no pictures that SUL can show.`);
 
 /**
- * The owner gives a game another picture: one that Steam or IGDB has, or one of their own, which they add here, paste, or put into the
- * folder of the game. `onNew` comes when the game has another one.
+ * The owner gives a game another picture: one that Steam or IGDB has, fan art, or one of their own, which they add here, paste, or put
+ * into the folder of the game. `onNew` comes when the game has another one.
  */
 export function ChoosePicture({ api, game, onNew, onClose }: { api: PicturesApi; game: GameView; onNew: () => void; onClose: () => void }) {
   const { id, name } = game;
@@ -81,7 +82,7 @@ export function ChoosePicture({ api, game, onNew, onClose }: { api: PicturesApi;
     const onPaste = (e: ClipboardEvent) => {
       const picture = [...(e.clipboardData?.files ?? [])].find((one) => one.type.startsWith("image/"));
       if (picture) void add(picture);
-      else setError("What you copied is not a picture.");
+      else if (!(e.target instanceof HTMLInputElement)) setError("What you copied is not a picture.");
     };
     window.addEventListener("paste", onPaste);
     return () => window.removeEventListener("paste", onPaste);
@@ -164,6 +165,7 @@ export function ChoosePicture({ api, game, onNew, onClose }: { api: PicturesApi;
             <Group title="From Steam">{from("steam").map(offered)}</Group>
             <Group title="From IGDB">{from("igdb").map(offered)}</Group>
             {NOTHING_ONLINE[view.online] && <p className="muted">{NOTHING_ONLINE[view.online]}</p>}
+            <FanArt api={api} game={game} kept={view.tiles.flatMap(({ which }) => (which.from === "fan_art" ? [which.id] : []))} tile={tile} />
           </>
         )}
       </div>
@@ -177,7 +179,7 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div role="group" aria-label={title}>
       <h4>{title}</h4>
-      <div>{children}</div>
+      <div className="tiles">{children}</div>
     </div>
   );
 }

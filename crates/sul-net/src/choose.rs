@@ -1,4 +1,4 @@
-//! Which of IGDB's games is the one in the library.
+//! Which of the games that IGDB or SteamGridDB has is the one in the library.
 
 use crate::igdb::{Hit, OnlinePage};
 
@@ -43,7 +43,7 @@ pub(crate) fn by_name(name: &str, hits: Vec<Hit>) -> Choice {
     if offered.is_empty() {
         return Choice::Nothing;
     }
-    // Those with this name first. The others stay in IGDB's order.
+    // Those with this name first. The others stay in the order in which they came.
     offered.sort_by_key(|hit| !is_it(&hit.name));
     offered.truncate(OFFERED);
     Choice::Several(offered)

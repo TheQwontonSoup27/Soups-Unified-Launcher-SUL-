@@ -10,16 +10,28 @@ pub enum Place {
     Igdb,
     /// Has IGDB's pictures.
     IgdbPictures,
+    /// Knows which fan art there is of a game.
+    SteamGridDb,
+    /// Has SteamGridDB's pictures.
+    SteamGridDbPictures,
 }
 
 impl Place {
-    pub const ALL: [Self; 3] = [Self::TwitchSignIn, Self::Igdb, Self::IgdbPictures];
+    pub const ALL: [Self; 5] = [
+        Self::TwitchSignIn,
+        Self::Igdb,
+        Self::IgdbPictures,
+        Self::SteamGridDb,
+        Self::SteamGridDbPictures,
+    ];
 
     pub const fn host(self) -> &'static str {
         match self {
             Self::TwitchSignIn => "id.twitch.tv",
             Self::Igdb => "api.igdb.com",
             Self::IgdbPictures => "images.igdb.com",
+            Self::SteamGridDb => "www.steamgriddb.com",
+            Self::SteamGridDbPictures => "cdn2.steamgriddb.com",
         }
     }
 }
